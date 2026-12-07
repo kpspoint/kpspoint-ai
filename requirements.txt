@@ -9,4 +9,6 @@ langchain
 langchain-community
 gTTS
 fal-client
+streamlit>=1.40.0
 google-genai
+gTTS
