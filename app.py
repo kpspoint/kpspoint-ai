@@ -152,16 +152,40 @@ def init_supabase(url_val: str, key_val: str) -> Client:
   return create_client(url_val, key_val)
 
 
-@st.cache_resource
-def init_gemini_model():
-  return genai.GenerativeModel(
-      model_name="gemini-3.5-flash-lite", system_instruction=SYSTEM_INSTRUCTION
+def generate_gemini_image_bytes(prompt_text: str):
+  # 1. ആദ്യം Gemini Flash Image മോഡൽ ഉപയോഗിച്ച് ശ്രമിക്കുന്നു
+  for model_name in [
+      "gemini-2.5-flash-image",
+      "gemini-3.1-flash-image-preview",
+      "gemini-2.0-flash-exp-image-generation",
+  ]:
+    try:
+      response = genai_client.models.generate_content(
+          model=model_name,
+          contents=prompt_text,
+          config=genai_types.GenerateContentConfig(
+              response_modalities=["IMAGE"]
+          ),
+      )
+      for part in response.candidates[0].content.parts:
+        if part.inline_data is not None:
+          return part.inline_data.data
+    except Exception:
+      continue
+
+  # 2. മുകളിലുള്ളവ ലഭ്യമല്ലെങ്കിൽ Imagen 3 മോഡൽ ഉപയോഗിക്കുന്നു
+  res = genai_client.models.generate_images(
+      model="imagen-3.0-generate-002",
+      prompt=prompt_text,
+      config=genai_types.GenerateImagesConfig(
+          number_of_images=1,
+          output_mime_type="image/jpeg",
+      ),
   )
-
-
-@st.cache_resource
-def init_genai_client(api_key_val: str):
-  return google_genai.Client(api_key=api_key_val)
+  if res.generated_images:
+    return res.generated_images[0].image.image_bytes
+  raise ValueError("No image returned by Gemini/Imagen models.")
+)
 
 
 supabase = init_supabase(supabase_url, supabase_key)
