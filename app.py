@@ -865,19 +865,16 @@ if ai_mode == "⚡ Unified Command Studio":
           except Exception as e:
             st.error(f"Error: {e}")
 
-# ==================== GEMINI IMAGE STUDIO (IMAGEN 3) ====================
+# ==================== GEMINI IMAGE STUDIO ====================
 elif ai_mode == "🖼️ Gemini Image Studio":
-  st.title("🖼️ Gemini Imagen 3 Studio")
-  st.info("🎨 High-resolution Image Generation via `imagen-3.0-generate-002`")
+  st.title("🖼️ Gemini AI Image Studio")
+  st.info("🎨 Image Generation via Gemini Flash Image")
 
   gem_img_prompt = st.text_area(
-      "Enter image description (English works best):",
+      "Enter image description:",
       placeholder="A futuristic city in Kerala with flying cars at sunset, realistic 4k",
   )
-  gem_aspect = st.selectbox(
-      "Select Aspect Ratio:", ["1:1", "16:9", "9:16", "4:3", "3:4"]
-  )
-  gem_img_cost = 10
+  gem_img_cost = 4
   st.info(f"💰 Cost: **{gem_img_cost} Credits (₹{gem_img_cost} per image)**")
 
   if st.button("Generate Gemini Image 🖼️"):
@@ -886,22 +883,27 @@ elif ai_mode == "🖼️ Gemini Image Studio":
     elif credits < gem_img_cost:
       st.error(f"❌ Need {gem_img_cost} Credits, you have {credits}.")
     else:
-      with st.spinner("⏳ Generating image via Gemini Imagen 3..."):
+      with st.spinner("⏳ Generating image via Gemini..."):
         try:
-          res_img = genai_client.models.generate_images(
-              model="imagen-3.0-generate-002",
-              prompt=gem_img_prompt.strip(),
-              config=genai_types.GenerateImagesConfig(
-                  number_of_images=1,
-                  output_mime_type="image/jpeg",
-                  aspect_ratio=gem_aspect,
+          # Developer API-യിൽ ഇമേജ് നിർമ്മിക്കാനുള്ള ശരിയായ രീതി
+          response = genai_client.models.generate_content(
+              model="gemini-3-flash-image",
+              contents=gem_img_prompt.strip(),
+              config=genai_types.GenerateContentConfig(
+                  response_modalities=["IMAGE"]
               ),
           )
-          if not res_img.generated_images:
-            raise ValueError("No image returned by Imagen 3.")
-          st.session_state.gemini_img_bytes = res_img.generated_images[
-              0
-          ].image.image_bytes
+          
+          img_found = False
+          for part in response.candidates[0].content.parts:
+            if part.inline_data is not None:
+              st.session_state.gemini_img_bytes = part.inline_data.data
+              img_found = True
+              break
+              
+          if not img_found:
+            raise ValueError("No image returned by the model.")
+            
           deduct_credits(current_user, gem_img_cost)
           st.success(f"✅ Image generated & {gem_img_cost} credits deducted!")
         except Exception as e:
@@ -912,9 +914,10 @@ elif ai_mode == "🖼️ Gemini Image Studio":
     st.download_button(
         label="📥 Download Image",
         data=st.session_state.gemini_img_bytes,
-        file_name="kpspoint_gemini_imagen.jpg",
-        mime="image/jpeg",
+        file_name="kpspoint_gemini_image.png",
+        mime="image/png",
     )
+
 
 # ==================== GEMINI OMNI (VIDEO) DEDICATED VIEW ====================
 elif ai_mode == "🎬 Gemini Omni (Video)":
