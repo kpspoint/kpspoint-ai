@@ -75,7 +75,7 @@ st.markdown(
                 overflow-x: auto;
             }
             div[data-testid="stPopover"] {
-                bottom: 64px !important;
+                bottom: 10px !important;
                 right: 10px !important;
             }
             div[data-testid="stPopover"] > div > button {
@@ -83,7 +83,7 @@ st.markdown(
                 font-size: 16px !important;
             }
             .main .block-container {
-                padding-bottom: 10px !important;
+                padding-bottom: 130px !important;
             }
         }
     </style>
