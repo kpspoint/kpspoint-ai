@@ -877,7 +877,7 @@ elif ai_mode == "🖼️ Gemini Image Studio":
   gem_aspect = st.selectbox(
       "Select Aspect Ratio:", ["1:1", "16:9", "9:16", "4:3", "3:4"]
   )
-  gem_img_cost = 4
+  gem_img_cost = 10
   st.info(f"💰 Cost: **{gem_img_cost} Credits (₹{gem_img_cost} per image)**")
 
   if st.button("Generate Gemini Image 🖼️"):
