@@ -19,7 +19,6 @@ st.set_page_config(
     page_title="KPSPOINT AI Studio", page_icon="🚀", layout="centered"
 )
 
-# Custom CSS for Mobile Responsive, Fixed Chat Input, Fixed Popover & Sticky Navbar
 st.markdown(
     """
     <style>
@@ -44,7 +43,6 @@ st.markdown(
             text-decoration: none;
         }
 
-        /* --- STICKY CATEGORY NAVBAR (Main content only) --- */
         .main div.row-widget.stRadio {
             position: sticky;
             top: 2.8rem;
@@ -56,7 +54,6 @@ st.markdown(
             box-shadow: 0 4px 12px rgba(0, 0, 0, 0.45);
         }
 
-        /* --- TYPING BAR SIZE UNCHANGED; POPOVER SITS CLEANLY ABOVE IT --- */
         div[data-testid="stPopover"] {
             position: fixed !important;
             bottom: 10px !important;
@@ -93,7 +90,6 @@ st.markdown(
     unsafe_allow_html=True,
 )
 
-# --- KPSPOINT Custom Header ---
 st.markdown(
     """
     <div class="kps-header">
@@ -146,7 +142,7 @@ os.environ["FAL_KEY"] = fal_key
 SYSTEM_INSTRUCTION = """
 You are the AI assistant for KPSPOINT AI Studio. 
 Rules:
-1. Reply in the same language or script that the user uses to ask the question (e.g., if asked in Malayalam, reply in Malayalam; if asked in English, reply in English; if asked in Manglish, reply accordingly).
+1. Reply in the same language or script that the user uses to ask the question (Malayalam, English, or Manglish).
 2. Be helpful, precise, and polite.
 """
 
@@ -164,21 +160,13 @@ def init_gemini_model():
 
 
 @st.cache_resource
-def init_omni_client(api_key_val: str):
-  return google_genai.Client(
-      api_key=api_key_val, http_options={"api_version": "v1beta"}
-  )
-
-
-@st.cache_resource
-def init_standard_genai_client(api_key_val: str):
+def init_genai_client(api_key_val: str):
   return google_genai.Client(api_key=api_key_val)
 
 
 supabase = init_supabase(supabase_url, supabase_key)
 model = init_gemini_model()
-omni_client = init_omni_client(gemini_api_key)
-genai_client = init_standard_genai_client(gemini_api_key)
+genai_client = init_genai_client(gemini_api_key)
 
 
 # --- Helper Functions ---
@@ -194,6 +182,48 @@ def text_to_speech_bytes(text: str, lang: str = "ml"):
     return fp.getvalue()
   except Exception:
     return None
+
+
+def generate_gemini_image_bytes(prompt_text: str):
+  response = genai_client.models.generate_content(
+      model="gemini-3-flash-image",
+      contents=prompt_text,
+      config=genai_types.GenerateContentConfig(response_modalities=["IMAGE"]),
+  )
+  for part in response.candidates[0].content.parts:
+    if part.inline_data is not None:
+      return part.inline_data.data
+  raise ValueError("No image returned by Gemini.")
+
+
+def generate_veo_video_bytes(
+    prompt_text: str, dur: int, ratio: str, img_b=None, img_m=None
+):
+  video_config = genai_types.GenerateVideosConfig(
+      aspect_ratio=ratio,
+      duration_seconds=int(dur),
+  )
+  if img_b:
+    image_part = genai_types.Image(
+        image_bytes=img_b, mime_type=img_m or "image/jpeg"
+    )
+    operation = genai_client.models.generate_videos(
+        model="veo-2.0-generate-001",
+        prompt=prompt_text,
+        image=image_part,
+        config=video_config,
+    )
+  else:
+    operation = genai_client.models.generate_videos(
+        model="veo-2.0-generate-001",
+        prompt=prompt_text,
+        config=video_config,
+    )
+  while not operation.done:
+    time.sleep(5)
+    operation = genai_client.operations.get(operation)
+  generated_video = operation.response.generated_videos[0]
+  return genai_client.files.download(file=generated_video.video)
 
 
 def get_user_credits(email):
@@ -265,24 +295,21 @@ def load_chat_history(email):
 
 
 # --- Session State Initialization ---
-if "user_email" not in st.session_state:
-  st.session_state.user_email = ""
-if "chat_counter" not in st.session_state:
-  st.session_state.chat_counter = 0
-if "messages" not in st.session_state:
-  st.session_state.messages = []
-if "chat_loaded_for" not in st.session_state:
-  st.session_state.chat_loaded_for = ""
+for key, default in [
+    ("user_email", ""),
+    ("chat_counter", 0),
+    ("messages", []),
+    ("chat_loaded_for", ""),
+    ("replicate_result", None),
+    ("omni_video_bytes", None),
+    ("omni_last_bill", None),
+    ("gemini_img_bytes", None),
+]:
+  if key not in st.session_state:
+    st.session_state[key] = default
+
 if "chat_session" not in st.session_state:
   st.session_state.chat_session = model.start_chat(history=[])
-if "replicate_result" not in st.session_state:
-  st.session_state.replicate_result = None
-if "omni_video_bytes" not in st.session_state:
-  st.session_state.omni_video_bytes = None
-if "omni_last_bill" not in st.session_state:
-  st.session_state.omni_last_bill = None
-if "gemini_img_bytes" not in st.session_state:
-  st.session_state.gemini_img_bytes = None
 
 # --- Check Payment Return from Cashfree ---
 query_params = st.query_params
@@ -508,7 +535,7 @@ ai_mode = st.radio(
     [
         "⚡ Unified Command Studio",
         "🖼️ Gemini Image Studio",
-        "🎬 Gemini Omni (Video)",
+        "🎬 Gemini Veo (Video)",
         "🎥 fal.ai Video Studio",
         "🎨 fal.ai Image Studio",
         "🔊 fal.ai Audio Studio",
@@ -520,13 +547,13 @@ ai_mode = st.radio(
 
 st.markdown("---")
 
-# ==================== UNIFIED STUDIO BAR (CHAT + OMNI + IMAGEN + FAL + REPLICATE) ====================
+# ==================== UNIFIED STUDIO BAR ====================
 if ai_mode == "⚡ Unified Command Studio":
   st.markdown("### ⚡ KPSPOINT Unified Command Bar")
   st.caption(
-      "Tip: Start prompt with `/omni` (Video), `/gemimg` (Gemini Image), `/fal`"
-      " (fal Image), `/rep` (Replicate), or normal text for **AI Chat**. Attach"
-      " image/voice via `📎`."
+      "Tip: Start prompt with `/gemimg` (Gemini Image), `/veo` or `/omni`"
+      " (Video), `/fal` (fal Image), `/rep` (Replicate), or normal text for"
+      " **AI Chat**. Attach image/voice via `📎`."
   )
 
   if len(st.session_state.messages) > 40:
@@ -546,34 +573,34 @@ if ai_mode == "⚡ Unified Command Studio":
         st.markdown(message["content"])
 
   if st.session_state.gemini_img_bytes is not None:
-    st.subheader("🖼️ Latest Gemini Imagen 3 Image")
+    st.subheader("🖼️ Latest Gemini Image")
     st.image(st.session_state.gemini_img_bytes)
     st.download_button(
         label="📥 Download Gemini Image",
         data=st.session_state.gemini_img_bytes,
-        file_name="kpspoint_gemini_image.jpg",
-        mime="image/jpeg",
+        file_name="kpspoint_gemini_image.png",
+        mime="image/png",
     )
 
   if st.session_state.omni_video_bytes is not None:
-    st.subheader("🎬 Latest Gemini Omni Video")
+    st.subheader("🎬 Latest Gemini Veo Video")
     st.video(st.session_state.omni_video_bytes, format="video/mp4")
     if st.session_state.omni_last_bill:
       bill = st.session_state.omni_last_bill
-      st.info(
+      receipt_msg = (
           f"🧾 **Receipt:** {bill['resolution']} × {bill['duration']}s @ "
-          f"₹{bill['rate']}/sec = **₹{bill['total']} ({bill['total']}"
-          f" Credits)** | Balance: **{bill['remaining']} Credits**"
+          f"₹{bill['rate']}/sec = **₹{bill['total']} ({bill['total']} Credits)** | "
+          f"Balance: **{bill['remaining']} Credits**"
       )
+      st.info(receipt_msg)
 
   if st.session_state.replicate_result is not None:
     st.subheader("🚀 Latest Generated Media")
     st.image(st.session_state.replicate_result)
 
-  # Attachment Popover (Fixed above chat input via CSS)
   with st.popover("📎 Attach Image / Voice"):
     pop_img = st.file_uploader(
-        "Upload Image (for Chat / Omni / fal / Replicate):",
+        "Upload Image (for Chat / Veo / fal / Replicate):",
         type=["jpg", "png", "jpeg", "webp"],
         key="unified_img_uploader",
     )
@@ -584,9 +611,7 @@ if ai_mode == "⚡ Unified Command Studio":
     col_v1, col_v2 = st.columns([2, 1])
     with col_v1:
       voice_reply_enabled = st.checkbox(
-          "🔊 Reply with Voice (ശബ്ദ മറുപടി)",
-          value=True,
-          key="chk_voice_reply",
+          "🔊 Reply with Voice", value=True, key="chk_voice_reply"
       )
     with col_v2:
       voice_lang_code = st.selectbox(
@@ -601,23 +626,18 @@ if ai_mode == "⚡ Unified Command Studio":
       st.audio(pop_audio)
       send_pop_voice = st.button("🎙️ Send Voice", key="btn_pop_send_voice")
 
-    st.markdown("**Gemini Omni Video Settings:**")
-    col_o1, col_o2, col_o3 = st.columns(3)
+    st.markdown("**Gemini Veo Video Settings:**")
+    col_o1, col_o2 = st.columns(2)
     with col_o1:
       u_duration = st.selectbox(
-          "Omni Sec:", [3, 5, 8, 10, 15], index=1, key="u_dur"
+          "Veo Sec:", [5, 6, 7, 8], index=0, key="u_dur"
       )
     with col_o2:
-      u_res = st.selectbox(
-          "Omni Res:", ["360p", "720p", "1080p", "4k"], index=1, key="u_res"
-      )
-    with col_o3:
       u_ratio = st.selectbox("Ratio:", ["16:9", "9:16"], index=0, key="u_ratio")
 
-    omni_rates = {"360p": 6, "720p": 15, "1080p": 19, "4k": 35}
-    preview_cost = int(u_duration * omni_rates[u_res])
+    preview_cost = int(u_duration * 15)
     st.caption(
-        f"Omni Bill Preview: ₹{omni_rates[u_res]}/sec × {u_duration}s ="
+        f"Veo Bill Preview: ₹15/sec × {u_duration}s ="
         f" **₹{preview_cost} ({preview_cost} Credits)**"
     )
 
@@ -627,7 +647,7 @@ if ai_mode == "⚡ Unified Command Studio":
     if credits < 1:
       st.error("❌ Not enough credits!")
     else:
-      with st.spinner("🎙️ Listening and preparing voice reply..."):
+      with st.spinner("🎙️ Listening and replying..."):
         try:
           user_voice_label = "🎙️ Voice Message"
           st.session_state.messages.append({
@@ -668,9 +688,8 @@ if ai_mode == "⚡ Unified Command Studio":
         except Exception as e:
           st.error(f"Error: {e}")
 
-  # Single Typing / Chat Input Bar
   unified_prompt = st.chat_input(
-      "Type message, or use /gemimg, /omni, /fal, /rep..."
+      "Type message, or use /gemimg, /veo, /fal, /rep..."
   )
 
   if unified_prompt and unified_prompt.strip():
@@ -680,7 +699,6 @@ if ai_mode == "⚡ Unified Command Studio":
     audio_bytes = pop_audio.getvalue() if pop_audio is not None else None
     audio_mime = (pop_audio.type or "audio/wav") if pop_audio is not None else None
 
-    # Route based on prefix
     if raw_text.lower().startswith("/gemimg"):
       prompt_body = raw_text[7:].strip()
       cost = 4
@@ -689,82 +707,37 @@ if ai_mode == "⚡ Unified Command Studio":
       elif credits < cost:
         st.error(f"❌ Need {cost} Credits, you have {credits}.")
       else:
-        with st.spinner("🖼️ Generating image via Gemini Imagen 3..."):
+        with st.spinner("🖼️ Generating Gemini Image..."):
           try:
-            res_img = genai_client.models.generate_images(
-                model="imagen-3.0-generate-002",
-                prompt=prompt_body,
-                config=genai_types.GenerateImagesConfig(
-                    number_of_images=1,
-                    output_mime_type="image/jpeg",
-                    aspect_ratio=u_ratio,
-                ),
+            st.session_state.gemini_img_bytes = generate_gemini_image_bytes(
+                prompt_body
             )
-            if not res_img.generated_images:
-              raise ValueError("No image returned by Imagen 3.")
-            st.session_state.gemini_img_bytes = res_img.generated_images[
-                0
-            ].image.image_bytes
             deduct_credits(current_user, cost)
             st.rerun()
           except Exception as e:
             st.error(f"Error: {e}")
 
-    elif raw_text.lower().startswith("/omni"):
-      prompt_body = raw_text[5:].strip()
-      if not prompt_body:
-        prompt_body = (
-            "Animate this image smoothly with realistic motion and natural"
-            " sound."
-            if img_bytes
-            else "Create a cinematic video scene with natural sound."
-        )
-
-      omni_rates = {"360p": 6, "720p": 15, "1080p": 19, "4k": 35}
-      rate_sec = omni_rates[u_res]
+    elif raw_text.lower().startswith(("/veo", "/omni")):
+      prompt_body = (
+          raw_text.split(" ", 1)[1].strip()
+          if " " in raw_text
+          else "Cinematic video scene with realistic motion."
+      )
+      rate_sec = 15
       cost = int(u_duration * rate_sec)
 
       if credits < cost:
-        st.error(
-            f"❌ Need {cost} Credits (₹{cost}) for {u_res} ({u_duration}s), you"
-            f" have {credits}."
-        )
+        st.error(f"❌ Need {cost} Credits, you have {credits}.")
       else:
-        with st.spinner("🎬 Generating Gemini Omni Video..."):
+        with st.spinner("🎬 Generating Gemini Veo Video..."):
           try:
-            if img_bytes:
-              omni_in = [
-                  {
-                      "type": "image",
-                      "data": base64.b64encode(img_bytes).decode("utf-8"),
-                      "mime_type": img_mime,
-                  },
-                  {"type": "text", "text": prompt_body},
-              ]
-            else:
-              omni_in = prompt_body
-
-            inter = omni_client.interactions.create(
-                model="gemini-omni-1.2-flash",
-                input=omni_in,
-                response_format={
-                    "type": "video",
-                    "duration": f"{u_duration}s",
-                    "resolution": u_res,
-                    "aspect_ratio": u_ratio,
-                },
+            v_bytes = generate_veo_video_bytes(
+                prompt_body, u_duration, u_ratio, img_bytes, img_mime
             )
-            v_data = getattr(getattr(inter, "output_video", None), "data", None)
-            if not v_data:
-              raise ValueError(
-                  "No video data returned by gemini-omni-1.2-flash."
-              )
-
-            v_bytes = base64.b64decode(v_data)
             remaining = deduct_credits(current_user, cost)
             st.session_state.omni_video_bytes = v_bytes
             st.session_state.omni_last_bill = {
-                "resolution": u_res.upper(),
+                "resolution": "HD",
                 "duration": u_duration,
                 "rate": rate_sec,
                 "total": cost,
@@ -821,7 +794,6 @@ if ai_mode == "⚡ Unified Command Studio":
             st.error(f"Error: {e}")
 
     else:
-      # Default: AI Chat (Text + optional Image + optional Voice)
       if credits < 1:
         st.error("❌ Not enough credits!")
       else:
@@ -872,7 +844,7 @@ elif ai_mode == "🖼️ Gemini Image Studio":
 
   gem_img_prompt = st.text_area(
       "Enter image description:",
-      placeholder="A futuristic city in Kerala with flying cars at sunset, realistic 4k",
+      placeholder="A futuristic city in Kerala at sunset, realistic 4k",
   )
   gem_img_cost = 4
   st.info(f"💰 Cost: **{gem_img_cost} Credits (₹{gem_img_cost} per image)**")
@@ -885,25 +857,9 @@ elif ai_mode == "🖼️ Gemini Image Studio":
     else:
       with st.spinner("⏳ Generating image via Gemini..."):
         try:
-          # Developer API-യിൽ ഇമേജ് നിർമ്മിക്കാനുള്ള ശരിയായ രീതി
-          response = genai_client.models.generate_content(
-              model="gemini-3-flash-image",
-              contents=gem_img_prompt.strip(),
-              config=genai_types.GenerateContentConfig(
-                  response_modalities=["IMAGE"]
-              ),
+          st.session_state.gemini_img_bytes = generate_gemini_image_bytes(
+              gem_img_prompt.strip()
           )
-          
-          img_found = False
-          for part in response.candidates[0].content.parts:
-            if part.inline_data is not None:
-              st.session_state.gemini_img_bytes = part.inline_data.data
-              img_found = True
-              break
-              
-          if not img_found:
-            raise ValueError("No image returned by the model.")
-            
           deduct_credits(current_user, gem_img_cost)
           st.success(f"✅ Image generated & {gem_img_cost} credits deducted!")
         except Exception as e:
@@ -918,30 +874,18 @@ elif ai_mode == "🖼️ Gemini Image Studio":
         mime="image/png",
     )
 
+# ==================== GEMINI VEO (VIDEO) DEDICATED VIEW ====================
+elif ai_mode == "🎬 Gemini Veo (Video)":
+  st.title("🎬 Gemini Veo (Video) Studio")
+  st.info("🎥 Text & Image to Video via `veo-2.0-generate-001`")
 
-# ==================== GEMINI OMNI (VIDEO) DEDICATED VIEW ====================
-elif ai_mode == "🎬 Gemini Omni (Video)":
-  st.title("🎬 Gemini Omni (Video) Studio")
-  st.info(
-      "🎵 Native Audio + Video (3s–15s) via `gemini-omni-1.2-flash` | Text & Image"
-      " to Video"
-  )
-
-  omni_res_rates = {"360p": 6, "720p": 15, "1080p": 19, "4k": 35}
   omni_prompt = st.text_area("Enter video prompt:")
-  c1, c2, c3 = st.columns(3)
+  c1, c2 = st.columns(2)
   with c1:
     dur_s = st.selectbox(
-        "Duration:", list(range(3, 16)), index=2, format_func=lambda s: f"{s}s"
+        "Duration:", [5, 6, 7, 8], index=0, format_func=lambda s: f"{s}s"
     )
   with c2:
-    res_s = st.selectbox(
-        "Resolution:",
-        list(omni_res_rates.keys()),
-        index=1,
-        format_func=lambda r: f"{r.upper()} (₹{omni_res_rates[r]}/sec)",
-    )
-  with c3:
     ratio_s = st.selectbox("Aspect Ratio:", ["16:9", "9:16"], index=0)
 
   img_s = st.file_uploader(
@@ -949,7 +893,7 @@ elif ai_mode == "🎬 Gemini Omni (Video)":
       type=["jpg", "png", "jpeg", "webp"],
   )
 
-  rate_val = omni_res_rates[res_s]
+  rate_val = 15
   total_bill = int(dur_s * rate_val)
 
   b1, b2, b3 = st.columns(3)
@@ -960,43 +904,25 @@ elif ai_mode == "🎬 Gemini Omni (Video)":
   with b3:
     st.metric("Total Bill", f"₹{total_bill} ({total_bill} Credits)")
 
-  if st.button("Generate Omni Video 🎬"):
+  if st.button("Generate Veo Video 🎬"):
     if not omni_prompt.strip():
       st.warning("Please enter a prompt!")
     elif credits < total_bill:
       st.error(f"❌ Need {total_bill} Credits, you have {credits}.")
     else:
-      with st.spinner("⏳ Generating video with Gemini Omni 1.2 Flash..."):
+      with st.spinner("⏳ Generating video with Gemini Veo..."):
         try:
-          if img_s is not None:
-            raw_b = img_s.getvalue()
-            mime_t = img_s.type or "image/jpeg"
-            b64_s = base64.b64encode(raw_b).decode("utf-8")
-            in_payload = [
-                {"type": "image", "data": b64_s, "mime_type": mime_t},
-                {"type": "text", "text": omni_prompt.strip()},
-            ]
-          else:
-            in_payload = omni_prompt.strip()
-
-          inter = omni_client.interactions.create(
-              model="gemini-omni-1.2-flash",
-              input=in_payload,
-              response_format={
-                  "type": "video",
-                  "duration": f"{dur_s}s",
-                  "resolution": res_s,
-                  "aspect_ratio": ratio_s,
-              },
+          v_bytes = generate_veo_video_bytes(
+              omni_prompt.strip(),
+              dur_s,
+              ratio_s,
+              img_s.getvalue() if img_s else None,
+              img_s.type if img_s else None,
           )
-          v_d = getattr(getattr(inter, "output_video", None), "data", None)
-          if not v_d:
-            raise ValueError("No video data returned.")
-          v_bytes = base64.b64decode(v_d)
           rem = deduct_credits(current_user, total_bill)
           st.session_state.omni_video_bytes = v_bytes
           st.session_state.omni_last_bill = {
-              "resolution": res_s.upper(),
+              "resolution": "HD",
               "duration": dur_s,
               "rate": rate_val,
               "total": total_bill,
