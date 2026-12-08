@@ -1237,4 +1237,67 @@ elif ai_mode == "🚀 Replicate AI Studio":
             "rate": 7,
         },
         "Wan 2.1 I2V 480p (21 Credits/sec)": {
-            "ref": "wavespeedai/wan-2.1-i2v-
+            "ref": "wavespeedai/wan-2.1-i2v-480p",
+            "type": "video",
+            "rate": 21,
+        },
+    }
+    selected_rep_model = st.selectbox(
+        "Select Replicate Model:", list(replicate_models.keys())
+    )
+    rep_info = replicate_models[selected_rep_model]
+    rep_prompt = st.text_area("Enter prompt:")
+
+    if rep_info["type"] == "image":
+        cost = rep_info["rate"]
+        st.info(f"💰 Cost: **{cost} Credits (₹{cost} per image)**")
+        if st.button("Generate Image via Replicate 🎨"):
+            if not rep_prompt.strip():
+                st.warning("Please enter a prompt!")
+            elif credits < cost:
+                st.error("❌ Not enough credits!")
+            else:
+                with st.spinner("⏳ Generating image via Replicate..."):
+                    try:
+                        out = replicate.run(
+                            rep_info["ref"], input={"prompt": rep_prompt.strip()}
+                        )
+                        url = out[0] if isinstance(out, list) else out
+                        st.session_state.replicate_result = url
+                        deduct_credits(current_user, cost)
+                        st.success(f"✅ Image generated & {cost} credits deducted!")
+                    except Exception as e:
+                        st.error(f"Error: {e}")
+
+    elif rep_info["type"] == "video":
+        duration = st.number_input("Duration (Seconds):", min_value=1, max_value=30, value=5)
+        uploaded_rep_img = st.file_uploader(
+            "Upload Source Image for I2V:", type=["jpg", "png", "jpeg"]
+        )
+        cost = int(duration * rep_info["rate"])
+        st.info(f"💰 Total Cost: **{cost} Credits (₹{cost})**")
+        if st.button("Generate Video via Replicate 🎬"):
+            if not rep_prompt.strip() or not uploaded_rep_img:
+                st.warning("Please enter a prompt and upload an image!")
+            elif credits < cost:
+                st.error("❌ Not enough credits!")
+            else:
+                with st.spinner("⏳ Generating video via Replicate..."):
+                    try:
+                        out = replicate.run(
+                            rep_info["ref"],
+                            input={"prompt": rep_prompt.strip(), "image": uploaded_rep_img},
+                        )
+                        url = out[0] if isinstance(out, list) else out
+                        st.session_state.replicate_result = url
+                        deduct_credits(current_user, cost)
+                        st.success(f"✅ Video generated & {cost} credits deducted!")
+                    except Exception as e:
+                        st.error(f"Error: {e}")
+
+    if st.session_state.replicate_result is not None:
+        st.subheader("Result:")
+        if rep_info["type"] == "image":
+            st.image(st.session_state.replicate_result)
+        elif rep_info["type"] == "video":
+            st.video(st.session_state.replicate_result)
