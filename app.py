@@ -1322,7 +1322,3 @@ elif ai_mode == "🚀 Replicate AI Studio":
             st.image(st.session_state.replicate_result)
         elif rep_info["type"] == "video":
             st.video(st.session_state.replicate_result)
-
-കോഡ് GitHub-ൽ പേസ്റ്റ് ചെയ്ത ശേഷം ചെയ്യേണ്ട 2 കാര്യങ്ങൾ:
- * Streamlit Cloud-ൽ Settings -> Secrets തുറന്ന് KIE_API_KEY = "നിങ്ങളുടെ_KEY" ചേർത്ത് Save അമർത്തുക.
- * മുകളിൽ വലതുവശത്തുള്ള മെനുവിൽ നിന്ന് Reboot app ക്ലിക്ക് ചെയ്യുക.
