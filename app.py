@@ -324,7 +324,7 @@ def generate_gemini_text(
     if isinstance(contents, str):
       return run_kie_chat(model_name, contents)
     response = genai_client.models.generate_content(
-        model="gemini-2.5-flash",
+        model="gemini-3.5-flash-lite",
         contents=contents,
         config=genai_types.GenerateContentConfig(
             system_instruction=SYSTEM_INSTRUCTION
@@ -333,7 +333,7 @@ def generate_gemini_text(
     return getattr(response, "text", "") or ""
   except Exception:
     response = genai_client.models.generate_content(
-        model="gemini-2.5-flash",
+        model="gemini-3.5-flash-lite",
         contents=contents,
         config=genai_types.GenerateContentConfig(
             system_instruction=SYSTEM_INSTRUCTION
