@@ -6,7 +6,7 @@ import time
 from google import genai as google_genai
 from google.genai import types as genai_types
 from gtts import gTTS
-from PIL import Image
+import replicate
 import requests
 import streamlit as st
 from supabase import Client, create_client
@@ -183,6 +183,7 @@ HAPPYWAN_PRIME_REF_RATE = {
 OTHER_VIDEO_BASE_RATE = {
     "bytedance/seedance-v1-lite": 5.0,
     "wan-3-0-video": 9.0,
+    "gemini-omni-1.2-flash": 6.0,
     "google/gemini-omni-flash-1-2": 6.0,
 }
 
@@ -290,6 +291,25 @@ def run_kie_chat(model_id: str, prompt_text: str) -> str:
   return data["choices"][0]["message"]["content"]
 
 
+def _extract_media_url(obj) -> str | None:
+  if isinstance(obj, str) and obj.startswith("http"):
+    return obj
+  if isinstance(obj, dict):
+    for key in ["url", "video_url", "image_url", "audio_url"]:
+      val = obj.get(key)
+      if isinstance(val, str) and val.startswith("http"):
+        return val
+    for key in ["resultUrls", "images", "videos", "output"]:
+      val = obj.get(key)
+      if isinstance(val, list) and val:
+        found = _extract_media_url(val[0])
+        if found:
+          return found
+  elif isinstance(obj, list) and obj:
+    return _extract_media_url(obj[0])
+  return None
+
+
 def run_kie_task_and_download(
     model_id: str, input_payload: dict, max_wait: int = 240
 ) -> bytes:
@@ -302,7 +322,6 @@ def run_kie_task_and_download(
       "Content-Type": "application/json",
   }
 
-  # 1. Create Task
   create_url = "https://api.kie.ai/api/v1/jobs/createTask"
   payload = {"model": model_id, "input": input_payload}
   res = requests.post(create_url, json=payload, headers=headers, timeout=30)
@@ -327,7 +346,6 @@ def run_kie_task_and_download(
   if not task_id:
     raise RuntimeError(f"No Task ID returned from KIE: {res_json}")
 
-  # 2. Poll Task Status until completion
   status_url = f"https://api.kie.ai/api/v1/jobs/recordInfo?taskId={task_id}"
   start_time = time.time()
   media_url = None
@@ -350,28 +368,7 @@ def run_kie_task_and_download(
           result_raw = json.loads(result_raw)
         except Exception:
           result_raw = {}
-
-      if isinstance(result_raw, dict):
-        urls = (
-            result_raw.get("resultUrls")
-            or result_raw.get("images")
-            or result_raw.get("videos")
-            or []
-        )
-        if urls and isinstance(urls, list):
-          media_url = (
-              urls[0] if isinstance(urls[0], str) else urls[0].get("url")
-          )
-        else:
-          media_url = (
-              result_raw.get("url")
-              or result_raw.get("video_url")
-              or result_raw.get("image_url")
-              or result_raw.get("audio_url")
-          )
-      elif isinstance(result_raw, list) and result_raw:
-        media_url = result_raw[0]
-
+      media_url = _extract_media_url(result_raw)
       if media_url:
         break
 
@@ -388,13 +385,12 @@ def run_kie_task_and_download(
   if not media_url:
     raise TimeoutError("KIE task timed out. Please check KIE dashboard.")
 
-  # 3. Download immediately so temporary link does not expire
   file_resp = requests.get(media_url, timeout=120)
   file_resp.raise_for_status()
   return file_resp.content
 
 
-# --- Other Helper Functions ---
+# --- Other Provider Helper Functions ---
 def text_to_speech_bytes(text: str, lang: str = "ml"):
   try:
     clean_text = text.replace("*", "").replace("#", "").strip()
@@ -424,7 +420,6 @@ def generate_gemini_image_bytes(prompt_text: str):
 
 
 def generate_fal_image_bytes(prompt_text: str, aspect_ratio: str) -> bytes:
-  """Generate one image with fal.ai Nano Banana 2 and download its bytes."""
   if not fal_key:
     raise ValueError(
         "FAL_KEY is missing. Add FAL_KEY in Streamlit Settings -> Secrets."
@@ -447,10 +442,13 @@ def generate_fal_image_bytes(prompt_text: str, aspect_ratio: str) -> bytes:
       endpoint, json=payload, headers=headers, timeout=300
   )
   if response.status_code == 401:
-    raise RuntimeError("Fal API authentication failed. Check FAL_KEY in Streamlit Secrets.")
+    raise RuntimeError(
+        "Fal API authentication failed. Check FAL_KEY in Streamlit Secrets."
+    )
   if response.status_code == 403:
     raise RuntimeError(
-        "Fal rejected the request (403). Check your fal account credits, budget, or account status."
+        "Fal rejected the request (403). Check your fal account credits, budget,"
+        " or account status."
     )
   response.raise_for_status()
 
@@ -462,6 +460,23 @@ def generate_fal_image_bytes(prompt_text: str, aspect_ratio: str) -> bytes:
   image_response = requests.get(images[0]["url"], timeout=120)
   image_response.raise_for_status()
   return image_response.content
+
+
+def run_replicate_media(model_slug: str, input_dict: dict):
+  if not replicate_token:
+    raise ValueError(
+        "REPLICATE_API_TOKEN is missing. Add it in Streamlit Settings ->"
+        " Secrets."
+    )
+  output = replicate.run(model_slug, input=input_dict)
+  url = _extract_media_url(output)
+  if url:
+    r = requests.get(url, timeout=120)
+    r.raise_for_status()
+    return ("media_bytes", r.content)
+  if hasattr(output, "read"):
+    return ("media_bytes", output.read())
+  return ("text", str(output))
 
 
 def generate_veo_video_bytes(
@@ -570,6 +585,9 @@ for key, default in [
     ("chat_loaded_for", ""),
     ("kie_img_bytes", None),
     ("kie_vid_bytes", None),
+    ("fal_img_bytes", None),
+    ("rep_media_bytes", None),
+    ("rep_text_out", None),
     ("omni_video_bytes", None),
     ("omni_last_bill", None),
     ("gemini_img_bytes", None),
@@ -762,6 +780,9 @@ with st.sidebar:
       st.session_state.chat_counter = 0
       st.session_state.kie_img_bytes = None
       st.session_state.kie_vid_bytes = None
+      st.session_state.fal_img_bytes = None
+      st.session_state.rep_media_bytes = None
+      st.session_state.rep_text_out = None
       st.session_state.omni_video_bytes = None
       st.session_state.omni_last_bill = None
       st.session_state.gemini_img_bytes = None
@@ -801,6 +822,8 @@ ai_mode = st.radio(
     [
         "⚡ Unified Command Studio",
         "🔥 KIE.ai All-in-One Studio",
+        "🎨 fal.ai Image Studio",
+        "🚀 Replicate AI Studio",
     ],
     horizontal=True,
 )
@@ -811,8 +834,8 @@ st.markdown("---")
 if ai_mode == "⚡ Unified Command Studio":
   st.markdown("### ⚡ KPSPOINT Unified Command Bar")
   st.caption(
-      "Tip: Use `/kie` (KIE Image - 5 Cr), `/gemimg` (Gemini Image - 4 Cr),"
-      " `/veo` (Video), or chat normally with **PDF, Image & Voice** via `📎`."
+      "Tip: Use `/kie`, `/gemimg`, `/fal`, `/rep`, `/veo`, or chat normally"
+      " with **PDF, Image & Voice** via `📎`."
   )
 
   if len(st.session_state.messages) > 40:
@@ -838,6 +861,16 @@ if ai_mode == "⚡ Unified Command Studio":
         label="📥 Download KIE Image",
         data=st.session_state.kie_img_bytes,
         file_name="kpspoint_kie_image.png",
+        mime="image/png",
+    )
+
+  if st.session_state.fal_img_bytes is not None:
+    st.subheader("🎨 Latest fal.ai Image")
+    st.image(st.session_state.fal_img_bytes)
+    st.download_button(
+        label="📥 Download fal.ai Image",
+        data=st.session_state.fal_img_bytes,
+        file_name="kpspoint_fal_image.png",
         mime="image/png",
     )
 
@@ -948,7 +981,7 @@ if ai_mode == "⚡ Unified Command Studio":
           st.error(f"Error: {e}")
 
   unified_prompt = st.chat_input(
-      "Ask anything, ask about uploaded PDF/Image, or use /kie, /gemimg,"
+      "Ask anything, ask about PDF/Image, or use /kie, /gemimg, /fal, /rep,"
       " /veo..."
   )
 
@@ -976,6 +1009,46 @@ if ai_mode == "⚡ Unified Command Studio":
                 "seedream-5.5", {"prompt": prompt_body}
             )
             st.session_state.kie_img_bytes = img_data
+            deduct_credits(current_user, cost)
+            st.rerun()
+          except Exception as e:
+            st.error(f"Error: {e}")
+
+    elif raw_text.lower().startswith("/fal"):
+      prompt_body = raw_text[4:].strip()
+      cost = 5
+      if not prompt_body:
+        st.warning("Please enter a prompt after `/fal`!")
+      elif credits < cost:
+        st.error(f"❌ Need {cost} Credits, you have {credits}.")
+      else:
+        with st.spinner("🎨 Generating Image via fal.ai..."):
+          try:
+            fal_data = generate_fal_image_bytes(prompt_body, u_ratio)
+            st.session_state.fal_img_bytes = fal_data
+            deduct_credits(current_user, cost)
+            st.rerun()
+          except Exception as e:
+            st.error(f"Error: {e}")
+
+    elif raw_text.lower().startswith("/rep"):
+      prompt_body = raw_text[4:].strip()
+      cost = 6
+      if not prompt_body:
+        st.warning("Please enter a prompt after `/rep`!")
+      elif credits < cost:
+        st.error(f"❌ Need {cost} Credits, you have {credits}.")
+      else:
+        with st.spinner("🚀 Running Replicate..."):
+          try:
+            kind, out_val = run_replicate_media(
+                "black-forest-labs/flux-schnell", {"prompt": prompt_body}
+            )
+            if kind == "media_bytes":
+              st.session_state.rep_media_bytes = out_val
+              st.session_state.rep_text_out = None
+            else:
+              st.session_state.rep_text_out = out_val
             deduct_credits(current_user, cost)
             st.rerun()
           except Exception as e:
@@ -1125,77 +1198,45 @@ elif ai_mode == "🔥 KIE.ai All-in-One Studio":
             st.error(f"Error: {e}")
 
   elif kie_service == "🖼️ Image Generator":
-    image_provider = st.radio(
-        "Choose Image Provider:",
-        ["KIE.ai", "Fal.ai (Nano Banana 2)"],
-        horizontal=True,
-        key="image_provider_choice",
+    img_label = st.selectbox(
+        "Choose Image Model:", list(KIE_IMAGE_MODELS.keys())
     )
-
+    img_model_id = KIE_IMAGE_MODELS[img_label]["id"]
+    img_cost = KIE_IMAGE_MODELS[img_label]["cost"]
     img_prompt = st.text_area("Describe the image you want:")
     img_ratio = st.selectbox(
-        "Aspect Ratio:", ["1:1", "16:9", "9:16", "4:3"], key="image_aspect_ratio"
+        "Aspect Ratio:", ["1:1", "16:9", "9:16", "4:3"]
     )
 
-    if image_provider == "KIE.ai":
-      img_label = st.selectbox(
-          "Choose KIE Image Model:", list(KIE_IMAGE_MODELS.keys())
-      )
-      img_model_id = KIE_IMAGE_MODELS[img_label]["id"]
-      img_cost = KIE_IMAGE_MODELS[img_label]["cost"]
-      st.info(f"💳 **Estimated Bill:** {img_cost} Credits (₹{img_cost})")
-      generate_label = f"Generate KIE Image ({img_cost} Credits) 🎨"
-    else:
-      # Fal Nano Banana 2 is currently listed at $0.08 per standard 1K image.
-      # Credits are ₹1 each; this is a configurable app-side estimate, not a live FX conversion.
-      img_cost = 8
-      st.caption("Model: fal-ai/nano-banana-2 | Output: 1K PNG")
-      st.info(
-          f"💳 **Estimated app charge:** {img_cost} Credits (₹{img_cost}) per image. "
-          "Fal model price is currently $0.08 per standard image; actual INR cost may vary."
-      )
-      generate_label = f"Generate Fal Image ({img_cost} Credits) ✨"
+    st.info(f"💳 **Estimated Bill:** {img_cost} Credits (₹{img_cost})")
 
-    if st.button(generate_label, key="generate_selected_image"):
+    if st.button(f"Generate Image ({img_cost} Credits) 🎨"):
       if not img_prompt.strip():
         st.warning("Please enter an image prompt.")
-      elif image_provider.startswith("Fal") and not fal_key:
-        st.error("FAL_KEY is missing. Add it in Streamlit Settings -> Secrets, then reboot the app.")
       elif credits < img_cost:
         st.error(f"❌ Need {img_cost} Credits, you have {credits}.")
       else:
-        try:
-          if image_provider == "KIE.ai":
-            with st.spinner("🎨 Generating Image via KIE.ai..."):
-              img_bytes = run_kie_task_and_download(
-                  img_model_id,
-                  {"prompt": img_prompt.strip(), "aspect_ratio": img_ratio},
-              )
-            provider_caption = f"Generated by KIE.ai ({img_model_id})"
-            download_name = "kpspoint_kie_image.png"
-          else:
-            with st.spinner("✨ Generating Image via Fal AI Nano Banana 2..."):
-              img_bytes = generate_fal_image_bytes(img_prompt.strip(), img_ratio)
-            provider_caption = "Generated by Fal AI - Nano Banana 2"
-            download_name = "kpspoint_fal_image.png"
-
-          # Deduct credits only after successful generation and download.
-          rem = deduct_credits(current_user, img_cost)
-          if image_provider == "KIE.ai":
+        with st.spinner("🎨 Generating Image via KIE.ai..."):
+          try:
+            img_bytes = run_kie_task_and_download(
+                img_model_id,
+                {"prompt": img_prompt.strip(), "aspect_ratio": img_ratio},
+            )
+            rem = deduct_credits(current_user, img_cost)
             st.session_state.kie_img_bytes = img_bytes
-          st.image(img_bytes, caption=provider_caption)
-          st.caption(
-              f"🧾 **Bill:** {img_cost} Credits (₹{img_cost}) | Remaining Balance: {rem} Credits"
-          )
-          st.download_button(
-              "📥 Download Image",
-              data=img_bytes,
-              file_name=download_name,
-              mime="image/png",
-              key="download_selected_image",
-          )
-        except Exception as e:
-          st.error(f"Image generation failed: {e}")
+            st.image(img_bytes, caption=f"Generated by {img_model_id}")
+            st.caption(
+                f"🧾 **Bill:** {img_cost} Credits (₹{img_cost}) | Remaining"
+                f" Balance: {rem} Credits"
+            )
+            st.download_button(
+                "📥 Download Image",
+                data=img_bytes,
+                file_name="kpspoint_kie_image.png",
+                mime="image/png",
+            )
+          except Exception as e:
+            st.error(f"Error: {e}")
 
   else:
     vid_model = st.selectbox(
@@ -1204,6 +1245,7 @@ elif ai_mode == "🔥 KIE.ai All-in-One Studio":
             "happywan-prime",
             "bytedance/seedance-v1-lite",
             "wan-3-0-video",
+            "gemini-omni-1.2-flash",
             "google/gemini-omni-flash-1-2",
         ],
     )
@@ -1303,3 +1345,83 @@ elif ai_mode == "🔥 KIE.ai All-in-One Studio":
             )
           except Exception as e:
             st.error(f"Error: {e}")
+
+# ==================== FAL.AI IMAGE STUDIO ====================
+elif ai_mode == "🎨 fal.ai Image Studio":
+  st.markdown("### 🎨 fal.ai Image Studio (1 Credit = ₹1)")
+  fal_prompt = st.text_area("Describe the image you want:")
+  fal_ratio = st.selectbox(
+      "Aspect Ratio:", ["1:1", "16:9", "9:16", "4:3"]
+  )
+  fal_cost = 5
+
+  st.info(f"💳 **Estimated Bill:** {fal_cost} Credits (₹{fal_cost})")
+
+  if st.button(f"Generate via fal.ai ({fal_cost} Credits) 🎨"):
+    if not fal_prompt.strip():
+      st.warning("Please enter a prompt.")
+    elif credits < fal_cost:
+      st.error(f"❌ Need {fal_cost} Credits, you have {credits}.")
+    else:
+      with st.spinner("🎨 Generating Image via fal.ai..."):
+        try:
+          fal_img_bytes = generate_fal_image_bytes(
+              fal_prompt.strip(), fal_ratio
+          )
+          rem = deduct_credits(current_user, fal_cost)
+          st.session_state.fal_img_bytes = fal_img_bytes
+          st.image(fal_img_bytes, caption="Generated by fal.ai")
+          st.caption(
+              f"🧾 **Bill:** {fal_cost} Credits (₹{fal_cost}) | Remaining"
+              f" Balance: {rem} Credits"
+          )
+          st.download_button(
+              "📥 Download Image",
+              data=fal_img_bytes,
+              file_name="kpspoint_fal_image.png",
+              mime="image/png",
+          )
+        except Exception as e:
+          st.error(f"Error: {e}")
+
+# ==================== REPLICATE AI STUDIO ====================
+elif ai_mode == "🚀 Replicate AI Studio":
+  st.markdown("### 🚀 Replicate AI Studio (1 Credit = ₹1)")
+  rep_model = st.text_input(
+      "Replicate Model Slug:", value="black-forest-labs/flux-schnell"
+  )
+  rep_prompt = st.text_area("Enter your prompt:")
+  rep_cost = 6
+
+  st.info(f"💳 **Estimated Bill:** {rep_cost} Credits (₹{rep_cost})")
+
+  if st.button(f"Run Replicate ({rep_cost} Credits) 🚀"):
+    if not rep_model.strip() or not rep_prompt.strip():
+      st.warning("Please enter both model slug and prompt.")
+    elif credits < rep_cost:
+      st.error(f"❌ Need {rep_cost} Credits, you have {credits}.")
+    else:
+      with st.spinner("🚀 Running Replicate model..."):
+        try:
+          kind, out_val = run_replicate_media(
+              rep_model.strip(), {"prompt": rep_prompt.strip()}
+          )
+          rem = deduct_credits(current_user, rep_cost)
+          st.caption(
+              f"🧾 **Bill:** {rep_cost} Credits (₹{rep_cost}) | Remaining"
+              f" Balance: {rem} Credits"
+          )
+          if kind == "media_bytes":
+            st.session_state.rep_media_bytes = out_val
+            st.image(out_val, caption=f"Generated by {rep_model.strip()}")
+            st.download_button(
+                "📥 Download Result",
+                data=out_val,
+                file_name="kpspoint_replicate_output.png",
+                mime="image/png",
+            )
+          else:
+            st.session_state.rep_text_out = out_val
+            st.markdown(out_val)
+        except Exception as e:
+          st.error(f"Error: {e}")
