@@ -155,80 +155,120 @@ Rules:
 2. Be helpful, precise, and polite.
 """
 
-# --- KIE Models & Billing Config (1 Credit = ₹1) ---
+# --- Pricing & Model Catalog (1 Credit = ₹1) ---
+CHAT_CREDIT_COST = 1
+VOICE_TTS_CREDIT_COST = 2
+
 KIE_CHAT_MODELS = {
-    "Gemini 4 Hydrogen (Fast)": {"id": "gemini-4-hydrogen", "cost": 1},
-    "Gemini 4 Carbon (Pro)": {"id": "gemini-4-carbon", "cost": 1},
+    "Gemini 4 Hydrogen (1 Cr / ₹1)": {"id": "gemini-4-hydrogen", "cost": 1},
+    "Gemini 4 Carbon (1 Cr / ₹1)": {"id": "gemini-4-carbon", "cost": 1},
 }
 
 KIE_IMAGE_MODELS = {
-    "Flux 3 Klein (Fast - 4 Cr)": {"id": "flux-3-klein", "cost": 4},
-    "Nano Banana (Quality - 7 Cr)": {"id": "nano-banana", "cost": 7},
-    "Ideogram V3 (Text/Poster - 6 Cr)": {"id": "ideogram-v3", "cost": 6},
-    "Seedream 5.5 (5 Cr)": {"id": "seedream-5.5", "cost": 5},
+    "Seedream 5.5 (5 Cr / ₹5)": {"id": "seedream-5.5", "cost": 5},
+    "Nano Banana 2.1 (6 Cr / ₹6)": {"id": "nano-banana-2.1", "cost": 6},
+    "GPT Image 2.6 Economy (8 Cr / ₹8)": {"id": "gpt-image-2.6-economy", "cost": 8},
+    "GPT Image 2 (1K) (10 Cr / ₹10)": {"id": "gpt-image-2", "cost": 10},
 }
 
-HAPPYWAN_PRIME_GEN_RATE = {
-    "480p": 13.6,
-    "720p": 28.0,
-    "1080p": 56.0,
+KIE_VIDEO_MODELS = {
+    "Grok Imagine 1.5 (480p - 5s) (18 Cr / ₹18)": {
+        "id": "grok-imagine-1.5",
+        "base_credits": 18,
+        "base_sec": 5,
+        "default_res": "480p",
+    },
+    "Grok Imagine 1.5 (720p - 5s) (30 Cr / ₹30)": {
+        "id": "grok-imagine-1.5",
+        "base_credits": 30,
+        "base_sec": 5,
+        "default_res": "720p",
+    },
+    "Google Veo 3.1 (Standard) (45 Cr / ₹45)": {
+        "id": "veo-3.1-standard",
+        "base_credits": 45,
+        "base_sec": 5,
+        "default_res": "720p",
+    },
+    "Google Veo 3.1 Lite (1080p) (50 Cr / ₹50)": {
+        "id": "veo-3.1-lite",
+        "base_credits": 50,
+        "base_sec": 5,
+        "default_res": "1080p",
+    },
+    "Wan 3.0 (5s with Audio) (55 Cr / ₹55)": {
+        "id": "wan-3.0-video",
+        "base_credits": 55,
+        "base_sec": 5,
+        "default_res": "720p",
+    },
+    "Kling 4.0 / Seedance 2.5 (5s) (115 Cr / ₹115)": {
+        "id": "kling-4.0",
+        "base_credits": 115,
+        "base_sec": 5,
+        "default_res": "1080p",
+    },
 }
 
-HAPPYWAN_PRIME_REF_RATE = {
-    "480p": 8.16,
-    "720p": 16.8,
-    "1080p": 33.6,
+KIE_MUSIC_MODELS = {
+    "Suno V6 (Full Song) (18 Cr / ₹18)": {"id": "suno-v6", "cost": 18},
 }
 
-OTHER_VIDEO_BASE_RATE = {
-    "bytedance/seedance-v1-lite": 5.0,
-    "wan-3-0-video": 9.0,
-    "gemini-omni-1.2-flash": 6.0,
-    "google/gemini-omni-flash-1-2": 6.0,
+RES_FACTORS = {
+    "480p": 0.75,
+    "720p": 1.0,
+    "1080p": 1.35,
 }
 
-VIDEO_RES_MULTIPLIER = {
-    "480p": 1.0,
-    "720p": 2.0,
-    "1080p": 3.5,
-}
+RATE_CARD_ROWS = [
+    {"Feature & Model": "Chat / PDF: Gemini 4 Hydrogen", "Bill (Credits / INR)": "1 Credit (₹1) / message"},
+    {"Feature & Model": "Voice: Gemini 3.8 Flash TTS", "Bill (Credits / INR)": "2 Credits (₹2) / request"},
+    {"Feature & Model": "Image: Seedream 5.5", "Bill (Credits / INR)": "5 Credits (₹5) / image"},
+    {"Feature & Model": "Image: Nano Banana 2.1", "Bill (Credits / INR)": "6 Credits (₹6) / image"},
+    {"Feature & Model": "Image: GPT Image 2.6 Economy", "Bill (Credits / INR)": "8 Credits (₹8) / image"},
+    {"Feature & Model": "Image: GPT Image 2 (1K)", "Bill (Credits / INR)": "10 Credits (₹10) / image"},
+    {"Feature & Model": "Video: Grok Imagine 1.5 (480p - 5s)", "Bill (Credits / INR)": "18 Credits (₹18) / video"},
+    {"Feature & Model": "Video: Grok Imagine 1.5 (720p - 5s)", "Bill (Credits / INR)": "30 Credits (₹30) / video"},
+    {"Feature & Model": "Video: Google Veo 3.1 (Standard)", "Bill (Credits / INR)": "45 Credits (₹45) / video"},
+    {"Feature & Model": "Video: Google Veo 3.1 Lite (1080p)", "Bill (Credits / INR)": "50 Credits (₹50) / video"},
+    {"Feature & Model": "Video: Wan 3.0 (5s with Audio)", "Bill (Credits / INR)": "55 Credits (₹55) / video"},
+    {"Feature & Model": "Video: Kling 4.0 / Seedance 2.5 (5s)", "Bill (Credits / INR)": "115 Credits (₹115) / video"},
+    {"Feature & Model": "Music: Suno V6 (Full Song)", "Bill (Credits / INR)": "18 Credits (₹18) / song"},
+]
 
 
-def calculate_kie_video_credits(
-    model_id: str,
+def calculate_video_credits(
+    preset_key: str,
     duration_sec: int,
-    resolution: str = "480p",
+    resolution: str,
     ref_video_sec: int = 0,
 ) -> dict:
-  res = resolution.lower()
-  gen_sec = max(1, int(duration_sec))
-  ref_sec = max(0, int(ref_video_sec))
+  cfg = KIE_VIDEO_MODELS[preset_key]
+  base_credits = float(cfg["base_credits"])
+  base_sec = max(1, int(cfg["base_sec"]))
+  default_res = cfg["default_res"]
 
-  if "happywan" in model_id.lower() and "prime" in model_id.lower():
-    gen_rate = HAPPYWAN_PRIME_GEN_RATE.get(res, 28.0)
-    ref_rate = HAPPYWAN_PRIME_REF_RATE.get(res, 16.8)
-    gen_cost = gen_sec * gen_rate
-    ref_cost = ref_sec * ref_rate
-    total_credits = math.ceil(gen_cost + ref_cost)
-    return {
-        "total_credits": total_credits,
-        "gen_cost": round(gen_cost, 2),
-        "ref_cost": round(ref_cost, 2),
-        "gen_rate": gen_rate,
-        "ref_rate": ref_rate,
-    }
+  dur_factor = max(1, int(duration_sec)) / base_sec
+  res_factor = RES_FACTORS.get(resolution, 1.0) / RES_FACTORS.get(
+      default_res, 1.0
+  )
 
-  base_rate = OTHER_VIDEO_BASE_RATE.get(model_id, 6.0)
-  mult = VIDEO_RES_MULTIPLIER.get(res, 1.0)
-  gen_cost = base_rate * mult * gen_sec
-  total_credits = math.ceil(gen_cost)
+  gen_cost = base_credits * dur_factor * res_factor
+  ref_cost = max(0, int(ref_video_sec)) * 6.0
+  total_credits = max(1, math.ceil(gen_cost + ref_cost))
+
   return {
       "total_credits": total_credits,
       "gen_cost": round(gen_cost, 2),
-      "ref_cost": 0.0,
-      "gen_rate": round(base_rate * mult, 2),
-      "ref_rate": 0.0,
+      "ref_cost": round(ref_cost, 2),
   }
+
+
+def format_bill_summary(item_label: str, credits_used: int, remaining_credits: int | None = None) -> str:
+  base = f"🧾 **Bill:** **{credits_used} Credits (₹{credits_used})** — *{item_label}*"
+  if remaining_credits is not None:
+    base += f" | **Remaining:** {remaining_credits} Credits (₹{remaining_credits})"
+  return base
 
 
 @st.cache_resource
@@ -245,20 +285,6 @@ supabase = init_supabase(supabase_url, supabase_key)
 genai_client = init_genai_client(gemini_api_key)
 
 
-def generate_gemini_text(
-    contents, model_name: str = "gemini-3.5-flash-lite"
-) -> str:
-  response = genai_client.models.generate_content(
-      model=model_name,
-      contents=contents,
-      config=genai_types.GenerateContentConfig(
-          system_instruction=SYSTEM_INSTRUCTION
-      ),
-  )
-  return getattr(response, "text", "") or ""
-
-
-# --- KIE.ai Helper Functions ---
 def run_kie_chat(model_id: str, prompt_text: str) -> str:
   clean_kie_key = kie_api_key.strip()
   if not clean_kie_key:
@@ -291,6 +317,31 @@ def run_kie_chat(model_id: str, prompt_text: str) -> str:
   return data["choices"][0]["message"]["content"]
 
 
+def generate_gemini_text(
+    contents, model_name: str = "gemini-4-hydrogen"
+) -> str:
+  try:
+    if isinstance(contents, str):
+      return run_kie_chat(model_name, contents)
+    response = genai_client.models.generate_content(
+        model="gemini-2.5-flash",
+        contents=contents,
+        config=genai_types.GenerateContentConfig(
+            system_instruction=SYSTEM_INSTRUCTION
+        ),
+    )
+    return getattr(response, "text", "") or ""
+  except Exception:
+    response = genai_client.models.generate_content(
+        model="gemini-2.5-flash",
+        contents=contents,
+        config=genai_types.GenerateContentConfig(
+            system_instruction=SYSTEM_INSTRUCTION
+        ),
+    )
+    return getattr(response, "text", "") or ""
+
+
 def _extract_media_url(obj) -> str | None:
   if isinstance(obj, str) and obj.startswith("http"):
     return obj
@@ -299,7 +350,7 @@ def _extract_media_url(obj) -> str | None:
       val = obj.get(key)
       if isinstance(val, str) and val.startswith("http"):
         return val
-    for key in ["resultUrls", "images", "videos", "output"]:
+    for key in ["resultUrls", "images", "videos", "audios", "output"]:
       val = obj.get(key)
       if isinstance(val, list) and val:
         found = _extract_media_url(val[0])
@@ -311,7 +362,7 @@ def _extract_media_url(obj) -> str | None:
 
 
 def run_kie_task_and_download(
-    model_id: str, input_payload: dict, max_wait: int = 240
+    model_id: str, input_payload: dict, max_wait: int = 300
 ) -> bytes:
   clean_kie_key = kie_api_key.strip()
   if not clean_kie_key:
@@ -390,7 +441,6 @@ def run_kie_task_and_download(
   return file_resp.content
 
 
-# --- Other Provider Helper Functions ---
 def text_to_speech_bytes(text: str, lang: str = "ml"):
   try:
     clean_text = text.replace("*", "").replace("#", "").strip()
@@ -403,20 +453,6 @@ def text_to_speech_bytes(text: str, lang: str = "ml"):
     return fp.getvalue()
   except Exception:
     return None
-
-
-def generate_gemini_image_bytes(prompt_text: str):
-  response = genai_client.models.generate_content(
-      model="gemini-2.5-flash-image",
-      contents=prompt_text,
-      config=genai_types.GenerateContentConfig(
-          response_modalities=["IMAGE"]
-      ),
-  )
-  for part in response.candidates[0].content.parts:
-    if part.inline_data is not None:
-      return part.inline_data.data
-  raise ValueError("No image returned by Gemini.")
 
 
 def generate_fal_image_bytes(prompt_text: str, aspect_ratio: str) -> bytes:
@@ -477,36 +513,6 @@ def run_replicate_media(model_slug: str, input_dict: dict):
   if hasattr(output, "read"):
     return ("media_bytes", output.read())
   return ("text", str(output))
-
-
-def generate_veo_video_bytes(
-    prompt_text: str, dur: int, ratio: str, img_b=None, img_m=None
-):
-  video_config = genai_types.GenerateVideosConfig(
-      aspect_ratio=ratio,
-      duration_seconds=int(dur),
-  )
-  if img_b:
-    image_part = genai_types.Image(
-        image_bytes=img_b, mime_type=img_m or "image/jpeg"
-    )
-    operation = genai_client.models.generate_videos(
-        model="veo-2.0-generate-001",
-        prompt=prompt_text,
-        image=image_part,
-        config=video_config,
-    )
-  else:
-    operation = genai_client.models.generate_videos(
-        model="veo-2.0-generate-001",
-        prompt=prompt_text,
-        config=video_config,
-    )
-  while not operation.done:
-    time.sleep(5)
-    operation = genai_client.operations.get(operation)
-  generated_video = operation.response.generated_videos[0]
-  return genai_client.files.download(file=generated_video.video)
 
 
 def get_user_credits(email):
@@ -585,12 +591,11 @@ for key, default in [
     ("chat_loaded_for", ""),
     ("kie_img_bytes", None),
     ("kie_vid_bytes", None),
+    ("kie_music_bytes", None),
     ("fal_img_bytes", None),
     ("rep_media_bytes", None),
     ("rep_text_out", None),
-    ("omni_video_bytes", None),
-    ("omni_last_bill", None),
-    ("gemini_img_bytes", None),
+    ("last_bill_banner", ""),
 ]:
   if key not in st.session_state:
     st.session_state[key] = default
@@ -780,12 +785,11 @@ with st.sidebar:
       st.session_state.chat_counter = 0
       st.session_state.kie_img_bytes = None
       st.session_state.kie_vid_bytes = None
+      st.session_state.kie_music_bytes = None
       st.session_state.fal_img_bytes = None
       st.session_state.rep_media_bytes = None
       st.session_state.rep_text_out = None
-      st.session_state.omni_video_bytes = None
-      st.session_state.omni_last_bill = None
-      st.session_state.gemini_img_bytes = None
+      st.session_state.last_bill_banner = ""
       st.rerun()
 
 # --- Main App UI ---
@@ -824,18 +828,22 @@ ai_mode = st.radio(
         "🔥 KIE.ai All-in-One Studio",
         "🎨 fal.ai Image Studio",
         "🚀 Replicate AI Studio",
+        "🧾 Bill & Models",
     ],
     horizontal=True,
 )
 
 st.markdown("---")
 
+if st.session_state.last_bill_banner:
+  st.success(st.session_state.last_bill_banner)
+
 # ==================== UNIFIED STUDIO BAR ====================
 if ai_mode == "⚡ Unified Command Studio":
   st.markdown("### ⚡ KPSPOINT Unified Command Bar")
   st.caption(
-      "Tip: Use `/kie`, `/gemimg`, `/fal`, `/rep`, `/veo`, or chat normally"
-      " with **PDF, Image & Voice** via `📎`."
+      "Chat / PDF: **1 Cr (₹1)** | Voice TTS: **+2 Cr (₹2)** | `/kie` Seedream"
+      " 5.5: **5 Cr (₹5)** | `/fal`: **6 Cr (₹6)** | `/rep`: **8 Cr (₹8)**"
   )
 
   if len(st.session_state.messages) > 40:
@@ -874,20 +882,6 @@ if ai_mode == "⚡ Unified Command Studio":
         mime="image/png",
     )
 
-  if st.session_state.gemini_img_bytes is not None:
-    st.subheader("🖼️ Latest Gemini Image")
-    st.image(st.session_state.gemini_img_bytes)
-    st.download_button(
-        label="📥 Download Gemini Image",
-        data=st.session_state.gemini_img_bytes,
-        file_name="kpspoint_gemini_image.png",
-        mime="image/png",
-    )
-
-  if st.session_state.omni_video_bytes is not None:
-    st.subheader("🎬 Latest Gemini Veo Video")
-    st.video(st.session_state.omni_video_bytes, format="video/mp4")
-
   with st.popover("📎 Attach PDF / Image / Voice"):
     pop_pdf = st.file_uploader(
         "Upload PDF Document (for AI Q&A & Summary):",
@@ -898,7 +892,7 @@ if ai_mode == "⚡ Unified Command Studio":
       st.success(f"📄 Attached PDF: {pop_pdf.name}")
 
     pop_img = st.file_uploader(
-        "Upload Image (for Chat / Veo):",
+        "Upload Image (for Chat):",
         type=["jpg", "png", "jpeg", "webp"],
         key="unified_img_uploader",
     )
@@ -909,7 +903,7 @@ if ai_mode == "⚡ Unified Command Studio":
     col_v1, col_v2 = st.columns([2, 1])
     with col_v1:
       voice_reply_enabled = st.checkbox(
-          "🔊 Reply with Voice", value=True, key="chk_voice_reply"
+          "🔊 Reply with Voice (+2 Cr)", value=False, key="chk_voice_reply"
       )
     with col_v2:
       voice_lang_code = st.selectbox(
@@ -919,27 +913,23 @@ if ai_mode == "⚡ Unified Command Studio":
           key="sel_voice_lang",
       )[1]
 
+    u_ratio = st.selectbox(
+        "Image Ratio:", ["1:1", "16:9", "9:16", "4:3"], index=0, key="u_ratio"
+    )
+
     send_pop_voice = False
     if pop_audio is not None:
       st.audio(pop_audio)
       send_pop_voice = st.button("🎙️ Send Voice", key="btn_pop_send_voice")
 
-    st.markdown("**Gemini Veo Video Settings:**")
-    col_o1, col_o2 = st.columns(2)
-    with col_o1:
-      u_duration = st.selectbox(
-          "Veo Sec:", [5, 6, 7, 8], index=0, key="u_dur"
-      )
-    with col_o2:
-      u_ratio = st.selectbox(
-          "Ratio:", ["16:9", "9:16"], index=0, key="u_ratio"
-      )
-
   if send_pop_voice and pop_audio is not None:
     audio_bytes = pop_audio.getvalue()
     audio_mime = pop_audio.type or "audio/wav"
-    if credits < 1:
-      st.error("❌ Not enough credits!")
+    voice_total_cost = CHAT_CREDIT_COST + (
+        VOICE_TTS_CREDIT_COST if voice_reply_enabled else 0
+    )
+    if credits < voice_total_cost:
+      st.error(f"❌ Need {voice_total_cost} Credits, you have {credits}.")
     else:
       with st.spinner("🎙️ Listening and replying..."):
         try:
@@ -975,14 +965,16 @@ if ai_mode == "⚡ Unified Command Studio":
               "autoplay": bool(reply_audio),
           })
           save_chat_message(current_user, "assistant", reply_text)
-          deduct_credits(current_user, 1)
+          rem = deduct_credits(current_user, voice_total_cost)
+          st.session_state.last_bill_banner = format_bill_summary(
+              "Voice Chat + TTS", voice_total_cost, rem
+          )
           st.rerun()
         except Exception as e:
           st.error(f"Error: {e}")
 
   unified_prompt = st.chat_input(
-      "Ask anything, ask about PDF/Image, or use /kie, /gemimg, /fal, /rep,"
-      " /veo..."
+      "Ask anything, ask about PDF/Image, or use /kie, /fal, /rep..."
   )
 
   if unified_prompt and unified_prompt.strip():
@@ -1006,17 +998,21 @@ if ai_mode == "⚡ Unified Command Studio":
         with st.spinner("🔥 Generating Image via KIE.ai (Seedream 5.5)..."):
           try:
             img_data = run_kie_task_and_download(
-                "seedream-5.5", {"prompt": prompt_body}
+                "seedream-5.5",
+                {"prompt": prompt_body, "aspect_ratio": u_ratio},
             )
             st.session_state.kie_img_bytes = img_data
-            deduct_credits(current_user, cost)
+            rem = deduct_credits(current_user, cost)
+            st.session_state.last_bill_banner = format_bill_summary(
+                "Image: Seedream 5.5", cost, rem
+            )
             st.rerun()
           except Exception as e:
             st.error(f"Error: {e}")
 
     elif raw_text.lower().startswith("/fal"):
       prompt_body = raw_text[4:].strip()
-      cost = 5
+      cost = 6
       if not prompt_body:
         st.warning("Please enter a prompt after `/fal`!")
       elif credits < cost:
@@ -1026,14 +1022,17 @@ if ai_mode == "⚡ Unified Command Studio":
           try:
             fal_data = generate_fal_image_bytes(prompt_body, u_ratio)
             st.session_state.fal_img_bytes = fal_data
-            deduct_credits(current_user, cost)
+            rem = deduct_credits(current_user, cost)
+            st.session_state.last_bill_banner = format_bill_summary(
+                "Image: Nano Banana 2.1 (fal.ai)", cost, rem
+            )
             st.rerun()
           except Exception as e:
             st.error(f"Error: {e}")
 
     elif raw_text.lower().startswith("/rep"):
       prompt_body = raw_text[4:].strip()
-      cost = 6
+      cost = 8
       if not prompt_body:
         st.warning("Please enter a prompt after `/rep`!")
       elif credits < cost:
@@ -1049,60 +1048,20 @@ if ai_mode == "⚡ Unified Command Studio":
               st.session_state.rep_text_out = None
             else:
               st.session_state.rep_text_out = out_val
-            deduct_credits(current_user, cost)
-            st.rerun()
-          except Exception as e:
-            st.error(f"Error: {e}")
-
-    elif raw_text.lower().startswith("/gemimg"):
-      prompt_body = raw_text[7:].strip()
-      cost = 4
-      if not prompt_body:
-        st.warning("Please enter a prompt after `/gemimg`!")
-      elif credits < cost:
-        st.error(f"❌ Need {cost} Credits, you have {credits}.")
-      else:
-        with st.spinner("🖼️ Generating Gemini Image..."):
-          try:
-            st.session_state.gemini_img_bytes = generate_gemini_image_bytes(
-                prompt_body
-            )
-            deduct_credits(current_user, cost)
-            st.rerun()
-          except Exception as e:
-            st.error(f"Error: {e}")
-
-    elif raw_text.lower().startswith(("/veo", "/omni")):
-      prompt_body = (
-          raw_text.split(" ", 1)[1].strip()
-          if " " in raw_text
-          else "Cinematic video scene with realistic motion."
-      )
-      cost = int(u_duration * 15)
-      if credits < cost:
-        st.error(f"❌ Need {cost} Credits, you have {credits}.")
-      else:
-        with st.spinner("🎬 Generating Gemini Veo Video..."):
-          try:
-            v_bytes = generate_veo_video_bytes(
-                prompt_body, u_duration, u_ratio, img_bytes, img_mime
-            )
             rem = deduct_credits(current_user, cost)
-            st.session_state.omni_video_bytes = v_bytes
-            st.session_state.omni_last_bill = {
-                "resolution": "HD",
-                "duration": u_duration,
-                "rate": 15,
-                "total": cost,
-                "remaining": rem,
-            }
+            st.session_state.last_bill_banner = format_bill_summary(
+                "Replicate Generation", cost, rem
+            )
             st.rerun()
           except Exception as e:
             st.error(f"Error: {e}")
 
     else:
-      if credits < 1:
-        st.error("❌ Not enough credits!")
+      msg_cost = CHAT_CREDIT_COST + (
+          VOICE_TTS_CREDIT_COST if voice_reply_enabled else 0
+      )
+      if credits < msg_cost:
+        st.error(f"❌ Need {msg_cost} Credits, you have {credits}.")
       else:
         with st.spinner("🤖 Thinking..."):
           try:
@@ -1150,15 +1109,26 @@ if ai_mode == "⚡ Unified Command Studio":
               history_contents.append(f"User: {raw_text}")
               reply_text = generate_gemini_text("\n".join(history_contents))
 
+            reply_audio = (
+                text_to_speech_bytes(reply_text, lang=voice_lang_code)
+                if voice_reply_enabled
+                else None
+            )
             st.session_state.messages.append({
                 "role": "assistant",
                 "content": reply_text,
                 "image": None,
-                "audio": None,
-                "autoplay": False,
+                "audio": reply_audio,
+                "autoplay": bool(reply_audio),
             })
             save_chat_message(current_user, "assistant", reply_text)
-            deduct_credits(current_user, 1)
+            rem = deduct_credits(current_user, msg_cost)
+            st.session_state.last_bill_banner = format_bill_summary(
+                "Chat / PDF: Gemini 4 Hydrogen"
+                + (" + TTS" if voice_reply_enabled else ""),
+                msg_cost,
+                rem,
+            )
             st.rerun()
           except Exception as e:
             st.error(f"Error: {e}")
@@ -1168,7 +1138,13 @@ elif ai_mode == "🔥 KIE.ai All-in-One Studio":
   st.markdown("### 🔥 KIE.ai All-in-One Studio (1 Credit = ₹1)")
   kie_service = st.radio(
       "Select KIE Tool:",
-      ["💬 AI Chat", "🖼️ Image Generator", "🎬 Video Generator"],
+      [
+          "💬 AI Chat",
+          "🖼️ Image Generator",
+          "🎬 Video Generator",
+          "🎵 Music (Suno V6)",
+          "🔊 Voice TTS",
+      ],
       horizontal=True,
   )
 
@@ -1177,21 +1153,28 @@ elif ai_mode == "🔥 KIE.ai All-in-One Studio":
         "Choose Chat Model:", list(KIE_CHAT_MODELS.keys())
     )
     chat_model_id = KIE_CHAT_MODELS[chat_label]["id"]
+    chat_cost = KIE_CHAT_MODELS[chat_label]["cost"]
     chat_prompt = st.text_area("Enter your message / prompt:")
 
-    if st.button("Send Message 🚀"):
+    st.info(
+        f"💳 **Bill:** {chat_cost} Credit (₹{chat_cost}) / message"
+    )
+    if st.button(f"Send Message ({chat_cost} Cr / ₹{chat_cost}) 🚀"):
       if not chat_prompt.strip():
         st.warning("Please enter a prompt.")
-      elif credits < 1:
+      elif credits < chat_cost:
         st.error("❌ Not enough credits.")
       else:
         with st.spinner("🤖 Thinking via KIE.ai..."):
           try:
             reply = run_kie_chat(chat_model_id, chat_prompt.strip())
-            rem = deduct_credits(current_user, 1)
+            rem = deduct_credits(current_user, chat_cost)
+            st.session_state.last_bill_banner = format_bill_summary(
+                f"Chat: {chat_label}", chat_cost, rem
+            )
             st.success(
-                f"Reply Generated (1 Credit / ₹1 used | Remaining: {rem}"
-                " Credits)"
+                f"🧾 **Bill:** {chat_cost} Credit (₹{chat_cost}) | Remaining:"
+                f" {rem} Credits (₹{rem})"
             )
             st.markdown(reply)
           except Exception as e:
@@ -1208,9 +1191,11 @@ elif ai_mode == "🔥 KIE.ai All-in-One Studio":
         "Aspect Ratio:", ["1:1", "16:9", "9:16", "4:3"]
     )
 
-    st.info(f"💳 **Estimated Bill:** {img_cost} Credits (₹{img_cost})")
+    st.info(
+        f"💳 **Bill:** {img_cost} Credits (₹{img_cost}) / image"
+    )
 
-    if st.button(f"Generate Image ({img_cost} Credits) 🎨"):
+    if st.button(f"Generate Image ({img_cost} Cr / ₹{img_cost}) 🎨"):
       if not img_prompt.strip():
         st.warning("Please enter an image prompt.")
       elif credits < img_cost:
@@ -1224,10 +1209,13 @@ elif ai_mode == "🔥 KIE.ai All-in-One Studio":
             )
             rem = deduct_credits(current_user, img_cost)
             st.session_state.kie_img_bytes = img_bytes
+            st.session_state.last_bill_banner = format_bill_summary(
+                f"Image: {img_label}", img_cost, rem
+            )
             st.image(img_bytes, caption=f"Generated by {img_model_id}")
             st.caption(
                 f"🧾 **Bill:** {img_cost} Credits (₹{img_cost}) | Remaining"
-                f" Balance: {rem} Credits"
+                f" Balance: {rem} Credits (₹{rem})"
             )
             st.download_button(
                 "📥 Download Image",
@@ -1238,27 +1226,31 @@ elif ai_mode == "🔥 KIE.ai All-in-One Studio":
           except Exception as e:
             st.error(f"Error: {e}")
 
-  else:
-    vid_model = st.selectbox(
-        "Choose Video Model:",
-        [
-            "happywan-prime",
-            "bytedance/seedance-v1-lite",
-            "wan-3-0-video",
-            "gemini-omni-1.2-flash",
-            "google/gemini-omni-flash-1-2",
-        ],
+  elif kie_service == "🎬 Video Generator":
+    vid_preset = st.selectbox(
+        "Choose Video Model Preset:", list(KIE_VIDEO_MODELS.keys())
     )
+    vid_model_id = KIE_VIDEO_MODELS[vid_preset]["id"]
+    default_res = KIE_VIDEO_MODELS[vid_preset]["default_res"]
+    default_sec = KIE_VIDEO_MODELS[vid_preset]["base_sec"]
+
     vid_mode = st.selectbox(
         "Video Mode:",
         ["Text to Video", "Image to Video", "Reference Video"],
     )
     col_r, col_d = st.columns(2)
     with col_r:
-      vid_res = st.selectbox("Resolution (Pixel):", ["480p", "720p", "1080p"])
+      vid_res = st.selectbox(
+          "Resolution:",
+          ["480p", "720p", "1080p"],
+          index=["480p", "720p", "1080p"].index(default_res),
+      )
     with col_d:
       vid_dur = st.number_input(
-          "Generated Duration (seconds):", min_value=2, max_value=30, value=5
+          "Duration (seconds):",
+          min_value=2,
+          max_value=30,
+          value=default_sec,
       )
 
     image_url_input = ""
@@ -1282,26 +1274,28 @@ elif ai_mode == "🔥 KIE.ai All-in-One Studio":
 
     vid_prompt = st.text_area("Describe the video scene & motion:")
 
-    bill = calculate_kie_video_credits(
-        model_id=vid_model,
+    bill = calculate_video_credits(
+        preset_key=vid_preset,
         duration_sec=int(vid_dur),
         resolution=vid_res,
         ref_video_sec=int(ref_video_sec),
     )
 
     bill_lines = [
-        f"💳 **Estimated Bill:** **{bill['total_credits']} Credits"
-        f" (₹{bill['total_credits']})**",
+        f"💳 **Bill:** **{bill['total_credits']} Credits"
+        f" (₹{bill['total_credits']})** / video",
         f"- Generated ({int(vid_dur)}s @ {vid_res}): {bill['gen_cost']} Credits",
     ]
-    if ref_video_sec > 0 and "happywan" in vid_model.lower():
+    if ref_video_sec > 0:
       bill_lines.append(
-          f"- Reference Video ({int(ref_video_sec)}s @ {vid_res}):"
-          f" {bill['ref_cost']} Credits"
+          f"- Reference Video ({int(ref_video_sec)}s): {bill['ref_cost']}"
+          " Credits"
       )
     st.info("\n".join(bill_lines))
 
-    if st.button(f"Generate Video ({bill['total_credits']} Credits) 🎬"):
+    if st.button(
+        f"Generate Video ({bill['total_credits']} Cr / ₹{bill['total_credits']}) 🎬"
+    ):
       total_needed = bill["total_credits"]
       if not vid_prompt.strip():
         st.warning("Please enter a video prompt.")
@@ -1328,14 +1322,20 @@ elif ai_mode == "🔥 KIE.ai All-in-One Studio":
               payload_input["ref_duration"] = int(ref_video_sec)
 
             vid_bytes = run_kie_task_and_download(
-                vid_model, payload_input, max_wait=240
+                vid_model_id, payload_input, max_wait=300
             )
             rem = deduct_credits(current_user, total_needed)
             st.session_state.kie_vid_bytes = vid_bytes
+            st.session_state.last_bill_banner = format_bill_summary(
+                f"Video: {vid_preset} ({int(vid_dur)}s, {vid_res})",
+                total_needed,
+                rem,
+            )
             st.video(vid_bytes, format="video/mp4")
             st.success(
-                f"🧾 **Final Bill:** {total_needed} Credits"
+                f"🧾 **Bill:** {total_needed} Credits"
                 f" (₹{total_needed}) | Remaining Balance: {rem} Credits"
+                f" (₹{rem})"
             )
             st.download_button(
                 "📥 Download Video",
@@ -1346,18 +1346,115 @@ elif ai_mode == "🔥 KIE.ai All-in-One Studio":
           except Exception as e:
             st.error(f"Error: {e}")
 
+  elif kie_service == "🎵 Music (Suno V6)":
+    music_label = st.selectbox(
+        "Choose Music Model:", list(KIE_MUSIC_MODELS.keys())
+    )
+    music_model_id = KIE_MUSIC_MODELS[music_label]["id"]
+    music_cost = KIE_MUSIC_MODELS[music_label]["cost"]
+    music_prompt = st.text_area(
+        "Describe song lyrics, mood, genre, or style:"
+    )
+
+    st.info(
+        f"💳 **Bill:** {music_cost} Credits (₹{music_cost}) / song"
+    )
+    if st.button(f"Generate Song ({music_cost} Cr / ₹{music_cost}) 🎵"):
+      if not music_prompt.strip():
+        st.warning("Please enter a song description.")
+      elif credits < music_cost:
+        st.error(f"❌ Need {music_cost} Credits, you have {credits}.")
+      else:
+        with st.spinner("🎵 Generating Full Song via Suno V6..."):
+          try:
+            audio_bytes = run_kie_task_and_download(
+                music_model_id,
+                {"prompt": music_prompt.strip()},
+                max_wait=300,
+            )
+            rem = deduct_credits(current_user, music_cost)
+            st.session_state.kie_music_bytes = audio_bytes
+            st.session_state.last_bill_banner = format_bill_summary(
+                f"Music: {music_label}", music_cost, rem
+            )
+            st.audio(audio_bytes)
+            st.success(
+                f"🧾 **Bill:** {music_cost} Credits (₹{music_cost}) |"
+                f" Remaining Balance: {rem} Credits (₹{rem})"
+            )
+            st.download_button(
+                "📥 Download Audio",
+                data=audio_bytes,
+                file_name="kpspoint_suno_song.mp3",
+                mime="audio/mpeg",
+            )
+          except Exception as e:
+            st.error(f"Error: {e}")
+
+  else:
+    st.markdown("**Voice: Gemini 3.8 Flash TTS**")
+    tts_text = st.text_area("Enter text to convert to speech:")
+    tts_lang = st.selectbox(
+        "Language:",
+        options=[("Malayalam", "ml"), ("English", "en")],
+        format_func=lambda x: x[0],
+    )[1]
+    st.info(
+        f"💳 **Bill:** {VOICE_TTS_CREDIT_COST} Credits"
+        f" (₹{VOICE_TTS_CREDIT_COST}) / request"
+    )
+
+    if st.button(
+        f"Generate Voice ({VOICE_TTS_CREDIT_COST} Cr / ₹{VOICE_TTS_CREDIT_COST}) 🔊"
+    ):
+      if not tts_text.strip():
+        st.warning("Please enter text.")
+      elif credits < VOICE_TTS_CREDIT_COST:
+        st.error("❌ Not enough credits.")
+      else:
+        with st.spinner("🔊 Generating speech..."):
+          aud = text_to_speech_bytes(tts_text.strip(), lang=tts_lang)
+          if aud:
+            rem = deduct_credits(current_user, VOICE_TTS_CREDIT_COST)
+            st.session_state.last_bill_banner = format_bill_summary(
+                "Voice: Gemini 3.8 Flash TTS", VOICE_TTS_CREDIT_COST, rem
+            )
+            st.audio(aud)
+            st.success(
+                f"🧾 **Bill:** {VOICE_TTS_CREDIT_COST} Credits"
+                f" (₹{VOICE_TTS_CREDIT_COST}) | Remaining Balance: {rem}"
+                f" Credits (₹{rem})"
+            )
+            st.download_button(
+                "📥 Download Voice",
+                data=aud,
+                file_name="kpspoint_voice.mp3",
+                mime="audio/mpeg",
+            )
+          else:
+            st.error("Could not generate voice audio.")
+
 # ==================== FAL.AI IMAGE STUDIO ====================
 elif ai_mode == "🎨 fal.ai Image Studio":
   st.markdown("### 🎨 fal.ai Image Studio (1 Credit = ₹1)")
+  fal_model_choice = st.selectbox(
+      "Choose fal.ai Model & Bill:",
+      [
+          ("Nano Banana 2.1 (6 Cr / ₹6)", 6),
+          ("GPT Image 2.6 Economy (8 Cr / ₹8)", 8),
+          ("GPT Image 2 (1K) (10 Cr / ₹10)", 10),
+      ],
+      format_func=lambda x: x[0],
+  )
+  fal_cost = fal_model_choice[1]
   fal_prompt = st.text_area("Describe the image you want:")
   fal_ratio = st.selectbox(
       "Aspect Ratio:", ["1:1", "16:9", "9:16", "4:3"]
   )
-  fal_cost = 5
 
-  st.info(f"💳 **Estimated Bill:** {fal_cost} Credits (₹{fal_cost})")
+  st.info(f"💳 **Bill:** {fal_cost} Credits (₹{fal_cost}) / image")
 
-  if st.button(f"Generate via fal.ai ({fal_cost} Credits) 🎨"):
+  if st.button(f"Generate via fal.ai ({fal_cost} Cr / ₹{fal_cost}) 🎨"):
     if not fal_prompt.strip():
       st.warning("Please enter a prompt.")
     elif credits < fal_cost:
@@ -1370,10 +1467,13 @@ elif ai_mode == "🎨 fal.ai Image Studio":
           )
           rem = deduct_credits(current_user, fal_cost)
           st.session_state.fal_img_bytes = fal_img_bytes
+          st.session_state.last_bill_banner = format_bill_summary(
+              f"fal.ai: {fal_model_choice[0]}", fal_cost, rem
+          )
           st.image(fal_img_bytes, caption="Generated by fal.ai")
           st.caption(
               f"🧾 **Bill:** {fal_cost} Credits (₹{fal_cost}) | Remaining"
-              f" Balance: {rem} Credits"
+              f" Balance: {rem} Credits (₹{rem})"
           )
           st.download_button(
               "📥 Download Image",
@@ -1391,11 +1491,11 @@ elif ai_mode == "🚀 Replicate AI Studio":
       "Replicate Model Slug:", value="black-forest-labs/flux-schnell"
   )
   rep_prompt = st.text_area("Enter your prompt:")
-  rep_cost = 6
+  rep_cost = 8
 
-  st.info(f"💳 **Estimated Bill:** {rep_cost} Credits (₹{rep_cost})")
+  st.info(f"💳 **Bill:** {rep_cost} Credits (₹{rep_cost}) / run")
 
-  if st.button(f"Run Replicate ({rep_cost} Credits) 🚀"):
+  if st.button(f"Run Replicate ({rep_cost} Cr / ₹{rep_cost}) 🚀"):
     if not rep_model.strip() or not rep_prompt.strip():
       st.warning("Please enter both model slug and prompt.")
     elif credits < rep_cost:
@@ -1407,9 +1507,12 @@ elif ai_mode == "🚀 Replicate AI Studio":
               rep_model.strip(), {"prompt": rep_prompt.strip()}
           )
           rem = deduct_credits(current_user, rep_cost)
+          st.session_state.last_bill_banner = format_bill_summary(
+              f"Replicate: {rep_model.strip()}", rep_cost, rem
+          )
           st.caption(
               f"🧾 **Bill:** {rep_cost} Credits (₹{rep_cost}) | Remaining"
-              f" Balance: {rem} Credits"
+              f" Balance: {rem} Credits (₹{rem})"
           )
           if kind == "media_bytes":
             st.session_state.rep_media_bytes = out_val
@@ -1425,3 +1528,11 @@ elif ai_mode == "🚀 Replicate AI Studio":
             st.markdown(out_val)
         except Exception as e:
           st.error(f"Error: {e}")
+
+# ==================== BILL & MODELS ====================
+elif ai_mode == "🧾 Bill & Models":
+  st.markdown("### 🧾 KPSPOINT AI Studio — Models & Billing (1 Credit = ₹1)")
+  st.caption(
+      f"Current Wallet: **{credits} Credits (₹{credits})** for `{current_user}`"
+  )
+  st.dataframe(RATE_CARD_ROWS, use_container_width=True, hide_index=True)
