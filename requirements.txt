@@ -1,14 +1,11 @@
-   streamlit
+streamlit>=1.40.0
 requests
-   google-generativeai
-   Pillow
-   replicate
-   supabase
-   qrcode
+google-genai
+Pillow
+replicate
+supabase
+qrcode
 langchain
 langchain-community
 gTTS
 fal-client
-streamlit>=1.40.0
-google-genai
-gTTS
