@@ -103,14 +103,25 @@ st.markdown(
 
 def get_secret_value(key_name: str) -> str:
     try:
-        val = st.secrets.get(key_name, "")
-        return str(val).strip() if val is not None else ""
+        # Check exact key, lowercase key, or environment variable
+        val = (
+            st.secrets.get(key_name)
+            or st.secrets.get(key_name.lower())
+            or os.environ.get(key_name, "")
+        )
+        if val is None:
+            return ""
+        return str(val).strip().strip('"').strip("'")
     except Exception:
         return ""
 
 
 gemini_api_key = get_secret_value("GEMINI_API_KEY")
-kie_api_key = get_secret_value("KIE_API_KEY")
+kie_api_key = (
+    get_secret_value("KIE_API_KEY")
+    or get_secret_value("KIA_API_KEY")
+    or get_secret_value("KIE_KEY")
+)
 replicate_token = get_secret_value("REPLICATE_API_TOKEN")
 fal_key = get_secret_value("FAL_KEY")
 supabase_url = get_secret_value("SUPABASE_URL")
@@ -120,6 +131,7 @@ missing_keys = [
     name
     for name, val in [
         ("GEMINI_API_KEY", gemini_api_key),
+        ("KIE_API_KEY", kie_api_key),
         ("SUPABASE_URL", supabase_url),
         ("SUPABASE_KEY", supabase_key),
     ]
@@ -130,7 +142,7 @@ if missing_keys:
     st.error(
         "❌ Missing required keys in Streamlit Secrets: "
         + ", ".join(missing_keys)
-        + ". Please check Settings -> Secrets and reboot the app."
+        + ". Please add them in Settings -> Secrets and reboot the app."
     )
     st.stop()
 
@@ -173,11 +185,12 @@ genai_client = init_genai_client(gemini_api_key)
 
 # --- KIE.ai Helper Function (Unified Polling & Execution) ---
 def run_kie_task(model_id: str, input_payload: dict, max_wait: int = 180):
-    if not kie_api_key:
-        raise ValueError("KIE_API_KEY is missing in Streamlit Secrets!")
+    clean_kie_key = kie_api_key.strip()
+    if not clean_kie_key:
+        raise ValueError("KIE_API_KEY is empty in Streamlit Secrets!")
 
     headers = {
-        "Authorization": f"Bearer {kie_api_key}",
+        "Authorization": f"Bearer {clean_kie_key}",
         "Content-Type": "application/json",
     }
 
@@ -186,14 +199,20 @@ def run_kie_task(model_id: str, input_payload: dict, max_wait: int = 180):
     payload = {"model": model_id, "input": input_payload}
     res = requests.post(create_url, json=payload, headers=headers, timeout=30)
 
+    if res.status_code == 401:
+        raise RuntimeError(
+            "KIE API Key Error (401 Unauthorized): Please verify your KIE_API_KEY in Streamlit Secrets and make sure 'Allow any IP' is enabled on KIE.ai."
+        )
     if res.status_code != 200:
         raise RuntimeError(f"KIE API Error ({res.status_code}): {res.text}")
 
     res_json = res.json()
     if res_json.get("code") not in [200, 0, None] and "data" not in res_json:
-        raise RuntimeError(f"KIE Task Failed: {res_json}")
+        raise RuntimeError(
+            f"KIE Task Rejected (Code {res_json.get('code')}): {res_json.get('msg') or res_json}"
+        )
 
-    data_obj = res_json.get("data", res_json)
+    data_obj = res_json.get("data") or res_json
     task_id = data_obj.get("taskId") or data_obj.get("id")
     if not task_id:
         raise RuntimeError(f"No Task ID returned from KIE: {res_json}")
@@ -208,18 +227,19 @@ def run_kie_task(model_id: str, input_payload: dict, max_wait: int = 180):
         if poll_res.status_code != 200:
             continue
 
-        poll_data = poll_res.json().get("data", {})
+        poll_data = poll_res.json().get("data") or {}
         state = str(poll_data.get("state", "")).lower()
 
         if state in ["success", "completed", "succeeded"]:
-            result_raw = poll_data.get("resultJson") or poll_data.get("output") or poll_data
+            result_raw = (
+                poll_data.get("resultJson") or poll_data.get("output") or poll_data
+            )
             if isinstance(result_raw, str):
                 try:
                     result_raw = json.loads(result_raw)
                 except Exception:
                     return result_raw
 
-            # Extract media URL from common KIE response formats
             if isinstance(result_raw, dict):
                 urls = (
                     result_raw.get("resultUrls")
@@ -239,8 +259,14 @@ def run_kie_task(model_id: str, input_payload: dict, max_wait: int = 180):
                 return result_raw[0]
 
         elif state in ["fail", "failed", "error"]:
-            fail_msg = poll_data.get("failMsg") or poll_data.get("error") or "Task failed on KIE server."
-            raise RuntimeError(f"KIE Generation Failed (No credits charged): {fail_msg}")
+            fail_msg = (
+                poll_data.get("failMsg")
+                or poll_data.get("error")
+                or "Task failed on KIE server."
+            )
+            raise RuntimeError(
+                f"KIE Generation Failed (No credits charged): {fail_msg}"
+            )
 
     raise TimeoutError("KIE task timed out. Please check KIE dashboard.")
 
@@ -816,7 +842,6 @@ if ai_mode == "⚡ Unified Command Studio":
                         st.error(f"Error: {e}")
 
         else:
-            # Chat with PDF, Image, Audio, or Text (1 Credit per message)
             if credits < 1:
                 st.error("❌ Not enough credits!")
             else:
@@ -866,9 +891,7 @@ elif ai_mode == "🔥 KIE.ai All-in-One Studio":
     st.title("🔥 KIE.ai All-in-One Studio (1 INR = 1 Credit)")
     st.caption("Zero-risk billing: Credits are deducted ONLY when generation succeeds.")
 
-    # 1 INR = 1 Credit Configuration (2.5x - 3x Profit Margin)
     KIE_MODELS = {
-        # Image Models
         "🖼️ Seedream 5.5 (Fast Image - 5 Credits)": {
             "id": "seedream-5.5",
             "credits": 5,
@@ -889,7 +912,6 @@ elif ai_mode == "🔥 KIE.ai All-in-One Studio":
             "credits": 10,
             "type": "image",
         },
-        # Video & Image-to-Video Models (5 Sec Standard)
         "🎬 Grok Video 1.5 480p - 5s (18 Credits)": {
             "id": "grok-imagine-video-1.5",
             "credits": 18,
@@ -926,7 +948,6 @@ elif ai_mode == "🔥 KIE.ai All-in-One Studio":
             "type": "video",
             "extra": {"duration": 5},
         },
-        # Music & Voice
         "🎵 Suno V6 Full AI Song (18 Credits)": {
             "id": "suno-v6",
             "credits": 18,
@@ -1301,3 +1322,7 @@ elif ai_mode == "🚀 Replicate AI Studio":
             st.image(st.session_state.replicate_result)
         elif rep_info["type"] == "video":
             st.video(st.session_state.replicate_result)
+
+കോഡ് GitHub-ൽ പേസ്റ്റ് ചെയ്ത ശേഷം ചെയ്യേണ്ട 2 കാര്യങ്ങൾ:
+ * Streamlit Cloud-ൽ Settings -> Secrets തുറന്ന് KIE_API_KEY = "നിങ്ങളുടെ_KEY" ചേർത്ത് Save അമർത്തുക.
+ * മുകളിൽ വലതുവശത്തുള്ള മെനുവിൽ നിന്ന് Reboot app ക്ലിക്ക് ചെയ്യുക.
