@@ -292,7 +292,6 @@ OMNIHUMAN_20_RATE_PER_SEC = 10
 MUSIC_GEN_COST_CREDITS = 10
 
 
-# --- Session State, Language & Auth Fallbacks ---
 def _init_session_state() -> None:
   st.session_state.setdefault("app_lang", "en")
   st.session_state.setdefault("auth_user", None)
@@ -476,7 +475,6 @@ def _format_bill_summary(label: str, cost: int, remaining: int) -> str:
   )
 
 
-# --- UPI QR Code Helpers ---
 def build_upi_payment_uri(
     upi_id: str,
     payee_name: str,
@@ -542,7 +540,6 @@ def _sync_upi_qr(
     pass
 
 
-# --- PDF Text Extraction & Multimodal Chat / Voice Helpers ---
 def extract_pdf_text(pdf_bytes: bytes, max_chars: int = 24000) -> str:
   if not HAS_PDF or PdfReader is None:
     raise RuntimeError(
@@ -565,7 +562,7 @@ def extract_pdf_text(pdf_bytes: bytes, max_chars: int = 24000) -> str:
 
 def _call_gemini_generate_content(
     contents: list[dict[str, Any]],
-    model_name: str = "gemini-3.5-flash-lite",
+    model_name: str = "gemini-2.5-flash",
     system_prompt: str = "",
 ) -> str:
   gem_key = _get_gemini_api_key()
@@ -613,7 +610,6 @@ def run_ai_chat_reply(
     )
     effective_sys = (effective_sys + pdf_block).strip()
 
-  # If an image is attached, prefer Gemini multimodal or OpenAI-style image_url
   if image_bytes:
     b64_img = base64.b64encode(image_bytes).decode("utf-8")
     if _get_gemini_api_key():
@@ -760,12 +756,11 @@ def run_voice_chat_reply(
   ]
   return _call_gemini_generate_content(
       contents=contents,
-      model_name="gemini-4-neon",
+      model_name="gemini-2.5-flash",
       system_prompt=effective_sys,
   )
 
 
-# --- Shared Media & KIE Task Helpers ---
 def _extract_all_media_urls(obj: Any) -> list[str]:
   urls: list[str] = []
   if isinstance(obj, str) and obj.startswith("http"):
@@ -937,7 +932,6 @@ def run_kie_task_and_download(
   return items[0]
 
 
-# --- Model Runners & Cost Calculators ---
 def run_seedream_5_flash_i2i(
     prompt_text: str,
     image_url: str,
@@ -1438,7 +1432,6 @@ def run_kie_music_generate(
   )
 
 
-# --- Left Sidebar (Language + Login + Credits + Section Filter + UPI QR) ---
 def _render_sidebar() -> str:
   with st.sidebar:
     lang_options = ["en", "ml", "ar"]
@@ -1525,7 +1518,6 @@ def _render_sidebar() -> str:
         key="sb_view_mode",
     )
 
-    # Sidebar UPI QR Code Block
     st.divider()
     st.subheader(_t("upi_sidebar_heading"))
     sb_upi_vpa = st.text_input(
@@ -1591,7 +1583,6 @@ def _render_sidebar() -> str:
     return view_mode
 
 
-# --- Unified Streamlit UI ---
 def render_kie_suite() -> None:
   _init_session_state()
   view_mode = _render_sidebar()
@@ -1604,10 +1595,9 @@ def render_kie_suite() -> None:
   if st.session_state.last_bill_banner:
     st.success(st.session_state.last_bill_banner)
 
-  # Model Select Buttons Row
   st.caption(_t("model_buttons_heading"))
   btn_cols = st.columns(5)
-  for idx, (btn_label, target_cat, target_anchor) in enumerate(
+  for idx, (btn_label, target_cat, _target_anchor) in enumerate(
       MODEL_BUTTON_ITEMS
   ):
     with btn_cols[idx % 5]:
@@ -1656,7 +1646,6 @@ def render_kie_suite() -> None:
         f" {VOICE_CHAT_COST_CREDITS} Cr (₹{VOICE_CHAT_COST_CREDITS})"
     )
 
-    # Image & PDF Upload Section for Chat
     with st.expander(_t("file_upload_heading"), expanded=True):
       col_up1, col_up2 = st.columns(2)
       with col_up1:
@@ -1714,7 +1703,6 @@ def render_kie_suite() -> None:
           st.session_state.uploaded_pdf_name = ""
           st.rerun()
 
-    # Voice Chat Input (st.audio_input)
     st.markdown(f"**{_t('voice_chat_heading')}**")
     voice_file = None
     if hasattr(st, "audio_input"):
@@ -1756,7 +1744,6 @@ def render_kie_suite() -> None:
             except Exception as e:
               st.error(f"Voice Chat Error: {e}")
 
-    # Persistent Chat History
     for msg in st.session_state.get("chat_messages", []):
       with st.chat_message(msg["role"]):
         st.markdown(msg["content"])
@@ -1818,7 +1805,6 @@ def render_kie_suite() -> None:
     if show_chat:
       st.divider()
 
-    # 1. Seedream 5 Flash (Image-to-Image)
     st.markdown('<div id="sec_sd5_i2i"></div>', unsafe_allow_html=True)
     st.subheader("🎨 Seedream 5 Flash (Image-to-Image)")
     ref_img_url = st.text_input(
@@ -1855,7 +1841,6 @@ def render_kie_suite() -> None:
 
     st.divider()
 
-    # 2. Seedream 5.0 Flash — Layer Decomposition
     st.markdown('<div id="sec_sd5_layers"></div>', unsafe_allow_html=True)
     st.subheader("🧩 Seedream 5.0 Flash — Layer Decomposition")
     layer_img_url = st.text_input(
@@ -1928,7 +1913,6 @@ def render_kie_suite() -> None:
 
     st.divider()
 
-    # 3. Seedream 5.5 — Text to Image
     st.markdown('<div id="sec_sd55"></div>', unsafe_allow_html=True)
     st.subheader("✨ Seedream 5.5 — Text to Image")
     sd55_prompt = st.text_input(
@@ -1987,7 +1971,6 @@ def render_kie_suite() -> None:
 
     st.divider()
 
-    # 4. KIE Image Upscaler
     st.markdown('<div id="sec_upscale"></div>', unsafe_allow_html=True)
     st.subheader("🔍 KIE Image Upscaler (`kie/image-upscale`)")
     upscale_img_url = st.text_input(
@@ -2095,7 +2078,6 @@ def render_kie_suite() -> None:
     if show_chat or show_images:
       st.divider()
 
-    # 5. Google Veo 3 — 1080p / 4K / Extend
     st.markdown('<div id="sec_veo3"></div>', unsafe_allow_html=True)
     st.subheader("🎬 Google Veo 3 — 1080p / 4K / Extend")
     veo_choice_label = st.selectbox(
@@ -2160,7 +2142,6 @@ def render_kie_suite() -> None:
 
     st.divider()
 
-    # 6. Kling 4.0 Flash — Keyframe & Reference Video (720p)
     st.markdown('<div id="sec_kling40"></div>', unsafe_allow_html=True)
     st.subheader("⚡ Kling 4.0 Flash — Keyframe & Reference Video (720p)")
     kling_mode_label = st.selectbox(
@@ -2289,7 +2270,6 @@ def render_kie_suite() -> None:
 
     st.divider()
 
-    # 7. Wan 3.0 — All-in-One Multimodal Video
     st.markdown('<div id="sec_wan30"></div>', unsafe_allow_html=True)
     st.subheader("🎬 Wan 3.0 — All-in-One Multimodal Video (`wan/3-0-video`)")
     wan_prompt = st.text_area(
@@ -2413,7 +2393,6 @@ def render_kie_suite() -> None:
 
     st.divider()
 
-    # 8. PixVerse V6 Max — Image to Video
     st.markdown('<div id="sec_pv6_i2v"></div>', unsafe_allow_html=True)
     st.subheader(
         "🎥 PixVerse V6 Max — Image to Video"
@@ -2510,7 +2489,6 @@ def render_kie_suite() -> None:
 
     st.divider()
 
-    # 9. PixVerse V6 Max — Text to Video
     st.markdown('<div id="sec_pv6_t2v"></div>', unsafe_allow_html=True)
     st.subheader(
         "🎬 PixVerse V6 Max — Text to Video"
@@ -2599,7 +2577,6 @@ def render_kie_suite() -> None:
 
     st.divider()
 
-    # 10. Kling 3.0 Video
     st.markdown('<div id="sec_kling30"></div>', unsafe_allow_html=True)
     st.subheader("🎬 Kling 3.0 Video (`kling-3.0/video`)")
     k30_prompt = st.text_area(
@@ -2697,7 +2674,6 @@ def render_kie_suite() -> None:
 
     st.divider()
 
-    # 11. BytePlus OmniHuman 2.0 — Talking Avatar
     st.markdown('<div id="sec_omnihuman"></div>', unsafe_allow_html=True)
     st.subheader(
         "🎙️ BytePlus OmniHuman 2.0 — Talking Avatar (`omnihuman-2-0`)"
@@ -2778,7 +2754,6 @@ def render_kie_suite() -> None:
     if show_chat or show_images or show_video:
       st.divider()
 
-    # 12. KIE AI Music Generator
     st.markdown('<div id="sec_music"></div>', unsafe_allow_html=True)
     st.subheader("🎵 KIE AI Music Generator (`ai-music-api/generate`)")
     col_m1, col_m2, col_m3 = st.columns(3)
@@ -2926,7 +2901,6 @@ def render_kie_suite() -> None:
     if show_chat or show_images or show_video or show_music:
       st.divider()
 
-    # 13. UPI QR Code & Credit Top-Up
     st.markdown('<div id="sec_upi"></div>', unsafe_allow_html=True)
     st.subheader(_t("upi_heading"))
     col_u_in1, col_u_in2 = st.columns(2)
