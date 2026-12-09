@@ -1,3 +1,4 @@
+import base64
 import io
 import json
 import math
@@ -181,52 +182,125 @@ Rules:
 """
 
 # --- Pricing & Model Catalog (1 Credit = ₹1) ---
-CHAT_CREDIT_COST = 1
 VOICE_TTS_CREDIT_COST = 2
 
 KIE_CHAT_MODELS = {
-    "Gemini 4 Hydrogen (1 Cr / ₹1)": {"id": "gemini-4-hydrogen", "cost": 1},
-    "Gemini 4 Carbon (1 Cr / ₹1)": {"id": "gemini-4-carbon", "cost": 1},
+    "Gemini 4 Neon (Chat: 1 Cr | PDF/Img: 3 Cr)": {
+        "id": "gemini-4-neon",
+        "base_cost": 1,
+        "media_cost": 3,
+    },
+    "GPT-6-2 Astra Pro (3 Cr / ₹3)": {
+        "id": "gpt-6-2-astra",
+        "base_cost": 3,
+        "media_cost": 4,
+    },
+    "Gemini 4 Hydrogen (1 Cr / ₹1)": {
+        "id": "gemini-4-hydrogen",
+        "base_cost": 1,
+        "media_cost": 2,
+    },
 }
 
 KIE_IMAGE_MODELS = {
-    "Seedream 5.5 (5 Cr / ₹5)": {"id": "seedream-5.5", "cost": 5},
-    "Nano Banana 2.1 (6 Cr / ₹6)": {"id": "nano-banana-2.1", "cost": 6},
-    "GPT Image 2.6 Economy (8 Cr / ₹8)": {
-        "id": "gpt-image-2.6-economy",
-        "cost": 8,
+    "Seedream 5 Flash Text-to-Image (3 Cr / ₹3)": {
+        "id": "seedream/5-flash-text-to-image",
+        "mode": "text_to_image",
+        "res_prices": {"1K": 3, "1.5K": 3, "2K": 3},
+        "input_cost": 0,
+        "supports_layers": False,
+        "requires_input": False,
     },
-    "GPT Image 2 (1K) (10 Cr / ₹10)": {"id": "gpt-image-2", "cost": 10},
+    "Seedream 5 Flash Image-to-Image (3 Cr / ₹3)": {
+        "id": "seedream/5-flash-image-to-image",
+        "mode": "image_to_image",
+        "res_prices": {"1K": 3, "1.5K": 3, "2K": 3},
+        "input_cost": 0,
+        "supports_layers": False,
+        "requires_input": True,
+    },
+    "Seedream 5 Flash Layer Decomposition (3 Cr / layer)": {
+        "id": "seedream/5-flash-layer-decomposition",
+        "mode": "layer_decomposition",
+        "res_prices": {"1K": 3, "1.5K": 3, "2K": 3},
+        "input_cost": 0,
+        "supports_layers": True,
+        "requires_input": True,
+    },
+    "Seedream 5.5 Image-to-Image (1K: 3 Cr | 2K: 5 Cr | 3K: 10 Cr + 1 Cr/input)": {
+        "id": "seedream/5-5-image-to-image",
+        "mode": "image_to_image",
+        "res_prices": {"1K": 3, "1.5K": 3, "2K": 5, "3K": 10},
+        "input_cost": 1,
+        "supports_layers": False,
+        "requires_input": True,
+    },
+    "Seedream 5.5 Layer Decomposition (1K: 3 Cr/lyr | 2K: 5 Cr/lyr + 1 Cr input)": {
+        "id": "seedream/5-5-layer-decomposition",
+        "mode": "layer_decomposition",
+        "res_prices": {"1K": 3, "1.5K": 3, "2K": 5},
+        "input_cost": 1,
+        "supports_layers": True,
+        "requires_input": True,
+    },
+    "Seedream 5.5 Text-to-Image (5 Cr / ₹5)": {
+        "id": "seedream-5.5",
+        "mode": "text_to_image",
+        "res_prices": {"1K": 5, "2K": 5},
+        "input_cost": 0,
+        "supports_layers": False,
+        "requires_input": False,
+    },
+    "Nano Banana 2.1 (6 Cr / ₹6)": {
+        "id": "nano-banana-2.1",
+        "mode": "text_to_image",
+        "res_prices": {"1K": 6, "2K": 6},
+        "input_cost": 0,
+        "supports_layers": False,
+        "requires_input": False,
+    },
 }
 
 KIE_VIDEO_MODELS = {
-    "Grok Imagine 1.5 (480p - 5s) (18 Cr / ₹18)": {
-        "id": "grok-imagine-1.5",
-        "base_credits": 18,
+    "LongCat Avatar 1.6 (480p - 5s) (25 Cr / ₹25)": {
+        "id": "longcat-avatar-1.6",
+        "base_credits": 25,
         "base_sec": 5,
         "default_res": "480p",
     },
-    "Grok Imagine 1.5 (720p - 5s) (30 Cr / ₹30)": {
-        "id": "grok-imagine-1.5",
-        "base_credits": 30,
+    "LTX 2.5 Fast (720p - 5s) (40 Cr / ₹40)": {
+        "id": "ltx-2.5-fast",
+        "base_credits": 40,
         "base_sec": 5,
         "default_res": "720p",
     },
-    "Google Veo 3.1 (Standard) (45 Cr / ₹45)": {
-        "id": "veo-3.1-standard",
+    "LongCat Avatar 1.6 (720p - 5s) (45 Cr / ₹45)": {
+        "id": "longcat-avatar-1.6",
         "base_credits": 45,
         "base_sec": 5,
         "default_res": "720p",
     },
-    "Google Veo 3.1 Lite (1080p) (50 Cr / ₹50)": {
-        "id": "veo-3.1-lite",
+    "LTX 2.5 Pro (720p - 5s) (50 Cr / ₹50)": {
+        "id": "ltx-2.5-pro",
         "base_credits": 50,
+        "base_sec": 5,
+        "default_res": "720p",
+    },
+    "LTX 2.5 Fast (1080p - 5s) (55 Cr / ₹55)": {
+        "id": "ltx-2.5-fast",
+        "base_credits": 55,
         "base_sec": 5,
         "default_res": "1080p",
     },
-    "Wan 3.0 (5s with Audio) (55 Cr / ₹55)": {
-        "id": "wan-3.0-video",
-        "base_credits": 55,
+    "LTX 2.5 Pro (1080p - 5s) (75 Cr / ₹75)": {
+        "id": "ltx-2.5-pro",
+        "base_credits": 75,
+        "base_sec": 5,
+        "default_res": "1080p",
+    },
+    "Google Veo 3.1 (Standard - 5s) (65 Cr / ₹65)": {
+        "id": "veo-3.1-standard",
+        "base_credits": 65,
         "base_sec": 5,
         "default_res": "720p",
     },
@@ -243,55 +317,75 @@ KIE_MUSIC_MODELS = {
 }
 
 RES_FACTORS = {
-    "480p": 0.75,
+    "480p": 0.70,
     "720p": 1.0,
-    "1080p": 1.35,
+    "1080p": 1.40,
 }
 
 RATE_CARD_ROWS = [
     {
-        "Feature & Model": "Chat / PDF: Gemini 4 Hydrogen",
+        "Feature & Model": "Chat: Gemini 4 Neon (Standard)",
         "Bill (Credits / INR)": "1 Credit (₹1) / message",
     },
     {
-        "Feature & Model": "Voice: Gemini 3.8 Flash TTS",
+        "Feature & Model": "Chat: Gemini 4 Neon (PDF / Image / Long Pro)",
+        "Bill (Credits / INR)": "3 Credits (₹3) / message",
+    },
+    {
+        "Feature & Model": "Chat: GPT-6-2 Astra (Pro / Advanced)",
+        "Bill (Credits / INR)": "3 Credits (₹3) / message",
+    },
+    {
+        "Feature & Model": "Voice: Gemini TTS Reply",
         "Bill (Credits / INR)": "2 Credits (₹2) / request",
     },
     {
-        "Feature & Model": "Image: Seedream 5.5",
-        "Bill (Credits / INR)": "5 Credits (₹5) / image",
+        "Feature & Model": "Image: Seedream 5 Flash (Text / Image-to-Image)",
+        "Bill (Credits / INR)": "3 Credits (₹3) / image",
+    },
+    {
+        "Feature & Model": "Image: Seedream 5 Flash Layer Decomposition (1K/2K)",
+        "Bill (Credits / INR)": "3 Credits (₹3) / layer (incl. base)",
+    },
+    {
+        "Feature & Model": "Image: Seedream 5.5 Image-to-Image (1K / 2K / 3K)",
+        "Bill (Credits / INR)": "3 Cr / 5 Cr / 10 Cr (+1 Cr / input image)",
+    },
+    {
+        "Feature & Model": "Image: Seedream 5.5 Layer Decomposition (1K / 2K)",
+        "Bill (Credits / INR)": "3 Cr/layer (1K) | 5 Cr/layer (2K) + 1 Cr input",
     },
     {
         "Feature & Model": "Image: Nano Banana 2.1",
         "Bill (Credits / INR)": "6 Credits (₹6) / image",
     },
     {
-        "Feature & Model": "Image: GPT Image 2.6 Economy",
-        "Bill (Credits / INR)": "8 Credits (₹8) / image",
+        "Feature & Model": "Video: LongCat Avatar 1.6 (480p - 5s)",
+        "Bill (Credits / INR)": "25 Credits (₹25) / video",
     },
     {
-        "Feature & Model": "Image: GPT Image 2 (1K)",
-        "Bill (Credits / INR)": "10 Credits (₹10) / image",
+        "Feature & Model": "Video: LTX 2.5 Fast (720p - 5s)",
+        "Bill (Credits / INR)": "40 Credits (₹40) / video",
     },
     {
-        "Feature & Model": "Video: Grok Imagine 1.5 (480p - 5s)",
-        "Bill (Credits / INR)": "18 Credits (₹18) / video",
-    },
-    {
-        "Feature & Model": "Video: Grok Imagine 1.5 (720p - 5s)",
-        "Bill (Credits / INR)": "30 Credits (₹30) / video",
-    },
-    {
-        "Feature & Model": "Video: Google Veo 3.1 (Standard)",
+        "Feature & Model": "Video: LongCat Avatar 1.6 (720p - 5s)",
         "Bill (Credits / INR)": "45 Credits (₹45) / video",
     },
     {
-        "Feature & Model": "Video: Google Veo 3.1 Lite (1080p)",
+        "Feature & Model": "Video: LTX 2.5 Pro (720p - 5s)",
         "Bill (Credits / INR)": "50 Credits (₹50) / video",
     },
     {
-        "Feature & Model": "Video: Wan 3.0 (5s with Audio)",
+        "Feature & Model": "Video: LTX 2.5 Fast (1080p - 5s)",
         "Bill (Credits / INR)": "55 Credits (₹55) / video",
+    },
+    {
+        "Feature & Model": "Video: Google Veo 3.1 (Standard - 5s)",
+        "Bill (Credits / INR)": "65 Credits (₹65) / video",
+    },
+    {
+        "Feature & Model": "Video: LTX 2.5 Pro (1080p - 5s)",
+        "Bill (Credits / INR)": "75 Credits (₹75) / video",
     },
     {
         "Feature & Model": "Video: Kling 4.0 / Seedance 2.5 (5s)",
@@ -302,6 +396,20 @@ RATE_CARD_ROWS = [
         "Bill (Credits / INR)": "18 Credits (₹18) / song",
     },
 ]
+
+
+def calculate_image_credits(
+    model_key: str,
+    resolution: str,
+    num_inputs: int = 0,
+    num_layers: int = 1,
+) -> int:
+  cfg = KIE_IMAGE_MODELS[model_key]
+  unit_price = cfg["res_prices"].get(resolution, list(cfg["res_prices"].values())[0])
+  input_total = max(0, int(num_inputs)) * cfg["input_cost"]
+  if cfg["supports_layers"]:
+    return (max(2, int(num_layers)) * unit_price) + input_total
+  return unit_price + input_total
 
 
 def calculate_video_credits(
@@ -392,7 +500,7 @@ def run_kie_chat(model_id: str, prompt_text: str) -> str:
 
 
 def generate_gemini_text(
-    contents, model_name: str = "gemini-4-hydrogen"
+    contents, model_name: str = "gemini-4-neon"
 ) -> str:
   try:
     if isinstance(contents, str):
@@ -416,28 +524,40 @@ def generate_gemini_text(
     return getattr(response, "text", "") or ""
 
 
-def _extract_media_url(obj) -> str | None:
+def _extract_all_media_urls(obj) -> list[str]:
+  urls = []
   if isinstance(obj, str) and obj.startswith("http"):
-    return obj
-  if isinstance(obj, dict):
+    urls.append(obj)
+  elif isinstance(obj, dict):
     for key in ["url", "video_url", "image_url", "audio_url"]:
       val = obj.get(key)
       if isinstance(val, str) and val.startswith("http"):
-        return val
-    for key in ["resultUrls", "images", "videos", "audios", "output"]:
+        urls.append(val)
+    for key in ["resultUrls", "images", "videos", "audios", "layers", "output"]:
       val = obj.get(key)
-      if isinstance(val, list) and val:
-        found = _extract_media_url(val[0])
-        if found:
-          return found
-  elif isinstance(obj, list) and obj:
-    return _extract_media_url(obj[0])
-  return None
+      if isinstance(val, list):
+        for item in val:
+          urls.extend(_extract_all_media_urls(item))
+  elif isinstance(obj, list):
+    for item in obj:
+      urls.extend(_extract_all_media_urls(item))
+  seen = set()
+  unique_urls = []
+  for u in urls:
+    if u not in seen:
+      seen.add(u)
+      unique_urls.append(u)
+  return unique_urls
 
 
-def run_kie_task_and_download(
+def _extract_media_url(obj) -> str | None:
+  urls = _extract_all_media_urls(obj)
+  return urls[0] if urls else None
+
+
+def run_kie_task_and_download_all(
     model_id: str, input_payload: dict, max_wait: int = 300
-) -> bytes:
+) -> list[bytes]:
   clean_kie_key = kie_api_key.strip()
   if not clean_kie_key:
     raise ValueError("KIE_API_KEY is empty in Streamlit Secrets!")
@@ -473,7 +593,7 @@ def run_kie_task_and_download(
 
   status_url = f"https://api.kie.ai/api/v1/jobs/recordInfo?taskId={task_id}"
   start_time = time.time()
-  media_url = None
+  media_urls = []
 
   while time.time() - start_time < max_wait:
     time.sleep(4)
@@ -493,8 +613,8 @@ def run_kie_task_and_download(
           result_raw = json.loads(result_raw)
         except Exception:
           result_raw = {}
-      media_url = _extract_media_url(result_raw)
-      if media_url:
+      media_urls = _extract_all_media_urls(result_raw)
+      if media_urls:
         break
 
     elif state in ["fail", "failed", "error"]:
@@ -507,12 +627,22 @@ def run_kie_task_and_download(
           f"KIE Generation Failed (No credits charged): {fail_msg}"
       )
 
-  if not media_url:
+  if not media_urls:
     raise TimeoutError("KIE task timed out. Please check KIE dashboard.")
 
-  file_resp = requests.get(media_url, timeout=120)
-  file_resp.raise_for_status()
-  return file_resp.content
+  downloaded = []
+  for url in media_urls:
+    file_resp = requests.get(url, timeout=120)
+    file_resp.raise_for_status()
+    downloaded.append(file_resp.content)
+  return downloaded
+
+
+def run_kie_task_and_download(
+    model_id: str, input_payload: dict, max_wait: int = 300
+) -> bytes:
+  files = run_kie_task_and_download_all(model_id, input_payload, max_wait=max_wait)
+  return files[0]
 
 
 def text_to_speech_bytes(text: str, lang: str = "ml"):
@@ -664,6 +794,7 @@ for key, default in [
     ("messages", []),
     ("chat_loaded_for", ""),
     ("kie_img_bytes", None),
+    ("kie_img_list", []),
     ("kie_vid_bytes", None),
     ("kie_music_bytes", None),
     ("fal_img_bytes", None),
@@ -917,6 +1048,7 @@ with st.sidebar:
       st.session_state.chat_loaded_for = ""
       st.session_state.chat_counter = 0
       st.session_state.kie_img_bytes = None
+      st.session_state.kie_img_list = []
       st.session_state.kie_vid_bytes = None
       st.session_state.kie_music_bytes = None
       st.session_state.fal_img_bytes = None
@@ -974,9 +1106,16 @@ if st.session_state.last_bill_banner:
 # ==================== UNIFIED STUDIO BAR ====================
 if ai_mode == "⚡ Unified Command Studio":
   st.markdown("### ⚡ KPSPOINT Unified Command Bar")
+  selected_chat_label = st.selectbox(
+      "Select Chat AI Model:",
+      list(KIE_CHAT_MODELS.keys()),
+      key="unified_chat_model_sel",
+  )
+  selected_chat_cfg = KIE_CHAT_MODELS[selected_chat_label]
   st.caption(
-      "Chat / PDF: **1 Cr (₹1)** | Voice TTS: **+2 Cr (₹2)** | `/kie` Seedream"
-      " 5.5: **5 Cr (₹5)** | `/fal`: **6 Cr (₹6)** | `/rep`: **8 Cr (₹8)**"
+      "Gemini 4 Neon: **1 Cr (₹1)** | PDF/Img Chat: **3 Cr (₹3)** | GPT-6-2"
+      " Astra Pro: **3 Cr (₹3)** | `/kie` Seedream 5 Flash: **3 Cr (₹3)** |"
+      " `/fal`: **6 Cr (₹6)**"
   )
 
   if len(st.session_state.messages) > 40:
@@ -1017,7 +1156,7 @@ if ai_mode == "⚡ Unified Command Studio":
 
   with st.popover("📎 Attach PDF / Image / Voice"):
     pop_pdf = st.file_uploader(
-        "Upload PDF Document (for AI Q&A & Summary):",
+        "Upload PDF Document (AI Q&A - 3 Cr):",
         type=["pdf"],
         key="unified_pdf_uploader",
     )
@@ -1025,7 +1164,7 @@ if ai_mode == "⚡ Unified Command Studio":
       st.success(f"📄 Attached PDF: {pop_pdf.name}")
 
     pop_img = st.file_uploader(
-        "Upload Image (for Chat):",
+        "Upload Image (AI Vision - 3 Cr):",
         type=["jpg", "png", "jpeg", "webp"],
         key="unified_img_uploader",
     )
@@ -1058,7 +1197,7 @@ if ai_mode == "⚡ Unified Command Studio":
   if send_pop_voice and pop_audio is not None:
     audio_bytes = pop_audio.getvalue()
     audio_mime = pop_audio.type or "audio/wav"
-    voice_total_cost = CHAT_CREDIT_COST + (
+    voice_total_cost = selected_chat_cfg["base_cost"] + (
         VOICE_TTS_CREDIT_COST if voice_reply_enabled else 0
     )
     if credits < voice_total_cost:
@@ -1122,22 +1261,24 @@ if ai_mode == "⚡ Unified Command Studio":
 
     if raw_text.lower().startswith("/kie"):
       prompt_body = raw_text[4:].strip()
-      cost = 5
+      cost = 3
       if not prompt_body:
         st.warning("Please enter a prompt after `/kie`!")
       elif credits < cost:
         st.error(f"❌ Need {cost} Credits, you have {credits}.")
       else:
-        with st.spinner("🔥 Generating Image via KIE.ai (Seedream 5.5)..."):
+        with st.spinner(
+            "🔥 Generating Image via KIE.ai (Seedream 5 Flash)..."
+        ):
           try:
             img_data = run_kie_task_and_download(
-                "seedream-5.5",
+                "seedream/5-flash-text-to-image",
                 {"prompt": prompt_body, "aspect_ratio": u_ratio},
             )
             st.session_state.kie_img_bytes = img_data
             rem = deduct_credits(current_user, cost)
             st.session_state.last_bill_banner = format_bill_summary(
-                "Image: Seedream 5.5", cost, rem
+                "Seedream 5 Flash Image", cost, rem
             )
             st.rerun()
           except Exception as e:
@@ -1191,9 +1332,19 @@ if ai_mode == "⚡ Unified Command Studio":
             st.error(f"Error: {e}")
 
     else:
-      chat_cost = CHAT_CREDIT_COST + (
+      has_media = any(
+          x is not None for x in [pdf_bytes, img_bytes, audio_bytes]
+      )
+      is_long_prompt = len(raw_text) > 800
+      base_msg_cost = (
+          selected_chat_cfg["media_cost"]
+          if (has_media or is_long_prompt)
+          else selected_chat_cfg["base_cost"]
+      )
+      chat_cost = base_msg_cost + (
           VOICE_TTS_CREDIT_COST if voice_reply_enabled else 0
       )
+
       if credits < chat_cost:
         st.error(f"❌ Need {chat_cost} Credits, you have {credits}.")
       else:
@@ -1232,7 +1383,9 @@ if ai_mode == "⚡ Unified Command Studio":
               contents_payload.append(raw_text)
               reply_text = generate_gemini_text(contents_payload)
             else:
-              reply_text = generate_gemini_text(raw_text, "gemini-4-hydrogen")
+              reply_text = generate_gemini_text(
+                  raw_text, selected_chat_cfg["id"]
+              )
 
             reply_audio = (
                 text_to_speech_bytes(reply_text, lang=voice_lang_code)
@@ -1250,8 +1403,13 @@ if ai_mode == "⚡ Unified Command Studio":
             save_chat_message(current_user, "assistant", reply_text)
 
             rem = deduct_credits(current_user, chat_cost)
+            bill_tag = (
+                f"{selected_chat_cfg['id']} (PDF/Img/Pro)"
+                if (has_media or is_long_prompt)
+                else selected_chat_cfg["id"]
+            )
             st.session_state.last_bill_banner = format_bill_summary(
-                "AI Chat", chat_cost, rem
+                bill_tag, chat_cost, rem
             )
             st.rerun()
           except Exception as e:
@@ -1263,55 +1421,124 @@ elif ai_mode == "🔥 KIE.ai All-in-One Studio":
   st.title("🔥 KIE.ai Studio")
   kie_tab = st.radio(
       "Select KIE Tool:",
-      ["🎨 Image", "🎥 Video", "🎵 Music"],
+      ["🎨 Image & Layers", "🎥 Video", "🎵 Music"],
       horizontal=True,
       key="kie_sub_tab",
   )
 
-  if kie_tab == "🎨 Image":
-    img_label = st.selectbox("Image Model:", list(KIE_IMAGE_MODELS.keys()))
+  if kie_tab == "🎨 Image & Layers":
+    img_label = st.selectbox("Image / Layer Model:", list(KIE_IMAGE_MODELS.keys()))
     img_cfg = KIE_IMAGE_MODELS[img_label]
+
+    res_choices = list(img_cfg["res_prices"].keys())
+    selected_res = st.selectbox(
+        "Output Resolution:", res_choices, key="kie_img_res"
+    )
+
+    num_layers = 1
+    if img_cfg["supports_layers"]:
+      num_layers = st.slider(
+          "Total Output Layers (including Base Image):",
+          min_value=2,
+          max_value=8,
+          value=4,
+          key="kie_num_layers",
+      )
+
+    uploaded_ref_files = []
+    if img_cfg["requires_input"] or img_cfg["input_cost"] > 0:
+      uploaded_ref_files = st.file_uploader(
+          "Upload Input / Reference Image(s):",
+          type=["png", "jpg", "jpeg", "webp"],
+          accept_multiple_files=(img_cfg["mode"] == "image_to_image"),
+          key="kie_ref_images",
+      )
+
+    num_inputs = len(uploaded_ref_files) if uploaded_ref_files else 0
+    total_img_cost = calculate_image_credits(
+        img_label, selected_res, num_inputs=num_inputs, num_layers=num_layers
+    )
+
+    st.info(
+        f"💰 **Estimated Cost:** {total_img_cost} Credits (₹{total_img_cost})"
+    )
+
     img_prompt = st.text_input(
-        "Prompt:", placeholder="e.g., Modern Kerala house exterior at sunset"
+        "Prompt (Optional for Layer Decomposition):",
+        placeholder="e.g., Modern Kerala house exterior at sunset",
     )
     img_ratio = st.selectbox("Aspect Ratio:", ["16:9", "9:16", "1:1", "4:3"])
 
-    if st.button("Generate Image 🖼️", key="kie_img_btn"):
-      if not img_prompt.strip():
+    if st.button("Generate Image / Layers 🖼️", key="kie_img_btn"):
+      if img_cfg["requires_input"] and not uploaded_ref_files:
+        st.warning("Please upload at least 1 input image for this model!")
+      elif not img_cfg["requires_input"] and not img_prompt.strip():
         st.warning("Please enter a prompt!")
-      elif credits < img_cfg["cost"]:
-        st.error(f"❌ Need {img_cfg['cost']} Credits!")
+      elif credits < total_img_cost:
+        st.error(f"❌ Need {total_img_cost} Credits, you have {credits}!")
       else:
-        with st.spinner("⏳ Generating image via KIE.ai..."):
+        with st.spinner("⏳ Processing via KIE.ai..."):
           try:
-            img_bytes = run_kie_task_and_download(
-                img_cfg["id"],
-                {"prompt": img_prompt.strip(), "aspect_ratio": img_ratio},
+            task_input = {
+                "aspect_ratio": img_ratio,
+                "resolution": selected_res,
+            }
+            if img_prompt.strip():
+              task_input["prompt"] = img_prompt.strip()
+            if img_cfg["supports_layers"]:
+              task_input["num_layers"] = int(num_layers)
+            if uploaded_ref_files:
+              encoded_imgs = []
+              for f in uploaded_ref_files:
+                mime = f.type or "image/png"
+                b64 = base64.b64encode(f.getvalue()).decode("utf-8")
+                encoded_imgs.append(f"data:{mime};base64,{b64}")
+              task_input["image_urls"] = encoded_imgs
+              task_input["image_url"] = encoded_imgs[0]
+
+            all_outputs = run_kie_task_and_download_all(
+                img_cfg["id"], task_input
             )
-            st.session_state.kie_img_bytes = img_bytes
-            rem = deduct_credits(current_user, img_cfg["cost"])
+            st.session_state.kie_img_list = all_outputs
+            st.session_state.kie_img_bytes = all_outputs[0]
+            rem = deduct_credits(current_user, total_img_cost)
             st.session_state.last_bill_banner = format_bill_summary(
-                img_label, img_cfg["cost"], rem
+                f"{img_cfg['id']} ({selected_res})", total_img_cost, rem
             )
             st.rerun()
           except Exception as e:
             st.error(f"Error: {e}")
 
-    if st.session_state.kie_img_bytes:
-      st.image(st.session_state.kie_img_bytes, caption="Generated Image")
-      st.download_button(
-          "📥 Download Image",
-          data=st.session_state.kie_img_bytes,
-          file_name="kie_image.png",
-          mime="image/png",
-      )
+    if st.session_state.kie_img_list:
+      for i, out_bytes in enumerate(st.session_state.kie_img_list):
+        cap = (
+            "Base Image (Layer 1)"
+            if len(st.session_state.kie_img_list) > 1 and i == 0
+            else f"Output {i + 1}"
+        )
+        st.image(out_bytes, caption=cap)
+        st.download_button(
+            f"📥 Download {cap}",
+            data=out_bytes,
+            file_name=f"kie_output_{i + 1}.png",
+            mime="image/png",
+            key=f"dl_kie_out_{i}",
+        )
 
   elif kie_tab == "🎥 Video":
     vid_label = st.selectbox("Video Model:", list(KIE_VIDEO_MODELS.keys()))
+    default_model_res = KIE_VIDEO_MODELS[vid_label]["default_res"]
+    res_options = ["480p", "720p", "1080p"]
+    default_res_idx = (
+        res_options.index(default_model_res)
+        if default_model_res in res_options
+        else 1
+    )
+
     v_duration = st.slider(
         "Duration (seconds):", min_value=5, max_value=10, value=5, step=5
     )
-    v_res = st.selectbox("Resolution:", ["480p", "720p", "1080p"], index=1)
+    v_res = st.selectbox("Resolution:", res_options, index=default_res_idx)
     v_ratio = st.selectbox("Aspect Ratio:", ["16:9", "9:16", "1:1"])
     ref_sec = st.number_input(
         "Reference Video Duration (sec, if any):",
@@ -1498,5 +1725,6 @@ elif ai_mode == "🚀 Replicate AI Studio":
 # ==================== BILL & MODELS ====================
 elif ai_mode == "🧾 Bill & Models":
   st.title("🧾 Credit Rate Card & Models")
-  st.write("**1 Credit = ₹1** (Minimum Cashfree Recharge: ₹100 = 100 Credits)")
+  st.write("**1 Credit = ₹1** (Minimum Direct UPI: ₹50 | Cashfree: ₹100)")
   st.table(RATE_CARD_ROWS)
+
