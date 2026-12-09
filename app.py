@@ -1,1139 +1,1343 @@
-import base64
 import io
 import json
 import math
 import os
 import time
-from typing import Any
-from urllib.parse import quote
-
-from PIL import Image
+from google import genai as google_genai
+from google.genai import types as genai_types
+from gtts import gTTS
+import replicate
 import requests
 import streamlit as st
+from supabase import Client, create_client
 
-try:
-    from supabase import Client, create_client
-    HAS_SUPABASE = True
-except Exception:
-    Client = Any
-    create_client = None
-    HAS_SUPABASE = False
+# --- Page Configuration & Styling ---
+st.set_page_config(
+    page_title="KPSPOINT AI Studio", page_icon="🚀", layout="centered"
+)
 
-try:
-    import qrcode
-    HAS_QRCODE = True
-except Exception:
-    qrcode = None
-    HAS_QRCODE = False
+st.markdown(
+    """
+    <style>
+        .stApp {
+            background-color: #0e1117;
+            color: #ffffff;
+        }
+        #MainMenu {visibility: hidden;}
+        footer {visibility: hidden;}
 
-try:
-    from pypdf import PdfReader
-    HAS_PDF = True
-except Exception:
-    try:
-        from PyPDF2 import PdfReader
-        HAS_PDF = True
-    except Exception:
-        PdfReader = None
-        HAS_PDF = False
+        .kps-header {
+            display: flex;
+            align-items: center;
+            padding: 10px 0px;
+            border-bottom: 1px solid #30363d;
+            margin-bottom: 8px;
+        }
+        .kps-logo {
+            font-size: 24px;
+            font-weight: bold;
+            color: #4F8BF9;
+            text-decoration: none;
+        }
 
-# --- Endpoints & Constants ---
-KIE_CREATE_TASK_URL = "https://api.kie.ai/api/v1/jobs/createTask"
-KIE_RECORD_INFO_URL = "https://api.kie.ai/api/v1/jobs/recordInfo"
-KIE_CHAT_COMPLETIONS_URL = "https://api.kie.ai/api/v1/chat/completions"
-GEMINI_4_NEON_CHAT_URL = "https://api.kie.ai/gemini-4-neon-openai/v1/chat/completions"
+        .main div.row-widget.stRadio {
+            position: sticky;
+            top: 2.8rem;
+            z-index: 999;
+            background-color: #0e1117;
+            padding: 8px 10px;
+            border: 1px solid #30363d;
+            border-radius: 10px;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.45);
+        }
 
-DEFAULT_UPI_ID = "kalathingalpalliyali@federal"
-DEFAULT_UPI_NAME = "KPSPOINT-AI"
-NEW_USER_FREE_CREDITS = 5
+        div[data-testid="stPopover"] {
+            position: fixed !important;
+            bottom: 10px !important;
+            right: 16px !important;
+            z-index: 999999 !important;
+            background-color: #161b22 !important;
+            border: 1px solid #30363d !important;
+            border-radius: 10px !important;
+        }
 
-AI_CHAT_COST_CREDITS = 2
-VOICE_CHAT_COST_CREDITS = 4
-FILE_CHAT_COST_CREDITS = 3
-SEEDREAM_I2I_COST_CREDITS = 6
-SEEDREAM_LAYERS_COST_CREDITS = 8
+        .main .block-container {
+            padding-bottom: 200px !important;
+        }
 
-USD_TO_INR_RATE = 95.0
-DEFAULT_MARKUP_MULT = 1.65
+        @media screen and (max-width: 768px) {
+            .main div.row-widget.stRadio {
+                top: 2.5rem;
+                overflow-x: auto;
+            }
+            div[data-testid="stPopover"] {
+                bottom: 10px !important;
+                right: 10px !important;
+            }
+            div[data-testid="stPopover"] > div > button {
+                padding: 4px 10px !important;
+                font-size: 16px !important;
+            }
+            .main .block-container {
+                padding-bottom: 130px !important;
+            }
+        }
+    </style>
+""",
+    unsafe_allow_html=True,
+)
 
-KLING_40_FLASH_MODEL_ID = "kling-4.0/flash-keyframe-to-video"
-KLING_40_NO_VIDEO_USD_PER_SEC = 0.085  # 17 credits/s
-KLING_40_WITH_VIDEO_USD_PER_SEC = 0.0565  # 11.3 credits/s
+st.markdown(
+    """
+    <div class="kps-header">
+        <span class="kps-logo">🚀 KPSPOINT AI Studio</span>
+    </div>
+""",
+    unsafe_allow_html=True,
+)
 
-MODEL_BUTTON_ITEMS: list[tuple[str, str, str]] = [
-    ("💬 AI Chat & Voice", "chat", "sec_ai_chat"),
-    ("⚡ Gemini 4 Neon", "chat", "sec_gemini_4_neon"),
-    ("🎨 Seedream 5 I2I", "images", "sec_sd5_i2i"),
-    ("🧩 Seedream Layers", "images", "sec_sd5_layers"),
-    ("⚡ Kling 4.0 Flash", "video", "sec_kling40"),
-    ("💳 Buy Credits (UPI)", "upi", "sec_upi"),
+
+def get_secret_value(key_name: str) -> str:
+  try:
+    val = (
+        st.secrets.get(key_name)
+        or st.secrets.get(key_name.lower())
+        or os.environ.get(key_name, "")
+    )
+    if val is None:
+      return ""
+    return str(val).strip().strip('"').strip("'")
+  except Exception:
+    return ""
+
+
+gemini_api_key = get_secret_value("GEMINI_API_KEY")
+kie_api_key = (
+    get_secret_value("KIE_API_KEY")
+    or get_secret_value("KIA_API_KEY")
+    or get_secret_value("KIE_KEY")
+)
+replicate_token = get_secret_value("REPLICATE_API_TOKEN")
+fal_key = get_secret_value("FAL_KEY")
+supabase_url = get_secret_value("SUPABASE_URL")
+supabase_key = get_secret_value("SUPABASE_KEY")
+
+missing_keys = [
+    name
+    for name, val in [
+        ("GEMINI_API_KEY", gemini_api_key),
+        ("KIE_API_KEY", kie_api_key),
+        ("SUPABASE_URL", supabase_url),
+        ("SUPABASE_KEY", supabase_key),
+    ]
+    if not val
 ]
 
-I18N: dict[str, dict[str, str]] = {
-    "en": {
-        "app_title": "KPSPOINT-AI",
-        "studio_heading": "🚀 KPSPOINT-AI Multi-Model Suite",
-        "language_label": "Language / ഭാഷ / اللغة",
-        "nav_label": "View Mode",
-        "nav_all": "All Sections",
-        "nav_chat": "AI Chat, Voice & Files",
-        "nav_images": "Images & Layers",
-        "nav_video": "Video Generator",
-        "nav_upi": "UPI QR & Credits",
-        "model_buttons_heading": "⚡ Quick Select",
-        "chat_heading": "💬 KPSPOINT-AI Chat, Voice, Image & PDF Assistant",
-        "account_heading": "🔐 Account & Email Login",
-        "email_label": "Email Address",
-        "password_label": "Password",
-        "login_btn": "Sign In",
-        "signup_btn": "Sign Up",
-        "logout_btn": "Sign Out",
-        "signed_in_as": "Signed in as",
-        "credits_label": "Credits Balance",
-        "enter_email_pw": "Please enter both email and password.",
-        "login_success": "Logged in successfully.",
-        "signup_success": "Account created! Check your email to verify (if required) and sign in.",
-        "auth_failed": "Authentication failed",
-        "upi_heading": "💳 Buy Credits via UPI (₹1 = 1 Credit)",
-        "upi_amount_label": "Select Amount (INR ₹ — 1 Credit = ₹1)",
-        "upi_qr_caption": "Scan with GPay / PhonePe / Paytm to pay KPSPOINT-AI",
-        "upi_dl_btn": "📥 Download UPI QR PNG",
-        "upi_missing_pkg": "Install 'qrcode[pil]' and 'pillow' to render QR images.",
-        "login_required_msg": "🔐 Please sign in or create an account to use KPSPOINT-AI.",
+if missing_keys:
+  st.error(
+      "❌ Missing required keys in Streamlit Secrets: "
+      + ", ".join(missing_keys)
+      + ". Please add them in Settings -> Secrets and reboot the app."
+  )
+  st.stop()
+
+# --- Environment & Cached Clients Configuration ---
+os.environ["GEMINI_API_KEY"] = gemini_api_key
+if replicate_token:
+  os.environ["REPLICATE_API_TOKEN"] = replicate_token
+if fal_key:
+  os.environ["FAL_KEY"] = fal_key
+
+SYSTEM_INSTRUCTION = """
+You are the AI assistant for KPSPOINT AI Studio.
+Rules:
+1. Reply in the same language or script that the user uses to ask the question (Malayalam, English, or Manglish).
+2. Be helpful, precise, and polite.
+"""
+
+# --- Pricing & Model Catalog (1 Credit = ₹1) ---
+CHAT_CREDIT_COST = 1
+VOICE_TTS_CREDIT_COST = 2
+
+KIE_CHAT_MODELS = {
+    "Gemini 4 Hydrogen (1 Cr / ₹1)": {"id": "gemini-4-hydrogen", "cost": 1},
+    "Gemini 4 Carbon (1 Cr / ₹1)": {"id": "gemini-4-carbon", "cost": 1},
+}
+
+KIE_IMAGE_MODELS = {
+    "Seedream 5.5 (5 Cr / ₹5)": {"id": "seedream-5.5", "cost": 5},
+    "Nano Banana 2.1 (6 Cr / ₹6)": {"id": "nano-banana-2.1", "cost": 6},
+    "GPT Image 2.6 Economy (8 Cr / ₹8)": {"id": "gpt-image-2.6-economy", "cost": 8},
+    "GPT Image 2 (1K) (10 Cr / ₹10)": {"id": "gpt-image-2", "cost": 10},
+}
+
+KIE_VIDEO_MODELS = {
+    "Grok Imagine 1.5 (480p - 5s) (18 Cr / ₹18)": {
+        "id": "grok-imagine-1.5",
+        "base_credits": 18,
+        "base_sec": 5,
+        "default_res": "480p",
     },
-    "ml": {
-        "app_title": "KPSPOINT-AI",
-        "studio_heading": "🚀 KPSPOINT-AI മൾട്ടി-മോഡൽ സ്യൂട്ട്",
-        "language_label": "ഭാഷ / Language / اللغة",
-        "nav_label": "കാണേണ്ട വിഭാഗം",
-        "nav_all": "എല്ലാ വിഭാഗങ്ങളും",
-        "nav_chat": "AI ചാറ്റ്, വോയിസ് & PDF",
-        "nav_images": "ഇമേജ് & ലെയറുകൾ",
-        "nav_video": "വീഡിയോ ജനറേറ്റർ",
-        "nav_upi": "UPI QR & ക്രെഡിറ്റ്",
-        "model_buttons_heading": "⚡ വേഗത്തിൽ തിരഞ്ഞെടുക്കാം",
-        "chat_heading": "💬 KPSPOINT-AI ചാറ്റ്, വോയിസ്, ഇമേജ് & PDF",
-        "account_heading": "🔐 അക്കൗണ്ട് & ഇമെയിൽ ലോഗിൻ",
-        "email_label": "ഇമെയിൽ വിലാസം",
-        "password_label": "പാസ്‌വേഡ്",
-        "login_btn": "ലോഗിൻ",
-        "signup_btn": "പുതിയ അക്കൗണ്ട്",
-        "logout_btn": "ലോഗ് ഔട്ട്",
-        "signed_in_as": "ലോഗിൻ ചെയ്തത്",
-        "credits_label": "ക്രെഡിറ്റ് ബാലൻസ്",
-        "enter_email_pw": "ഇമെയിലും പാസ്‌വേഡും നൽകുക.",
-        "login_success": "വിജയകരമായി ലോഗിൻ ചെയ്തു.",
-        "signup_success": "അക്കൗണ്ട് സൃഷ്ടിച്ചു! ഇമെയിൽ വെരിഫൈ ചെയ്ത ശേഷം ലോഗിൻ ചെയ്യുക.",
-        "auth_failed": "ലോഗിൻ പരാജയപ്പെട്ടു",
-        "upi_heading": "💳 UPI വഴി ക്രെഡിറ്റ് വാങ്ങുക (₹1 = 1 Credit)",
-        "upi_amount_label": "തുക തിരഞ്ഞെടുക്കുക (INR ₹ — 1 ക്രെഡിറ്റ് = ₹1)",
-        "upi_qr_caption": "GPay / PhonePe / Paytm ഉപയോഗിച്ച് സ്കാൻ ചെയ്യുക",
-        "upi_dl_btn": "📥 UPI QR PNG ഡൗൺലോഡ് ചെയ്യുക",
-        "upi_missing_pkg": "QR ഇമേജ് കാണാൻ 'qrcode[pil]' ഇൻസ്റ്റാൾ ചെയ്യുക.",
-        "login_required_msg": "🔐 KPSPOINT-AI ഉപയോഗിക്കാൻ ദയവായി ഇമെയിൽ വഴി ലോഗിൻ ചെയ്യുക അല്ലെങ്കിൽ പുതിയ അക്കൗണ്ട് ഉണ്ടാക്കുക.",
+    "Grok Imagine 1.5 (720p - 5s) (30 Cr / ₹30)": {
+        "id": "grok-imagine-1.5",
+        "base_credits": 30,
+        "base_sec": 5,
+        "default_res": "720p",
     },
-    "ar": {
-        "app_title": "KPSPOINT-AI",
-        "studio_heading": "🚀 مجموعة KPSPOINT-AI متعددة النماذج",
-        "language_label": "اللغة / Language / ഭാഷ",
-        "nav_label": "وضع العرض",
-        "nav_all": "جميع الأقسام",
-        "nav_chat": "دردشة AI والصوت والملفات",
-        "nav_images": "الصور والطبقات",
-        "nav_video": "مولّد الفيديو",
-        "nav_upi": "رمز UPI والرصيد",
-        "model_buttons_heading": "⚡ اختيار سريع",
-        "chat_heading": "💬 دردشة KPSPOINT-AI والصوت والصور و PDF",
-        "account_heading": "🔐 الحساب وتسجيل الدخول",
-        "email_label": "البريد الإلكتروني",
-        "password_label": "كلمة المرور",
-        "login_btn": "تسجيل الدخول",
-        "signup_btn": "إنشاء حساب",
-        "logout_btn": "تسجيل الخروج",
-        "signed_in_as": "تم تسجيل الدخول باسم",
-        "credits_label": "رصيد النقاط",
-        "enter_email_pw": "يرجى إدخال البريد الإلكتروني وكلمة المرور.",
-        "login_success": "تم تسجيل الدخول بنجاح.",
-        "signup_success": "تم إنشاء الحساب. تحقق من بريدك ثم سجل الدخول.",
-        "auth_failed": "فشلت المصادقة",
-        "upi_heading": "💳 شراء النقاط عبر UPI (₹1 = 1 نقطة)",
-        "upi_amount_label": "اختر المبلغ (INR ₹ — نقطة 1 = ₹1)",
-        "upi_qr_caption": "امسح للدفع إلى KPSPOINT-AI",
-        "upi_dl_btn": "📥 تحميل رمز QR بصيغة PNG",
-        "upi_missing_pkg": "ثبّت حزمة qrcode[pil] لعرض رمز QR.",
-        "login_required_msg": "🔐 يرجى تسجيل الدخول أو إنشاء حساب لاستخدام KPSPOINT-AI.",
+    "Google Veo 3.1 (Standard) (45 Cr / ₹45)": {
+        "id": "veo-3.1-standard",
+        "base_credits": 45,
+        "base_sec": 5,
+        "default_res": "720p",
+    },
+    "Google Veo 3.1 Lite (1080p) (50 Cr / ₹50)": {
+        "id": "veo-3.1-lite",
+        "base_credits": 50,
+        "base_sec": 5,
+        "default_res": "1080p",
+    },
+    "Wan 3.0 (5s with Audio) (55 Cr / ₹55)": {
+        "id": "wan-3.0-video",
+        "base_credits": 55,
+        "base_sec": 5,
+        "default_res": "720p",
+    },
+    "Kling 4.0 / Seedance 2.5 (5s) (115 Cr / ₹115)": {
+        "id": "kling-4.0",
+        "base_credits": 115,
+        "base_sec": 5,
+        "default_res": "1080p",
     },
 }
 
+KIE_MUSIC_MODELS = {
+    "Suno V6 (Full Song) (18 Cr / ₹18)": {"id": "suno-v6", "cost": 18},
+}
 
-# --- Session State & Navigation ---
-def _init_session_state() -> None:
-    st.session_state.setdefault("app_lang", "en")
-    st.session_state.setdefault("auth_user", None)
-    st.session_state.setdefault("kie_img_bytes", None)
-    st.session_state.setdefault("kie_vid_bytes", None)
-    st.session_state.setdefault("kie_audio_bytes", None)
-    st.session_state.setdefault("kie_layers_bytes", [])
-    st.session_state.setdefault("last_bill_banner", None)
-    st.session_state.setdefault("upi_qr_bytes", None)
-    st.session_state.setdefault("upi_uri_string", "")
-    st.session_state.setdefault("chat_messages", [])
-    st.session_state.setdefault("neon_chat_history", [])
-    st.session_state.setdefault("sb_view_mode", "all")
-    st.session_state.setdefault("_pending_sb_view_mode", None)
+RES_FACTORS = {
+    "480p": 0.75,
+    "720p": 1.0,
+    "1080p": 1.35,
+}
 
-    pending_mode = st.session_state.get("_pending_sb_view_mode")
-    if pending_mode in ("all", "chat", "images", "video", "upi"):
-        st.session_state["sb_view_mode"] = pending_mode
-        st.session_state["_pending_sb_view_mode"] = None
-
-
-def set_sb_view_mode_safely(target_cat: str) -> None:
-    st.session_state["_pending_sb_view_mode"] = target_cat
-    st.rerun()
-
-
-def _t(key: str, **kwargs: Any) -> str:
-    lang = st.session_state.get("app_lang", "en")
-    template = I18N.get(lang, I18N["en"]).get(key, I18N["en"].get(key, key))
-    if kwargs:
-        return template.format(**kwargs)
-    return template
+RATE_CARD_ROWS = [
+    {"Feature & Model": "Chat / PDF: Gemini 4 Hydrogen", "Bill (Credits / INR)": "1 Credit (₹1) / message"},
+    {"Feature & Model": "Voice: Gemini 3.8 Flash TTS", "Bill (Credits / INR)": "2 Credits (₹2) / request"},
+    {"Feature & Model": "Image: Seedream 5.5", "Bill (Credits / INR)": "5 Credits (₹5) / image"},
+    {"Feature & Model": "Image: Nano Banana 2.1", "Bill (Credits / INR)": "6 Credits (₹6) / image"},
+    {"Feature & Model": "Image: GPT Image 2.6 Economy", "Bill (Credits / INR)": "8 Credits (₹8) / image"},
+    {"Feature & Model": "Image: GPT Image 2 (1K)", "Bill (Credits / INR)": "10 Credits (₹10) / image"},
+    {"Feature & Model": "Video: Grok Imagine 1.5 (480p - 5s)", "Bill (Credits / INR)": "18 Credits (₹18) / video"},
+    {"Feature & Model": "Video: Grok Imagine 1.5 (720p - 5s)", "Bill (Credits / INR)": "30 Credits (₹30) / video"},
+    {"Feature & Model": "Video: Google Veo 3.1 (Standard)", "Bill (Credits / INR)": "45 Credits (₹45) / video"},
+    {"Feature & Model": "Video: Google Veo 3.1 Lite (1080p)", "Bill (Credits / INR)": "50 Credits (₹50) / video"},
+    {"Feature & Model": "Video: Wan 3.0 (5s with Audio)", "Bill (Credits / INR)": "55 Credits (₹55) / video"},
+    {"Feature & Model": "Video: Kling 4.0 / Seedance 2.5 (5s)", "Bill (Credits / INR)": "115 Credits (₹115) / video"},
+    {"Feature & Model": "Music: Suno V6 (Full Song)", "Bill (Credits / INR)": "18 Credits (₹18) / song"},
+]
 
 
-def _apply_language_direction() -> None:
-    if st.session_state.get("app_lang") == "ar":
-        st.markdown(
-            """
-            <style>
-            .stApp [data-testid="stMainBlockContainer"] {
-                direction: rtl;
-                text-align: right;
-            }
-            </style>
-            """,
-            unsafe_allow_html=True,
-        )
+def calculate_video_credits(
+    preset_key: str,
+    duration_sec: int,
+    resolution: str,
+    ref_video_sec: int = 0,
+) -> dict:
+  cfg = KIE_VIDEO_MODELS[preset_key]
+  base_credits = float(cfg["base_credits"])
+  base_sec = max(1, int(cfg["base_sec"]))
+  default_res = cfg["default_res"]
+
+  dur_factor = max(1, int(duration_sec)) / base_sec
+  res_factor = RES_FACTORS.get(resolution, 1.0) / RES_FACTORS.get(
+      default_res, 1.0
+  )
+
+  gen_cost = base_credits * dur_factor * res_factor
+  ref_cost = max(0, int(ref_video_sec)) * 6.0
+  total_credits = max(1, math.ceil(gen_cost + ref_cost))
+
+  return {
+      "total_credits": total_credits,
+      "gen_cost": round(gen_cost, 2),
+      "ref_cost": round(ref_cost, 2),
+  }
 
 
-def _get_secret(key: str) -> str:
-    try:
-        val = st.secrets.get(key, "")
-        if val:
-            return str(val).strip()
-    except Exception:
-        pass
-    return str(os.environ.get(key, "")).strip()
-
-
-def _get_kie_api_key() -> str:
-    return _get_secret("KIE_API_KEY")
-
-
-def _get_gemini_api_key() -> str:
-    return _get_secret("GEMINI_API_KEY")
-
-
-# --- Supabase Clients & Secure Auth/Credits ---
-def _get_auth_client() -> Client:
-    if not HAS_SUPABASE or create_client is None:
-        raise RuntimeError("Install 'supabase' package (pip install supabase).")
-    url = _get_secret("SUPABASE_URL")
-    anon_key = _get_secret("SUPABASE_ANON_KEY")
-    if not url or not anon_key:
-        raise RuntimeError("SUPABASE_URL or SUPABASE_ANON_KEY missing in Secrets.")
-    return create_client(url, anon_key)
+def format_bill_summary(item_label: str, credits_used: int, remaining_credits: int | None = None) -> str:
+  base = f"🧾 **Bill:** **{credits_used} Credits (₹{credits_used})** — *{item_label}*"
+  if remaining_credits is not None:
+    base += f" | **Remaining:** {remaining_credits} Credits (₹{remaining_credits})"
+  return base
 
 
 @st.cache_resource
-def _get_admin_client() -> Client:
-    if not HAS_SUPABASE or create_client is None:
-        raise RuntimeError("Install 'supabase' package (pip install supabase).")
-    url = _get_secret("SUPABASE_URL")
-    service_key = _get_secret("SUPABASE_SERVICE_KEY")
-    if not url or not service_key:
-        raise RuntimeError("SUPABASE_SERVICE_KEY missing in Secrets.")
-    return create_client(url, service_key)
+def init_supabase(url_val: str, key_val: str) -> Client:
+  return create_client(url_val, key_val)
 
 
-def _is_admin(user: dict[str, Any] | None) -> bool:
-    if not isinstance(user, dict):
-        return False
-    admin_email = _get_secret("ADMIN_EMAIL").lower()
-    return bool(admin_email) and user.get("email", "").lower() == admin_email
+@st.cache_resource
+def init_genai_client(api_key_val: str):
+  return google_genai.Client(api_key=api_key_val)
 
 
-def _ensure_user_credit_row(user_id: str, email: str) -> int:
-    admin = _get_admin_client()
-    res = admin.table("user_credits").select("credits").eq("user_id", user_id).execute()
-    if res.data:
-        return int(res.data[0]["credits"])
-    admin.table("user_credits").insert({
-        "user_id": user_id,
-        "email": email,
-        "credits": NEW_USER_FREE_CREDITS,
-    }).execute()
-    return NEW_USER_FREE_CREDITS
+supabase = init_supabase(supabase_url, supabase_key)
+genai_client = init_genai_client(gemini_api_key)
 
 
-def _sign_in_email(email: str, password: str) -> dict[str, Any]:
-    clean_email = email.strip().lower()
-    auth_client = _get_auth_client()
-    resp = auth_client.auth.sign_in_with_password({"email": clean_email, "password": password})
-    if not resp.user:
-        raise RuntimeError("Invalid email or password.")
-    _ensure_user_credit_row(resp.user.id, clean_email)
-    return {"id": resp.user.id, "email": resp.user.email or clean_email}
+def run_kie_chat(model_id: str, prompt_text: str) -> str:
+  clean_kie_key = kie_api_key.strip()
+  if not clean_kie_key:
+    raise ValueError("KIE_API_KEY is empty in Streamlit Secrets!")
 
-
-def _sign_up_email(email: str, password: str) -> tuple[dict[str, Any] | None, bool]:
-    clean_email = email.strip().lower()
-    if len(password) < 6:
-        raise ValueError("Password must be at least 6 characters.")
-    auth_client = _get_auth_client()
-    resp = auth_client.auth.sign_up({"email": clean_email, "password": password})
-    if not resp.user:
-        raise RuntimeError("Could not create account.")
-    _ensure_user_credit_row(resp.user.id, clean_email)
-    # If email confirmation is ON in Supabase, resp.session will be None
-    if resp.session is None:
-        return None, True
-    return {"id": resp.user.id, "email": resp.user.email or clean_email}, False
-
-
-def _sign_out_email() -> None:
-    st.session_state.auth_user = None
-    st.session_state.last_bill_banner = None
-
-
-def _get_current_user() -> dict[str, Any] | None:
-    user = st.session_state.get("auth_user")
-    return user if isinstance(user, dict) and user.get("id") else None
-
-
-def _get_credits(user: dict[str, Any] | None) -> int:
-    if not user:
-        return 0
-    return _ensure_user_credit_row(user["id"], user.get("email", ""))
-
-
-def _admin_add_credits(user_id: str, amount: int) -> int:
-    clean_amt = max(0, int(amount))
-    admin = _get_admin_client()
-    res = admin.table("user_credits").select("credits").eq("user_id", user_id).execute()
-    current = int(res.data[0]["credits"]) if res.data else 0
-    new_bal = current + clean_amt
-    admin.table("user_credits").update({"credits": new_bal}).eq("user_id", user_id).execute()
-    return new_bal
-
-
-def _deduct_credits(user: dict[str, Any], amount: int) -> int:
-    admin = _get_admin_client()
-    res = admin.table("user_credits").select("credits").eq("user_id", user["id"]).execute()
-    current = int(res.data[0]["credits"]) if res.data else 0
-    new_bal = max(0, current - int(amount))
-    admin.table("user_credits").update({"credits": new_bal}).eq("user_id", user["id"]).execute()
-    return new_bal
-
-
-def _format_bill_summary(label: str, cost: int, remaining: int) -> str:
-    return f"✅ {label} | Charged: {cost} Credits (₹{cost}) | Remaining: {remaining} Credits"
-
-
-# --- UPI QR Code Helpers ---
-def build_upi_payment_uri(
-    upi_id: str,
-    payee_name: str,
-    amount_inr: float,
-    note: str = "",
-) -> str:
-    clean_vpa = (upi_id or "").strip()
-    if not clean_vpa or "@" not in clean_vpa:
-        raise ValueError("Invalid UPI ID.")
-    clean_name = (payee_name or DEFAULT_UPI_NAME).strip()
-    amt_val = max(1.0, float(amount_inr))
-    params = [
-        f"pa={quote(clean_vpa)}",
-        f"pn={quote(clean_name)}",
-        f"am={amt_val:.2f}",
-        "cu=INR",
-    ]
-    if note and note.strip():
-        params.append(f"tn={quote(note.strip())}")
-    return "upi://pay?" + "&".join(params)
-
-
-def generate_upi_qr_png(upi_uri: str) -> bytes:
-    if not HAS_QRCODE or qrcode is None:
-        raise RuntimeError(_t("upi_missing_pkg"))
-    qr = qrcode.QRCode(
-        version=None,
-        error_correction=qrcode.constants.ERROR_CORRECT_H,
-        box_size=7,
-        border=3,
+  headers = {
+      "Authorization": f"Bearer {clean_kie_key}",
+      "Content-Type": "application/json",
+  }
+  payload = {
+      "model": model_id,
+      "messages": [
+          {"role": "system", "content": SYSTEM_INSTRUCTION},
+          {"role": "user", "content": prompt_text},
+      ],
+  }
+  resp = requests.post(
+      "https://api.kie.ai/v1/chat/completions",
+      json=payload,
+      headers=headers,
+      timeout=120,
+  )
+  if resp.status_code == 401:
+    raise RuntimeError(
+        "KIE API Key Error (401 Unauthorized): Check KIE_API_KEY in Streamlit"
+        " Secrets."
     )
-    qr.add_data(upi_uri)
-    qr.make(fit=True)
-    img = qr.make_image(fill_color="black", back_color="white").convert("RGB")
-    buf = io.BytesIO()
-    img.save(buf, format="PNG")
-    return buf.getvalue()
+  resp.raise_for_status()
+  data = resp.json()
+  return data["choices"][0]["message"]["content"]
 
 
-def _sync_upi_qr(amount_inr: float, note: str = "") -> None:
-    try:
-        uri_str = build_upi_payment_uri(
-            upi_id=DEFAULT_UPI_ID,
-            payee_name=DEFAULT_UPI_NAME,
-            amount_inr=amount_inr,
-            note=note,
-        )
-        qr_png = generate_upi_qr_png(uri_str)
-        st.session_state.upi_uri_string = uri_str
-        st.session_state.upi_qr_bytes = qr_png
-    except Exception:
-        pass
-
-
-# --- PDF, Multimodal & Gemini 4 Neon Helpers ---
-def extract_pdf_text(pdf_bytes: bytes, max_chars: int = 24000) -> str:
-    if not HAS_PDF or PdfReader is None:
-        raise RuntimeError("Install 'pypdf' (pip install pypdf) to read PDF files.")
-    reader = PdfReader(io.BytesIO(pdf_bytes))
-    chunks: list[str] = []
-    total_len = 0
-    for page_idx, page in enumerate(reader.pages, start=1):
-        txt = page.extract_text() or ""
-        if txt.strip():
-            piece = f"[Page {page_idx}]\n{txt.strip()}"
-            chunks.append(piece)
-            total_len += len(piece)
-            if total_len >= max_chars:
-                break
-    return "\n\n".join(chunks)[:max_chars]
-
-
-def convert_to_png_bytes(raw_bytes: bytes) -> bytes:
-    with Image.open(io.BytesIO(raw_bytes)) as img:
-        buf = io.BytesIO()
-        img.convert("RGB").save(buf, format="PNG")
-        return buf.getvalue()
-
-
-def run_gemini_4_neon_chat(
-    messages: list[dict[str, Any]],
-    system_prompt: str = "",
-    reasoning_effort: str = "high",
-    pdf_context: str = "",
-    image_bytes: bytes | None = None,
-    uploaded_pdf: Any = None,
-    voice_audio: Any = None,
-    timeout_sec: int = 180,
+def generate_gemini_text(
+    contents, model_name: str = "gemini-4-hydrogen"
 ) -> str:
-    kie_key = _get_kie_api_key()
-    if not kie_key:
-        raise ValueError("KIE_API_KEY is not set in Secrets.")
-
-    effective_sys = (system_prompt or "").strip()
-    if pdf_context and pdf_context.strip():
-        effective_sys = (effective_sys + "\n\nUploaded PDF Content:\n" + pdf_context.strip()).strip()
-
-    api_messages: list[dict[str, Any]] = []
-    if effective_sys:
-        api_messages.append({"role": "system", "content": effective_sys})
-
-    for idx, m in enumerate(messages):
-        role = m.get("role", "user")
-        content = m.get("content", "")
-        if role not in ("user", "assistant", "system") or not content:
-            continue
-        if idx == len(messages) - 1 and role == "user":
-            parts: list[dict[str, Any]] = [{"type": "text", "text": str(content)}]
-            if image_bytes:
-                png_b = convert_to_png_bytes(image_bytes)
-                b64_img = base64.b64encode(png_b).decode("utf-8")
-                parts.append({
-                    "type": "image_url",
-                    "image_url": {"url": f"data:image/png;base64,{b64_img}"},
-                })
-            if uploaded_pdf is not None:
-                pdf_b64 = base64.b64encode(uploaded_pdf.getvalue()).decode("utf-8")
-                parts.append({
-                    "type": "file",
-                    "file": {
-                        "filename": getattr(uploaded_pdf, "name", "document.pdf"),
-                        "file_data": f"data:application/pdf;base64,{pdf_b64}",
-                    },
-                })
-            if voice_audio is not None:
-                aud_b64 = base64.b64encode(voice_audio.getvalue()).decode("utf-8")
-                mime_t = getattr(voice_audio, "type", None) or "audio/wav"
-                fmt = mime_t.split("/")[-1].lower()
-                if fmt == "mpeg":
-                    fmt = "mp3"
-                parts.append({
-                    "type": "input_audio",
-                    "input_audio": {"data": aud_b64, "format": fmt},
-                })
-            api_messages.append({"role": "user", "content": parts if len(parts) > 1 else str(content)})
-        else:
-            api_messages.append({"role": role, "content": str(content)})
-
-    resp = requests.post(
-        GEMINI_4_NEON_CHAT_URL,
-        headers={"Authorization": f"Bearer {kie_key}", "Content-Type": "application/json"},
-        json={"messages": api_messages, "reasoning_effort": reasoning_effort, "stream": False},
-        timeout=timeout_sec,
+  try:
+    if isinstance(contents, str):
+      return run_kie_chat(model_name, contents)
+    response = genai_client.models.generate_content(
+        model="gemini-3.5-flash-lite",
+        contents=contents,
+        config=genai_types.GenerateContentConfig(
+            system_instruction=SYSTEM_INSTRUCTION
+        ),
     )
-    data = resp.json()
-    if not isinstance(data, dict) or data.get("code") not in (None, 200, "200"):
-        raise RuntimeError(f"Gemini 4 Neon API error: {data}")
-
-    choices = data.get("choices") or []
-    if not choices:
-        raise RuntimeError(f"Unexpected chat response format: {data}")
-
-    msg_obj = choices[0].get("message") or {}
-    reply_content = msg_obj.get("content")
-    if isinstance(reply_content, list):
-        reply = "\n".join(
-            item.get("text", "")
-            for item in reply_content
-            if isinstance(item, dict) and item.get("type") == "text"
-        ).strip()
-    else:
-        reply = (reply_content or "").strip()
-
-    if not reply:
-        raise RuntimeError(f"Empty response from Gemini 4 Neon: {data}")
-    return reply
+    return getattr(response, "text", "") or ""
+  except Exception:
+    response = genai_client.models.generate_content(
+        model="gemini-3.5-flash-lite",
+        contents=contents,
+        config=genai_types.GenerateContentConfig(
+            system_instruction=SYSTEM_INSTRUCTION
+        ),
+    )
+    return getattr(response, "text", "") or ""
 
 
-# --- Shared Media & KIE Task Helpers ---
-def _extract_all_media_urls(obj: Any) -> list[str]:
-    urls: list[str] = []
-    if isinstance(obj, str) and obj.startswith("http"):
-        return [obj]
-    if isinstance(obj, dict):
-        for key in ["resultUrls", "images", "videos", "audios", "layers", "output"]:
-            val = obj.get(key)
-            if isinstance(val, list):
-                for item in val:
-                    urls.extend(_extract_all_media_urls(item))
-        for key in ["url", "image_url"]:
-            val = obj.get(key)
-            if isinstance(val, str) and val.startswith("http"):
-                urls.append(val)
-    elif isinstance(obj, list):
-        for item in obj:
-            urls.extend(_extract_all_media_urls(item))
-
-    seen: list[str] = []
-    for u in urls:
-        if u not in seen:
-            seen.append(u)
-    return seen
-
-
-def _poll_kie_task_urls(
-    model_id: str,
-    input_payload: dict[str, Any],
-    max_wait: int = 300,
-    poll_interval: int = 4,
-) -> list[str]:
-    clean_kie_key = _get_kie_api_key()
-    if not clean_kie_key:
-        raise ValueError("KIE_API_KEY is empty in Streamlit Secrets!")
-
-    headers = {"Authorization": f"Bearer {clean_kie_key}", "Content-Type": "application/json"}
-    payload = {"model": model_id.strip(), "input": input_payload}
-
-    res = requests.post(KIE_CREATE_TASK_URL, json=payload, headers=headers, timeout=30)
-    if res.status_code != 200:
-        raise RuntimeError(f"KIE API Error ({res.status_code}): {res.text}")
-
-    res_json = res.json()
-    if isinstance(res_json, dict) and res_json.get("code") not in (None, 200, "200"):
-        raise RuntimeError(f"KIE API Error ({res_json.get('code')}): {res_json.get('msg') or res_json}")
-
-    data_obj = (res_json.get("data") if isinstance(res_json, dict) else None) or res_json
-    task_id = data_obj.get("taskId") or data_obj.get("id") if isinstance(data_obj, dict) else None
-    if not task_id:
-        raise RuntimeError(f"No Task ID returned from KIE: {res_json}")
-
-    start_time = time.time()
-    media_urls: list[str] = []
-
-    while time.time() - start_time < max_wait:
-        time.sleep(poll_interval)
-        poll_res = requests.get(KIE_RECORD_INFO_URL, params={"taskId": task_id}, headers=headers, timeout=20)
-        if poll_res.status_code != 200:
-            continue
-
-        poll_json = poll_res.json()
-        poll_data = (poll_json.get("data") if isinstance(poll_json, dict) else None) or {}
-        state = str(poll_data.get("state", "")).lower()
-
-        if state in ["success", "completed", "succeeded"]:
-            result_raw = poll_data.get("resultJson") or poll_data.get("output") or poll_data
-            if isinstance(result_raw, str):
-                try:
-                    result_raw = json.loads(result_raw)
-                except Exception:
-                    result_raw = {}
-            media_urls = _extract_all_media_urls(result_raw)
-            if media_urls:
-                break
-        elif state in ["fail", "failed", "error"]:
-            fail_msg = poll_data.get("failMsg") or poll_data.get("error") or "Task failed on KIE server."
-            raise RuntimeError(f"KIE Task Failed ({model_id}): {fail_msg}")
-
-    if not media_urls:
-        raise TimeoutError(f"Task timed out for model '{model_id}'.")
-    return media_urls
-
-
-def run_kie_task_list_and_download(
-    model_id: str,
-    input_payload: dict[str, Any],
-    max_wait: int = 300,
-    download_timeout: int = 120,
-) -> list[bytes]:
-    media_urls = _poll_kie_task_urls(model_id=model_id, input_payload=input_payload, max_wait=max_wait)
-    downloaded: list[bytes] = []
-    for u in media_urls:
-        r = requests.get(u, timeout=download_timeout)
-        r.raise_for_status()
-        if r.content:
-            downloaded.append(r.content)
-    if not downloaded:
-        raise RuntimeError(f"Empty media payload returned for '{model_id}'.")
-    return downloaded
+def _extract_media_url(obj) -> str | None:
+  if isinstance(obj, str) and obj.startswith("http"):
+    return obj
+  if isinstance(obj, dict):
+    for key in ["url", "video_url", "image_url", "audio_url"]:
+      val = obj.get(key)
+      if isinstance(val, str) and val.startswith("http"):
+        return val
+    for key in ["resultUrls", "images", "videos", "audios", "output"]:
+      val = obj.get(key)
+      if isinstance(val, list) and val:
+        found = _extract_media_url(val[0])
+        if found:
+          return found
+  elif isinstance(obj, list) and obj:
+    return _extract_media_url(obj[0])
+  return None
 
 
 def run_kie_task_and_download(
-    model_id: str,
-    input_payload: dict[str, Any],
-    max_wait: int = 300,
-    download_timeout: int = 180,
+    model_id: str, input_payload: dict, max_wait: int = 300
 ) -> bytes:
-    return run_kie_task_list_and_download(
-        model_id=model_id,
-        input_payload=input_payload,
-        max_wait=max_wait,
-        download_timeout=download_timeout,
-    )[0]
+  clean_kie_key = kie_api_key.strip()
+  if not clean_kie_key:
+    raise ValueError("KIE_API_KEY is empty in Streamlit Secrets!")
 
+  headers = {
+      "Authorization": f"Bearer {clean_kie_key}",
+      "Content-Type": "application/json",
+  }
 
-def _validate_https_image_url(image_url: str) -> str:
-    clean_url = (image_url or "").strip()
-    if not clean_url.startswith("https://"):
-        raise ValueError("Please provide a valid public HTTPS image URL (.png or .jpg).")
-    lower_url = clean_url.lower().split("?")[0]
-    if lower_url.endswith((".webp", ".heic", ".avif", ".svg")):
-        raise ValueError("Unsupported image format (.webp/.heic). Use a .png or .jpg HTTPS URL.")
-    return clean_url
+  create_url = "https://api.kie.ai/api/v1/jobs/createTask"
+  payload = {"model": model_id, "input": input_payload}
+  res = requests.post(create_url, json=payload, headers=headers, timeout=30)
 
+  if res.status_code == 401:
+    raise RuntimeError(
+        "KIE API Key Error (401 Unauthorized): Please verify your KIE_API_KEY in"
+        " Streamlit Secrets and make sure 'Allow any IP' is enabled on KIE.ai."
+    )
+  if res.status_code != 200:
+    raise RuntimeError(f"KIE API Error ({res.status_code}): {res.text}")
 
-# --- Model Runners ---
-def run_seedream_5_flash_i2i(prompt_text: str, image_url: str, aspect_ratio: str = "1:1") -> bytes:
-    clean_url = _validate_https_image_url(image_url)
-    input_payload: dict[str, Any] = {
-        "prompt": (prompt_text or "").strip(),
-        "aspect_ratio": aspect_ratio,
-        "image_urls": [clean_url],
-    }
-    return run_kie_task_and_download(model_id="seedream/5-flash-image-to-image", input_payload=input_payload)
-
-
-def run_seedream_layer_decomposition(
-    image_url: str, prompt_text: str = "", num_layers: int = 4, aspect_ratio: str = "1:1"
-) -> list[bytes]:
-    clean_url = _validate_https_image_url(image_url)
-    input_payload: dict[str, Any] = {
-        "image_url": clean_url,
-        "image_urls": [clean_url],
-        "num_layers": max(2, min(8, int(num_layers))),
-        "aspect_ratio": aspect_ratio,
-    }
-    if prompt_text and prompt_text.strip():
-        input_payload["prompt"] = prompt_text.strip()
-    return run_kie_task_list_and_download(
-        model_id="seedream/5-flash-layer-decomposition", input_payload=input_payload
+  res_json = res.json()
+  if res_json.get("code") not in [200, 0, None] and "data" not in res_json:
+    raise RuntimeError(
+        f"KIE Task Rejected (Code {res_json.get('code')}):"
+        f" {res_json.get('msg') or res_json}"
     )
 
+  data_obj = res_json.get("data") or res_json
+  task_id = data_obj.get("taskId") or data_obj.get("id")
+  if not task_id:
+    raise RuntimeError(f"No Task ID returned from KIE: {res_json}")
 
-def calculate_kling_40_billable_seconds(
-    output_duration_sec: int,
-    has_video_input: bool = False,
-    input_video_durations_sec: list[float] | None = None,
-) -> float:
-    out_s = max(3, min(20, int(output_duration_sec)))
-    if not has_video_input:
-        return float(out_s)
-    total_in_s = sum(max(0.0, float(d)) for d in (input_video_durations_sec or []))
-    if total_in_s <= out_s:
-        return float(out_s * 2)
-    return float(total_in_s + out_s)
+  status_url = f"https://api.kie.ai/api/v1/jobs/recordInfo?taskId={task_id}"
+  start_time = time.time()
+  media_url = None
 
+  while time.time() - start_time < max_wait:
+    time.sleep(4)
+    poll_res = requests.get(status_url, headers=headers, timeout=20)
+    if poll_res.status_code != 200:
+      continue
 
-def calculate_kling_40_flash_credits(
-    output_duration_sec: int,
-    has_video_input: bool = False,
-    input_video_durations_sec: list[float] | None = None,
-) -> dict[str, Any]:
-    billable_s = calculate_kling_40_billable_seconds(
-        output_duration_sec=output_duration_sec,
-        has_video_input=has_video_input,
-        input_video_durations_sec=input_video_durations_sec,
-    )
-    base_usd_rate = KLING_40_WITH_VIDEO_USD_PER_SEC if has_video_input else KLING_40_NO_VIDEO_USD_PER_SEC
-    per_sec_cr = max(1, int(math.ceil(base_usd_rate * USD_TO_INR_RATE * DEFAULT_MARKUP_MULT)))
-    total_credits = int(math.ceil(billable_s * per_sec_cr))
-    return {
-        "credits": total_credits,
-        "billable_seconds": billable_s,
-        "per_sec_credits": per_sec_cr,
-    }
+    poll_data = poll_res.json().get("data") or {}
+    state = str(poll_data.get("state", "")).lower()
 
-
-def run_kling_40_flash_keyframe_to_video(
-    prompt_text: str,
-    first_frame_url: str,
-    duration_sec: int = 5,
-    reference_video_urls: list[str] | None = None,
-) -> bytes:
-    clean_prompt = (prompt_text or "").strip()
-    if not clean_prompt:
-        raise ValueError("Please enter a video prompt.")
-    clean_url = _validate_https_image_url(first_frame_url)
-    input_payload: dict[str, Any] = {
-        "prompt": clean_prompt,
-        "first_frame": clean_url,
-        "duration": max(3, min(20, int(duration_sec))),
-        "resolution": "720p",
-    }
-    clean_refs = [(u or "").strip() for u in (reference_video_urls or []) if (u or "").strip().startswith("https://")]
-    if clean_refs:
-        input_payload["video_urls"] = clean_refs
-    return run_kie_task_and_download(
-        model_id=KLING_40_FLASH_MODEL_ID,
-        input_payload=input_payload,
-        download_timeout=240,
-    )
-
-
-# --- UI Sections ---
-def render_gemini_4_neon_section(user: dict[str, Any], credits: int) -> None:
-    st.subheader("⚡ Gemini 4 Neon — Multimodal AI (Chat + Image + PDF + Voice)")
-    cost = AI_CHAT_COST_CREDITS
-
-    col_n1, col_n2 = st.columns([2, 1])
-    with col_n1:
-        neon_effort = st.selectbox("Reasoning Effort:", ["low", "medium", "high"], index=2, key="neon_reasoning_effort")
-    with col_n2:
-        st.caption(f"Cost: {cost} Credits (₹{cost}) / turn")
-
-    neon_sys = st.text_input("System Instructions (Optional):", placeholder="You are a helpful AI assistant...", key="neon_system_prompt")
-
-    col_na1, col_na2 = st.columns(2)
-    with col_na1:
-        neon_img = st.file_uploader("Image (PNG / JPG / WEBP):", type=["png", "jpg", "jpeg", "webp"], key="neon_upload_img")
-    with col_na2:
-        neon_pdf = st.file_uploader("PDF File:", type=["pdf"], key="neon_upload_pdf")
-
-    neon_voice = st.audio_input("Voice Note (Optional):", key="neon_record_voice")
-
-    for msg in st.session_state.neon_chat_history:
-        with st.chat_message(msg["role"]):
-            st.markdown(msg["content"])
-
-    neon_prompt = st.chat_input("Ask Gemini 4 Neon anything...", key="neon_chat_in")
-    c_b1, c_b2 = st.columns([2, 1])
-    with c_b1:
-        neon_attach_btn = st.button("Send Attachments / Voice 🚀", key="btn_neon_attach_send")
-    with c_b2:
-        if st.button("🗑️ Clear Chat", key="btn_clear_neon"):
-            st.session_state.neon_chat_history = []
-            st.rerun()
-
-    if neon_prompt or neon_attach_btn:
-        prompt_to_send = neon_prompt or "Analyze the attached content clearly."
-        if credits < cost:
-            st.error(f"❌ Need {cost} Credits, you have {credits}. Please top up via UPI.")
-        else:
-            with st.spinner("⏳ Thinking with Gemini 4 Neon..."):
-                try:
-                    pdf_txt = ""
-                    if neon_pdf is not None:
-                        try:
-                            pdf_txt = extract_pdf_text(neon_pdf.getvalue())
-                        except Exception:
-                            pdf_txt = ""
-                    img_b = neon_img.getvalue() if neon_img is not None else None
-
-                    temp_hist = list(st.session_state.neon_chat_history) + [{"role": "user", "content": prompt_to_send}]
-                    reply_text = run_gemini_4_neon_chat(
-                        messages=temp_hist,
-                        system_prompt=neon_sys,
-                        reasoning_effort=neon_effort,
-                        pdf_context=pdf_txt,
-                        image_bytes=img_b,
-                        uploaded_pdf=neon_pdf,
-                        voice_audio=neon_voice,
-                    )
-
-                    tags = []
-                    if neon_img is not None:
-                        tags.append("Image")
-                    if neon_pdf is not None:
-                        tags.append("PDF")
-                    if neon_voice is not None:
-                        tags.append("Voice")
-                    tag_str = f" [{' + '.join(tags)}]" if tags else ""
-
-                    st.session_state.neon_chat_history.append({"role": "user", "content": f"{prompt_to_send}{tag_str}".strip()})
-                    st.session_state.neon_chat_history.append({"role": "assistant", "content": reply_text})
-                    rem = _deduct_credits(user, cost)
-                    st.session_state.last_bill_banner = _format_bill_summary(f"Gemini 4 Neon ({neon_effort})", cost, rem)
-                    st.rerun()
-                except Exception as e:
-                    st.error(f"Error: {e}")
-
-
-def render_seedream_images_section(user: dict[str, Any], credits: int) -> None:
-    st.subheader("🎨 Seedream 5 Flash — Image-to-Image & Layers")
-    tab1, tab2 = st.tabs(["🎨 Image-to-Image (6 Cr)", "🧩 Layer Decomposition (8 Cr)"])
-
-    with tab1:
-        sd_prompt = st.text_area("Prompt:", placeholder="Transform into studio commercial product photo...", key="sd_i2i_prompt")
-        sd_url = st.text_input("Source Image HTTPS URL (.png / .jpg):", key="sd_i2i_url")
-        sd_ar = st.selectbox("Aspect Ratio:", ["1:1", "16:9", "9:16", "4:3", "3:4"], key="sd_i2i_ar")
-        if st.button(f"Generate Image ({SEEDREAM_I2I_COST_CREDITS} Cr)", key="btn_sd_i2i"):
-            if credits < SEEDREAM_I2I_COST_CREDITS:
-                st.error(f"❌ Need {SEEDREAM_I2I_COST_CREDITS} Credits, you have {credits}.")
-            else:
-                with st.spinner("⏳ Generating image..."):
-                    try:
-                        img_b = run_seedream_5_flash_i2i(sd_prompt, sd_url, sd_ar)
-                        st.session_state.kie_img_bytes = img_b
-                        rem = _deduct_credits(user, SEEDREAM_I2I_COST_CREDITS)
-                        st.session_state.last_bill_banner = _format_bill_summary("Seedream 5 I2I", SEEDREAM_I2I_COST_CREDITS, rem)
-                        st.rerun()
-                    except Exception as e:
-                        st.error(f"Error: {e}")
-
-    with tab2:
-        ly_url = st.text_input("Image HTTPS URL (.png / .jpg):", key="sd_ly_url")
-        ly_prompt = st.text_input("Optional Prompt:", key="sd_ly_prompt")
-        ly_num = st.slider("Number of Layers:", 2, 8, 4, key="sd_ly_num")
-        if st.button(f"Extract Layers ({SEEDREAM_LAYERS_COST_CREDITS} Cr)", key="btn_sd_layers"):
-            if credits < SEEDREAM_LAYERS_COST_CREDITS:
-                st.error(f"❌ Need {SEEDREAM_LAYERS_COST_CREDITS} Credits, you have {credits}.")
-            else:
-                with st.spinner("⏳ Extracting layers..."):
-                    try:
-                        layers = run_seedream_layer_decomposition(ly_url, ly_prompt, ly_num)
-                        st.session_state.kie_layers_bytes = layers
-                        rem = _deduct_credits(user, SEEDREAM_LAYERS_COST_CREDITS)
-                        st.session_state.last_bill_banner = _format_bill_summary("Seedream Layers", SEEDREAM_LAYERS_COST_CREDITS, rem)
-                        st.rerun()
-                    except Exception as e:
-                        st.error(f"Error: {e}")
-
-
-def render_kling_40_flash_section(user: dict[str, Any], credits: int) -> None:
-    st.subheader("⚡ Kling 4.0 Flash — Keyframe to Video (720P, 3–20s)")
-
-    k4f_prompt = st.text_area("Video Prompt:", placeholder="Smooth slow-motion commercial camera orbit...", key="k4f_prompt_input")
-    k4f_img_url = st.text_input("First-Frame Image URL (HTTPS — .png or .jpg):", placeholder="https://example.com/first-frame.png", key="k4f_first_frame_url")
-    k4f_duration = st.slider("Output Duration (seconds):", min_value=3, max_value=20, value=5, step=1, key="k4f_duration_slider")
-
-    has_ref_vid = st.checkbox("Include Reference / Input Video(s)", value=False, key="k4f_has_ref_video")
-    ref_video_urls: list[str] = []
-    ref_video_durations: list[float] = []
-    if has_ref_vid:
-        raw_urls = st.text_area("Reference Video URLs (HTTPS, one per line):", key="k4f_ref_video_urls")
-        raw_durs = st.text_input("Input Video Durations in seconds (comma-separated):", value="5", key="k4f_ref_video_durs")
-        ref_video_urls = [line.strip() for line in (raw_urls or "").splitlines() if line.strip()]
-        for part in (raw_durs or "").split(","):
-            if part.strip():
-                try:
-                    ref_video_durations.append(max(0.0, float(part.strip())))
-                except ValueError:
-                    pass
-
-    bill = calculate_kling_40_flash_credits(
-        output_duration_sec=k4f_duration,
-        has_video_input=has_ref_vid,
-        input_video_durations_sec=ref_video_durations,
-    )
-    est_cost = bill["credits"]
-    billable_s = bill["billable_seconds"]
-
-    st.info(f"Billed Duration: **{billable_s:g}s** | Rate: **{bill['per_sec_credits']} Cr/s** | Charge: **{est_cost} Credits (₹{est_cost})**")
-
-    if st.button(f"Generate Kling 4.0 Flash Video ({est_cost} Cr)", key="btn_run_kling40_flash"):
-        if credits < est_cost:
-            st.error(f"❌ Insufficient Credits: Need {est_cost}, have {credits}.")
-        else:
-            with st.spinner(f"⏳ Generating {k4f_duration}s 720p video..."):
-                try:
-                    vid_bytes = run_kling_40_flash_keyframe_to_video(
-                        prompt_text=k4f_prompt,
-                        first_frame_url=k4f_img_url,
-                        duration_sec=k4f_duration,
-                        reference_video_urls=ref_video_urls if has_ref_vid else None,
-                    )
-                    st.session_state.kie_vid_bytes = vid_bytes
-                    rem = _deduct_credits(user, est_cost)
-                    st.session_state.last_bill_banner = _format_bill_summary(f"Kling 4.0 Flash ({k4f_duration}s)", est_cost, rem)
-                    st.rerun()
-                except Exception as e:
-                    st.error(f"Error: {e}")
-
-
-def render_upi_credits_section(user: dict[str, Any], credits: int) -> None:
-    st.subheader(_t("upi_heading"))
-    st.info(f"**Payee:** {DEFAULT_UPI_NAME} | **UPI ID:** `{DEFAULT_UPI_ID}` | **Balance:** {credits} Credits")
-
-    col_u1, col_u2 = st.columns(2)
-    with col_u1:
-        st.markdown("#### Step 1: Scan & Pay via UPI")
-        upi_amount = st.selectbox(
-            _t("upi_amount_label"),
-            options=[50, 100, 250, 500, 1000],
-            index=1,
-            key="upi_amt_select",
-        )
-        _sync_upi_qr(amount_inr=float(upi_amount), note=f"KPSPOINT AI {user['email']}")
-        qr_bytes = st.session_state.get("upi_qr_bytes")
-        if qr_bytes:
-            st.image(qr_bytes, caption=_t("upi_qr_caption"), width=280)
-            st.download_button(
-                _t("upi_dl_btn"),
-                data=qr_bytes,
-                file_name=f"kpspoint_upi_{upi_amount}.png",
-                mime="image/png",
-                key="dl_upi_qr_png",
-            )
-        else:
-            st.warning(_t("upi_missing_pkg"))
-
-    with col_u2:
-        st.markdown("#### Step 2: Submit 12-Digit UTR / Transaction ID")
-        st.caption("GPay / PhonePe / Paytm വഴി പണം അടച്ച ശേഷം കിട്ടുന്ന 12 അക്ക UTR (UPI Ref No) താഴെ നൽകുക.")
-        utr_input = st.text_input("UTR / UPI Ref Number:", placeholder="e.g. 412345678901", key="upi_utr_input")
-        if st.button("✅ Submit Payment for Verification", type="primary", key="btn_submit_utr"):
-            clean_utr = utr_input.strip()
-            if len(clean_utr) < 8:
-                st.error("❌ ശരിയായ UTR / Transaction ID നൽകുക.")
-            else:
-                try:
-                    admin = _get_admin_client()
-                    admin.table("upi_payments").insert({
-                        "user_id": user["id"],
-                        "email": user["email"],
-                        "amount_inr": int(upi_amount),
-                        "utr_number": clean_utr,
-                        "status": "pending",
-                    }).execute()
-                    st.success("✅ പെയ്മെന്റ് റിക്വസ്റ്റ് ലഭിച്ചു! അഡ്മിൻ പരിശോധിച്ച ഉടൻ ക്രെഡിറ്റുകൾ അക്കൗണ്ടിൽ എത്തും.")
-                    st.rerun()
-                except Exception as e:
-                    if "duplicate" in str(e).lower() or "unique" in str(e).lower():
-                        st.error("❌ ഈ UTR നമ്പർ മുൻപ് ഉപയോഗിച്ചതാണ്.")
-                    else:
-                        st.error(f"Error: {e}")
-
-        st.markdown("##### നിങ്ങളുടെ പെയ്മെന്റ് ഹിസ്റ്ററി")
+    if state in ["success", "completed", "succeeded"]:
+      result_raw = (
+          poll_data.get("resultJson") or poll_data.get("output") or poll_data
+      )
+      if isinstance(result_raw, str):
         try:
-            hist = (
-                _get_admin_client()
-                .table("upi_payments")
-                .select("amount_inr, utr_number, status, created_at")
-                .eq("user_id", user["id"])
-                .order("created_at", desc=True)
-                .limit(5)
-                .execute()
-            )
-            if hist.data:
-                st.dataframe(hist.data, use_container_width=True)
-            else:
-                st.caption("No payment records yet.")
-        except Exception as e:
-            st.error(f"Could not load history: {e}")
+          result_raw = json.loads(result_raw)
+        except Exception:
+          result_raw = {}
+      media_url = _extract_media_url(result_raw)
+      if media_url:
+        break
+
+    elif state in ["fail", "failed", "error"]:
+      fail_msg = (
+          poll_data.get("failMsg")
+          or poll_data.get("error")
+          or "Task failed on KIE server."
+      )
+      raise RuntimeError(
+          f"KIE Generation Failed (No credits charged): {fail_msg}"
+      )
+
+  if not media_url:
+    raise TimeoutError("KIE task timed out. Please check KIE dashboard.")
+
+  file_resp = requests.get(media_url, timeout=120)
+  file_resp.raise_for_status()
+  return file_resp.content
 
 
-def render_admin_approval_panel() -> None:
-    st.subheader("🛡️ Admin Panel — Pending UPI Payments")
-    admin = _get_admin_client()
-    pending = admin.table("upi_payments").select("*").eq("status", "pending").order("created_at", desc=False).execute()
-    if not pending.data:
-        st.info("നിലവിൽ പെൻഡിംഗ് പെയ്മെന്റുകൾ ഒന്നുമില്ല.")
-        return
-
-    for row in pending.data:
-        with st.container(border=True):
-            c1, c2, c3 = st.columns([3, 1, 1])
-            with c1:
-                st.markdown(f"**Email:** {row['email']} | **Amount:** ₹{row['amount_inr']} | **UTR:** `{row['utr_number']}`")
-            with c2:
-                if st.button("✅ Approve", key=f"app_{row['id']}"):
-                    # Double-check status is still pending to prevent double credit
-                    chk = admin.table("upi_payments").select("status").eq("id", row["id"]).execute()
-                    if chk.data and chk.data[0]["status"] == "pending":
-                        _admin_add_credits(row["user_id"], int(row["amount_inr"]))
-                        admin.table("upi_payments").update({"status": "approved"}).eq("id", row["id"]).execute()
-                        st.success(f"Approved ₹{row['amount_inr']} for {row['email']}")
-                        st.rerun()
-            with c3:
-                if st.button("❌ Reject", key=f"rej_{row['id']}"):
-                    admin.table("upi_payments").update({"status": "rejected"}).eq("id", row["id"]).execute()
-                    st.warning("Rejected")
-                    st.rerun()
+def text_to_speech_bytes(text: str, lang: str = "ml"):
+  try:
+    clean_text = text.replace("*", "").replace("#", "").strip()
+    if not clean_text:
+      return None
+    tts = gTTS(text=clean_text, lang=lang, slow=False)
+    fp = io.BytesIO()
+    tts.write_to_fp(fp)
+    fp.seek(0)
+    return fp.getvalue()
+  except Exception:
+    return None
 
 
-def render_auth_box(prefix: str = "sb") -> None:
-    st.markdown(f"### {_t('account_heading')}")
-    email_in = st.text_input(_t("email_label"), key=f"{prefix}_auth_email")
-    pw_in = st.text_input(_t("password_label"), type="password", key=f"{prefix}_auth_pw")
-    c1, c2 = st.columns(2)
-    with c1:
-        if st.button(_t("login_btn"), key=f"{prefix}_btn_login", use_container_width=True):
-            if not email_in or not pw_in:
-                st.error(_t("enter_email_pw"))
-            else:
-                try:
-                    st.session_state.auth_user = _sign_in_email(email_in, pw_in)
-                    st.success(_t("login_success"))
-                    st.rerun()
-                except Exception as e:
-                    st.error(f"{_t('auth_failed')}: {e}")
-    with c2:
-        if st.button(_t("signup_btn"), key=f"{prefix}_btn_signup", use_container_width=True):
-            if not email_in or not pw_in:
-                st.error(_t("enter_email_pw"))
-            else:
-                try:
-                    new_user, needs_verify = _sign_up_email(email_in, pw_in)
-                    if needs_verify:
-                        st.info(_t("signup_success"))
-                    else:
-                        st.session_state.auth_user = new_user
-                        st.success(_t("login_success"))
-                        st.rerun()
-                except Exception as e:
-                    st.error(f"{_t('auth_failed')}: {e}")
+def generate_fal_image_bytes(prompt_text: str, aspect_ratio: str) -> bytes:
+  if not fal_key:
+    raise ValueError(
+        "FAL_KEY is missing. Add FAL_KEY in Streamlit Settings -> Secrets."
+    )
+
+  endpoint = "https://fal.run/fal-ai/nano-banana-2"
+  headers = {
+      "Authorization": f"Key {fal_key}",
+      "Content-Type": "application/json",
+  }
+  payload = {
+      "prompt": prompt_text,
+      "aspect_ratio": aspect_ratio,
+      "num_images": 1,
+      "output_format": "png",
+      "resolution": "1K",
+  }
+
+  response = requests.post(
+      endpoint, json=payload, headers=headers, timeout=300
+  )
+  if response.status_code == 401:
+    raise RuntimeError(
+        "Fal API authentication failed. Check FAL_KEY in Streamlit Secrets."
+    )
+  if response.status_code == 403:
+    raise RuntimeError(
+        "Fal rejected the request (403). Check your fal account credits, budget,"
+        " or account status."
+    )
+  response.raise_for_status()
+
+  result = response.json()
+  images = result.get("images") or []
+  if not images or not isinstance(images[0], dict) or not images[0].get("url"):
+    raise RuntimeError(f"Fal returned no image URL. Response: {result}")
+
+  image_response = requests.get(images[0]["url"], timeout=120)
+  image_response.raise_for_status()
+  return image_response.content
 
 
-def render_kie_suite() -> None:
-    _init_session_state()
-    _apply_language_direction()
+def run_replicate_media(model_slug: str, input_dict: dict):
+  if not replicate_token:
+    raise ValueError(
+        "REPLICATE_API_TOKEN is missing. Add it in Streamlit Settings ->"
+        " Secrets."
+    )
+  output = replicate.run(model_slug, input=input_dict)
+  url = _extract_media_url(output)
+  if url:
+    r = requests.get(url, timeout=120)
+    r.raise_for_status()
+    return ("media_bytes", r.content)
+  if hasattr(output, "read"):
+    return ("media_bytes", output.read())
+  return ("text", str(output))
 
-    user = _get_current_user()
 
-    with st.sidebar:
-        st.selectbox(
-            _t("language_label"),
-            options=["en", "ml", "ar"],
-            format_func=lambda x: {"en": "English", "ml": "മലയാളം", "ar": "العربية"}.get(x, x),
-            key="app_lang",
-        )
+def get_user_credits(email):
+  try:
+    response = (
+        supabase.table("subscriptions")
+        .select("credits")
+        .eq("email", email)
+        .execute()
+    )
+    if response.data:
+      return int(response.data[0]["credits"])
+    else:
+      supabase.table("subscriptions").insert(
+          {"email": email, "credits": 100}
+      ).execute()
+      return 100
+  except Exception as e:
+    st.error(f"Database Error: {e}")
+    return None
 
-        st.divider()
-        if user:
-            credits = _get_credits(user)
-            st.success(f"{_t('signed_in_as')}:\n**{user['email']}**")
-            st.metric(_t("credits_label"), f"{credits} Cr")
-            if st.button(_t("logout_btn"), key="btn_logout", use_container_width=True):
-                _sign_out_email()
-                st.rerun()
-        else:
-            render_auth_box(prefix="sb")
 
-        st.divider()
-        view_options = ["all", "chat", "images", "video", "upi"]
-        view_labels = {
-            "all": _t("nav_all"),
-            "chat": _t("nav_chat"),
-            "images": _t("nav_images"),
-            "video": _t("nav_video"),
-            "upi": _t("nav_upi"),
+def deduct_credits(email, amount):
+  current_credits = get_user_credits(email)
+  if current_credits is None:
+    return 0
+  new_credits = max(0, int(current_credits - int(amount)))
+  supabase.table("subscriptions").update({"credits": new_credits}).eq(
+      "email", email
+  ).execute()
+  return new_credits
+
+
+def save_chat_message(email, role, content):
+  if not email or not content:
+    return
+  try:
+    supabase.table("chat_history").insert(
+        {"email": email, "role": role, "content": content}
+    ).execute()
+  except Exception:
+    pass
+
+
+def load_chat_history(email):
+  if not email:
+    return []
+  try:
+    res = (
+        supabase.table("chat_history")
+        .select("role, content")
+        .eq("email", email)
+        .order("id", desc=False)
+        .limit(40)
+        .execute()
+    )
+    return [
+        {
+            "role": row["role"],
+            "content": row["content"],
+            "image": None,
+            "audio": None,
+            "autoplay": False,
         }
-        st.selectbox(
-            _t("nav_label"),
-            options=view_options,
-            format_func=lambda k: view_labels.get(k, k),
-            key="sb_view_mode",
+        for row in (res.data or [])
+    ]
+  except Exception:
+    return []
+
+
+# --- Session State Initialization ---
+for key, default in [
+    ("user_email", ""),
+    ("chat_counter", 0),
+    ("messages", []),
+    ("chat_loaded_for", ""),
+    ("kie_img_bytes", None),
+    ("kie_vid_bytes", None),
+    ("kie_music_bytes", None),
+    ("fal_img_bytes", None),
+    ("rep_media_bytes", None),
+    ("rep_text_out", None),
+    ("last_bill_banner", ""),
+]:
+  if key not in st.session_state:
+    st.session_state[key] = default
+
+# --- Check Payment Return from Cashfree ---
+query_params = st.query_params
+if "order_id" in query_params and "email" in query_params:
+  return_order_id = query_params["order_id"]
+  return_email = query_params["email"]
+
+  try:
+    app_id = get_secret_value("CASHFREE_APP_ID")
+    secret_key = get_secret_value("CASHFREE_SECRET_KEY")
+    if app_id and secret_key:
+      url_cf_verify = f"https://api.cashfree.com/pg/orders/{return_order_id}"
+      headers = {
+          "accept": "application/json",
+          "x-client-id": app_id,
+          "x-client-secret": secret_key,
+          "x-api-version": "2023-08-01",
+      }
+
+      response = requests.get(url_cf_verify, headers=headers, timeout=30)
+      if response.status_code == 200:
+        order_data = response.json()
+        if order_data.get("order_status") == "PAID":
+          st.session_state.user_email = return_email
+          raw_amount = order_data.get("order_amount", 100)
+          paid_amount = float(raw_amount) if raw_amount else 100.0
+          added_credits = int(paid_amount)
+
+          current_credits = get_user_credits(return_email)
+          if current_credits is not None:
+            new_credits = int(current_credits) + added_credits
+            supabase.table("subscriptions").update({"credits": new_credits}).eq(
+                "email", return_email
+            ).execute()
+            st.success(
+                f"🎉 Payment Successful! {added_credits} Credits added to your"
+                " account."
+            )
+            st.query_params.clear()
+            st.rerun()
+  except Exception as e:
+    st.error(f"Payment verification error: {e}")
+
+
+# --- Sidebar UI ---
+with st.sidebar:
+  st.subheader("🔐 Login / Sign Up")
+  with st.form("login_form"):
+    email_input = st.text_input(
+        "Enter your email to start:", value=st.session_state.user_email
+    )
+    login_submitted = st.form_submit_button("Login 🚀")
+
+    if login_submitted:
+      cleaned_email = email_input.strip().lower()
+      if cleaned_email and "@" in cleaned_email:
+        st.session_state.user_email = cleaned_email
+        st.session_state.chat_loaded_for = ""
+        st.rerun()
+      else:
+        st.warning("Please enter a valid email!")
+
+  if st.session_state.user_email:
+    user_email = st.session_state.user_email
+    credits = get_user_credits(user_email)
+    st.success(f"Logged in: {user_email}")
+    if credits is not None:
+      st.metric("💰 Your Credits (1 Credit = ₹1)", credits)
+
+    st.markdown("---")
+    st.subheader("💳 Recharge Credits")
+
+    payment_gateway = st.radio(
+        "Select Payment Method:", ["Cashfree (INR)", "PayPal (USD/Global)"]
+    )
+
+    if payment_gateway == "Cashfree (INR)":
+      st.write(
+          "**Rate:** ₹1 = 1 Credit (Minimum ₹100)\n*Supports UPI, Cards, Net"
+          " Banking*"
+      )
+      custom_amount = st.number_input(
+          "Enter amount in INR (Min ₹100):",
+          min_value=100.0,
+          step=10.0,
+          value=100.0,
+      )
+      calculated_credits = int(custom_amount)
+      st.info(f"🎁 You will get: **{calculated_credits} Credits**")
+
+      if st.button(f"Pay ₹{custom_amount} via Cashfree 🚀"):
+        try:
+          app_id = get_secret_value("CASHFREE_APP_ID")
+          secret_key = get_secret_value("CASHFREE_SECRET_KEY")
+          if not app_id or not secret_key:
+            st.error("Cashfree API keys missing in Secrets.")
+          else:
+            url_cf = "https://api.cashfree.com/pg/orders"
+            headers = {
+                "accept": "application/json",
+                "content-type": "application/json",
+                "x-client-id": app_id,
+                "x-client-secret": secret_key,
+                "x-api-version": "2023-08-01",
+            }
+
+            order_id = f"order_{int(time.time())}"
+            app_url = "https://kpspoint-ai.streamlit.app"
+
+            payload = {
+                "order_id": order_id,
+                "order_amount": float(custom_amount),
+                "order_currency": "INR",
+                "customer_details": {
+                    "customer_id": f"cust_{int(time.time())}",
+                    "customer_phone": "9999999999",
+                    "customer_name": user_email.split("@")[0],
+                    "customer_email": user_email,
+                },
+                "order_meta": {
+                    "return_url": (
+                        f"{app_url}/?order_id={order_id}&email={user_email}"
+                    )
+                },
+            }
+
+            response = requests.post(
+                url_cf, json=payload, headers=headers, timeout=30
+            )
+            if response.status_code in [200, 201]:
+              res_data = response.json()
+              payment_link = res_data.get("payment_link") or res_data.get(
+                  "link_url"
+              )
+              if not payment_link and "payment_session_id" in res_data:
+                payment_link = f"https://payments.cashfree.com/order/#{res_data['payment_session_id']}"
+
+              if payment_link:
+                st.success("Payment Link Generated!")
+                st.markdown(
+                    f"👉 <a href='{payment_link}' target='_blank' style='color:"
+                    " #4F8BF9; font-size: 18px; font-weight: bold;'>Click"
+                    f" here to Pay ₹{custom_amount} 🚀</a>",
+                    unsafe_allow_html=True,
+                )
+              else:
+                st.error("Payment link could not be generated!")
+            else:
+              st.error(f"Cashfree Error: {response.text}")
+        except Exception as e:
+          st.error(f"Connection Error: {e}")
+
+    else:
+      st.write(
+          "**Rate:** $1 = 95 Credits (Minimum $2)\n*Supports International Cards"
+          " & PayPal Wallet*"
+      )
+      paypal_usd = st.number_input(
+          "Enter amount in USD (Min $2):",
+          min_value=2.0,
+          step=1.0,
+          value=5.0,
+      )
+      paypal_credits = int(paypal_usd * 95)
+      st.info(f"🎁 You will get: **{paypal_credits} Credits**")
+
+      formatted_usd = (
+          str(int(paypal_usd))
+          if float(paypal_usd).is_integer()
+          else f"{paypal_usd:.2f}"
+      )
+      paypal_me_url = f"https://paypal.me/kpyard/{formatted_usd}"
+
+      st.link_button(
+          f"Pay ${formatted_usd} via PayPal 🌍",
+          paypal_me_url,
+          use_container_width=True,
+      )
+
+    if st.button("Sign Out 🚪"):
+      st.session_state.user_email = ""
+      st.session_state.messages = []
+      st.session_state.chat_loaded_for = ""
+      st.session_state.chat_counter = 0
+      st.session_state.kie_img_bytes = None
+      st.session_state.kie_vid_bytes = None
+      st.session_state.kie_music_bytes = None
+      st.session_state.fal_img_bytes = None
+      st.session_state.rep_media_bytes = None
+      st.session_state.rep_text_out = None
+      st.session_state.last_bill_banner = ""
+      st.rerun()
+
+# --- Main App UI ---
+current_user = st.session_state.user_email
+if not current_user:
+  st.markdown(
+      "<h1 style='text-align: center; color: #4F8BF9;'>🚀 Welcome to"
+      " KPSPOINT AI Studio</h1>",
+      unsafe_allow_html=True,
+  )
+  st.markdown(
+      "<h3 style='text-align: center; color: gray;'>Please enter your email in"
+      " the sidebar to start.</h3>",
+      unsafe_allow_html=True,
+  )
+  st.stop()
+
+if st.session_state.chat_loaded_for != current_user:
+  st.session_state.messages = load_chat_history(current_user)
+  st.session_state.chat_loaded_for = current_user
+
+credits = get_user_credits(current_user)
+if credits is None:
+  st.stop()
+if credits <= 0:
+  st.error(
+      "❌ You have 0 credits left! Please recharge from the sidebar to continue."
+  )
+  st.stop()
+
+# --- Sticky Mode Bar ---
+ai_mode = st.radio(
+    "Choose Service Category:",
+    [
+        "⚡ Unified Command Studio",
+        "🔥 KIE.ai All-in-One Studio",
+        "🎨 fal.ai Image Studio",
+        "🚀 Replicate AI Studio",
+        "🧾 Bill & Models",
+    ],
+    horizontal=True,
+)
+
+st.markdown("---")
+
+if st.session_state.last_bill_banner:
+  st.success(st.session_state.last_bill_banner)
+
+# ==================== UNIFIED STUDIO BAR ====================
+if ai_mode == "⚡ Unified Command Studio":
+  st.markdown("### ⚡ KPSPOINT Unified Command Bar")
+  st.caption(
+      "Chat / PDF: **1 Cr (₹1)** | Voice TTS: **+2 Cr (₹2)** | `/kie` Seedream"
+      " 5.5: **5 Cr (₹5)** | `/fal`: **6 Cr (₹6)** | `/rep`: **8 Cr (₹8)**"
+  )
+
+  if len(st.session_state.messages) > 40:
+    st.session_state.messages = st.session_state.messages[-40:]
+
+  for idx, message in enumerate(st.session_state.messages):
+    with st.chat_message(message["role"]):
+      if message.get("image"):
+        st.image(message["image"], width=250)
+      if message.get("audio"):
+        is_last = idx == len(st.session_state.messages) - 1
+        st.audio(
+            message["audio"],
+            autoplay=bool(message.get("autoplay") and is_last),
         )
+      if message.get("content"):
+        st.markdown(message["content"])
 
-        st.markdown(f"### {_t('model_buttons_heading')}")
-        for btn_label, target_cat, _sec_id in MODEL_BUTTON_ITEMS:
-            if st.button(btn_label, key=f"quick_nav_{target_cat}_{btn_label}", use_container_width=True):
-                set_sb_view_mode_safely(target_cat)
+  if st.session_state.kie_img_bytes is not None:
+    st.subheader("🔥 Latest KIE.ai Image")
+    st.image(st.session_state.kie_img_bytes)
+    st.download_button(
+        label="📥 Download KIE Image",
+        data=st.session_state.kie_img_bytes,
+        file_name="kpspoint_kie_image.png",
+        mime="image/png",
+    )
 
-    st.title(_t("studio_heading"))
+  if st.session_state.fal_img_bytes is not None:
+    st.subheader("🎨 Latest fal.ai Image")
+    st.image(st.session_state.fal_img_bytes)
+    st.download_button(
+        label="📥 Download fal.ai Image",
+        data=st.session_state.fal_img_bytes,
+        file_name="kpspoint_fal_image.png",
+        mime="image/png",
+    )
 
-    # ലോഗിൻ ചെയ്യാത്തവരെ മെയിൻ സ്ക്രീനിൽ തന്നെ തടയുന്നു
-    if not user:
-        st.warning(_t("login_required_msg"))
-        with st.container(border=True):
-            render_auth_box(prefix="main")
-        st.stop()
+  with st.popover("📎 Attach PDF / Image / Voice"):
+    pop_pdf = st.file_uploader(
+        "Upload PDF Document (for AI Q&A & Summary):",
+        type=["pdf"],
+        key="unified_pdf_uploader",
+    )
+    if pop_pdf is not None:
+      st.success(f"📄 Attached PDF: {pop_pdf.name}")
 
-    credits = _get_credits(user)
+    pop_img = st.file_uploader(
+        "Upload Image (for Chat):",
+        type=["jpg", "png", "jpeg", "webp"],
+        key="unified_img_uploader",
+    )
+    if pop_img is not None:
+      st.image(pop_img, caption="Attached Image", width=180)
 
-    # Admin ലോഗിൻ ചെയ്താൽ മാത്രം Admin Panel കാണിക്കും
-    if _is_admin(user):
-        with st.expander("🛡️ Admin Panel (Approve Pending UPI Payments)", expanded=True):
-            render_admin_approval_panel()
+    pop_audio = st.audio_input("Record Voice:", key="unified_audio_input")
+    col_v1, col_v2 = st.columns([2, 1])
+    with col_v1:
+      voice_reply_enabled = st.checkbox(
+          "🔊 Reply with Voice (+2 Cr)", value=False, key="chk_voice_reply"
+      )
+    with col_v2:
+      voice_lang_code = st.selectbox(
+          "Lang:",
+          options=[("ML", "ml"), ("EN", "en")],
+          format_func=lambda x: x[0],
+          key="sel_voice_lang",
+      )[1]
 
-    if st.session_state.get("last_bill_banner"):
-        st.success(st.session_state["last_bill_banner"])
+    u_ratio = st.selectbox(
+        "Image Ratio:", ["1:1", "16:9", "9:16", "4:3"], index=0, key="u_ratio"
+    )
 
-    active_mode = st.session_state.get("sb_view_mode", "all")
+    send_pop_voice = False
+    if pop_audio is not None:
+      st.audio(pop_audio)
+      send_pop_voice = st.button("🎙️ Send Voice", key="btn_pop_send_voice")
 
-    if active_mode in ("all", "chat"):
-        render_gemini_4_neon_section(user=user, credits=credits)
-        st.divider()
+  if send_pop_voice and pop_audio is not None:
+    audio_bytes = pop_audio.getvalue()
+    audio_mime = pop_audio.type or "audio/wav"
+    voice_total_cost = CHAT_CREDIT_COST + (
+        VOICE_TTS_CREDIT_COST if voice_reply_enabled else 0
+    )
+    if credits < voice_total_cost:
+      st.error(f"❌ Need {voice_total_cost} Credits, you have {credits}.")
+    else:
+      with st.spinner("🎙️ Listening and replying..."):
+        try:
+          user_voice_label = "🎙️ Voice Message"
+          st.session_state.messages.append({
+              "role": "user",
+              "content": user_voice_label,
+              "image": None,
+              "audio": audio_bytes,
+              "autoplay": False,
+          })
+          save_chat_message(current_user, "user", user_voice_label)
 
-    if active_mode in ("all", "images"):
-        render_seedream_images_section(user=user, credits=credits)
-        st.divider()
+          reply_text = generate_gemini_text([
+              genai_types.Part.from_bytes(
+                  data=audio_bytes, mime_type=audio_mime
+              ),
+              (
+                  "Listen to this audio and reply naturally and concisely in"
+                  " the same language (Malayalam or English)."
+              ),
+          ])
+          reply_audio = (
+              text_to_speech_bytes(reply_text, lang=voice_lang_code)
+              if voice_reply_enabled
+              else None
+          )
+          st.session_state.messages.append({
+              "role": "assistant",
+              "content": reply_text,
+              "image": None,
+              "audio": reply_audio,
+              "autoplay": bool(reply_audio),
+          })
+          save_chat_message(current_user, "assistant", reply_text)
+          rem = deduct_credits(current_user, voice_total_cost)
+          st.session_state.last_bill_banner = format_bill_summary(
+              "Voice Chat + TTS", voice_total_cost, rem
+          )
+          st.rerun()
+        except Exception as e:
+          st.error(f"Error: {e}")
 
-    if active_mode in ("all", "video"):
-        render_kling_40_flash_section(user=user, credits=credits)
-        st.divider()
+  unified_prompt = st.chat_input(
+      "Ask anything, ask about PDF/Image, or use /kie, /fal, /rep..."
+  )
 
-    if active_mode in ("all", "upi"):
-        render_upi_credits_section(user=user, credits=credits)
-        st.divider()
+  if unified_prompt and unified_prompt.strip():
+    raw_text = unified_prompt.strip()
+    pdf_bytes = pop_pdf.getvalue() if pop_pdf is not None else None
+    img_bytes = pop_img.getvalue() if pop_img is not None else None
+    img_mime = (pop_img.type or "image/jpeg") if pop_img is not None else None
+    audio_bytes = pop_audio.getvalue() if pop_audio is not None else None
+    audio_mime = (
+        (pop_audio.type or "audio/wav") if pop_audio is not None else None
+    )
 
-    # Generated Media Outputs
-    if st.session_state.get("kie_img_bytes"):
-        st.subheader("🖼️ Generated Image")
-        st.image(st.session_state.kie_img_bytes)
-        st.download_button("📥 Download Image", data=st.session_state.kie_img_bytes, file_name="kpspoint_ai_image.png", mime="image/png")
+    if raw_text.lower().startswith("/kie"):
+      prompt_body = raw_text[4:].strip()
+      cost = 5
+      if not prompt_body:
+        st.warning("Please enter a prompt after `/kie`!")
+      elif credits < cost:
+        st.error(f"❌ Need {cost} Credits, you have {credits}.")
+      else:
+        with st.spinner("🔥 Generating Image via KIE.ai (Seedream 5.5)..."):
+          try:
+            img_data = run_kie_task_and_download(
+                "seedream-5.5",
+                {"prompt": prompt_body, "aspect_ratio": u_ratio},
+            )
+            st.session_state.kie_img_bytes = img_data
+            rem = deduct_credits(current_user, cost)
+            st.session_state.last_bill_banner = format_bill_summary(
+                "Image: Seedream 5.5", cost, rem
+            )
+            st.rerun()
+          except Exception as e:
+            st.error(f"Error: {e}")
 
-    if st.session_state.get("kie_layers_bytes"):
-        st.subheader("🧩 Extracted Layers")
-        cols = st.columns(min(4, len(st.session_state.kie_layers_bytes)))
-        for idx, lb in enumerate(st.session_state.kie_layers_bytes):
-            with cols[idx % len(cols)]:
-                st.image(lb, caption=f"Layer {idx + 1}")
-                st.download_button(f"📥 Layer {idx + 1}", data=lb, file_name=f"layer_{idx + 1}.png", mime="image/png", key=f"dl_ly_{idx}")
+    elif raw_text.lower().startswith("/fal"):
+      prompt_body = raw_text[4:].strip()
+      cost = 6
+      if not prompt_body:
+        st.warning("Please enter a prompt after `/fal`!")
+      elif credits < cost:
+        st.error(f"❌ Need {cost} Credits, you have {credits}.")
+      else:
+        with st.spinner("🎨 Generating Image via fal.ai..."):
+          try:
+            img_data = generate_fal_image_bytes(prompt_body, u_ratio)
+            st.session_state.fal_img_bytes = img_data
+            rem = deduct_credits(current_user, cost)
+            st.session_state.last_bill_banner = format_bill_summary(
+                "Image: fal.ai", cost, rem
+            )
+            st.rerun()
+          except Exception as e:
+            st.error(f"Error: {e}")
 
-    if st.session_state.get("kie_vid_bytes"):
-        st.subheader("🎬 Generated Video")
-        st.video(st.session_state.kie_vid_bytes)
-        st.download_button("📥 Download Video", data=st.session_state.kie_vid_bytes, file_name="kpspoint_ai_video.mp4", mime="video/mp4")
+    elif raw_text.lower().startswith("/rep"):
+      prompt_body = raw_text[4:].strip()
+      cost = 8
+      if not prompt_body:
+        st.warning("Please enter a prompt after `/rep`!")
+      elif credits < cost:
+        st.error(f"❌ Need {cost} Credits, you have {credits}.")
+      else:
+        with st.spinner("🚀 Generating via Replicate..."):
+          try:
+            kind, val = run_replicate_media(
+                "black-forest-labs/flux-schnell",
+                {"prompt": prompt_body, "aspect_ratio": u_ratio},
+            )
+            if kind == "media_bytes":
+              st.session_state.rep_media_bytes = val
+              st.session_state.rep_text_out = None
+            else:
+              st.session_state.rep_text_out = val
+            rem = deduct_credits(current_user, cost)
+            st.session_state.last_bill_banner = format_bill_summary(
+                "Replicate Media", cost, rem
+            )
+            st.rerun()
+          except Exception as e:
+            st.error(f"Error: {e}")
 
-    if st.session_state.get("kie_audio_bytes"):
-        st.subheader("🎵 Generated Audio")
-        st.audio(st.session_state.kie_audio_bytes)
+    else:
+      chat_cost = CHAT_CREDIT_COST + (
+          VOICE_TTS_CREDIT_COST if voice_reply_enabled else 0
+      )
+      if credits < chat_cost:
+        st.error(f"❌ Need {chat_cost} Credits, you have {credits}.")
+      else:
+        with st.spinner("⏳ AI is thinking..."):
+          try:
+            st.session_state.messages.append({
+                "role": "user",
+                "content": raw_text,
+                "image": img_bytes,
+                "audio": audio_bytes,
+                "autoplay": False,
+            })
+            save_chat_message(current_user, "user", raw_text)
+
+            contents_payload = []
+            if pdf_bytes is not None:
+              contents_payload.append(
+                  genai_types.Part.from_bytes(
+                      data=pdf_bytes, mime_type="application/pdf"
+                  )
+              )
+            if img_bytes is not None:
+              contents_payload.append(
+                  genai_types.Part.from_bytes(
+                      data=img_bytes, mime_type=img_mime
+                  )
+              )
+            if audio_bytes is not None:
+              contents_payload.append(
+                  genai_types.Part.from_bytes(
+                      data=audio_bytes, mime_type=audio_mime
+                  )
+              )
+
+            if contents_payload:
+              contents_payload.append(raw_text)
+              reply_text = generate_gemini_text(contents_payload)
+            else:
+              reply_text = generate_gemini_text(raw_text, "gemini-4-hydrogen")
+
+            reply_audio = (
+                text_to_speech_bytes(reply_text, lang=voice_lang_code)
+                if voice_reply_enabled
+                else None
+            )
+
+            st.session_state.messages.append({
+                "role": "assistant",
+                "content": reply_text,
+                "image": None,
+                "audio": reply_audio,
+                "autoplay": bool(reply_audio),
+            })
+            save_chat_message(current_user, "assistant", reply_text)
+
+            rem = deduct_credits(current_user, chat_cost)
+            st.session_state.last_bill_banner = format_bill_summary(
+                "AI Chat", chat_cost, rem
+            )
+            st.rerun()
+          except Exception as e:
+            st.error(f"Error: {e}")
 
 
-if __name__ == "__main__":
-    st.set_page_config(page_title="KPSPOINT-AI", layout="wide")
-    render_kie_suite()
+# ==================== KIE.AI ALL-IN-ONE STUDIO ====================
+elif ai_mode == "🔥 KIE.ai All-in-One Studio":
+  st.title("🔥 KIE.ai Studio")
+  kie_tab = st.radio(
+      "Select KIE Tool:",
+      ["🎨 Image", "🎥 Video", "🎵 Music"],
+      horizontal=True,
+      key="kie_sub_tab",
+  )
+
+  if kie_tab == "🎨 Image":
+    img_label = st.selectbox("Image Model:", list(KIE_IMAGE_MODELS.keys()))
+    img_cfg = KIE_IMAGE_MODELS[img_label]
+    img_prompt = st.text_input(
+        "Prompt:", placeholder="e.g., Modern Kerala house exterior at sunset"
+    )
+    img_ratio = st.selectbox("Aspect Ratio:", ["16:9", "9:16", "1:1", "4:3"])
+
+    if st.button("Generate Image 🖼️", key="kie_img_btn"):
+      if not img_prompt.strip():
+        st.warning("Please enter a prompt!")
+      elif credits < img_cfg["cost"]:
+        st.error(f"❌ Need {img_cfg['cost']} Credits!")
+      else:
+        with st.spinner("⏳ Generating image via KIE.ai..."):
+          try:
+            img_bytes = run_kie_task_and_download(
+                img_cfg["id"],
+                {"prompt": img_prompt.strip(), "aspect_ratio": img_ratio},
+            )
+            st.session_state.kie_img_bytes = img_bytes
+            rem = deduct_credits(current_user, img_cfg["cost"])
+            st.session_state.last_bill_banner = format_bill_summary(
+                img_label, img_cfg["cost"], rem
+            )
+            st.rerun()
+          except Exception as e:
+            st.error(f"Error: {e}")
+
+    if st.session_state.kie_img_bytes:
+      st.image(st.session_state.kie_img_bytes, caption="Generated Image")
+      st.download_button(
+          "📥 Download Image",
+          data=st.session_state.kie_img_bytes,
+          file_name="kie_image.png",
+          mime="image/png",
+      )
+
+  elif kie_tab == "🎥 Video":
+    vid_label = st.selectbox("Video Model:", list(KIE_VIDEO_MODELS.keys()))
+    v_duration = st.slider("Duration (seconds):", min_value=5, max_value=10, value=5, step=5)
+    v_res = st.selectbox("Resolution:", ["480p", "720p", "1080p"], index=1)
+    v_ratio = st.selectbox("Aspect Ratio:", ["16:9", "9:16", "1:1"])
+    ref_sec = st.number_input("Reference Video Duration (sec, if any):", min_value=0, max_value=30, value=0)
+
+    bill_info = calculate_video_credits(vid_label, v_duration, v_res, ref_sec)
+    st.info(f"💰 **Estimated Cost:** {bill_info['total_credits']} Credits (₹{bill_info['total_credits']})")
+
+    vid_prompt = st.text_input("Video Prompt:", placeholder="e.g., Slow cinematic pan across green hills")
+
+    if st.button("Generate Video 🎬", key="kie_vid_btn"):
+      if not vid_prompt.strip():
+        st.warning("Please enter a video prompt!")
+      elif credits < bill_info["total_credits"]:
+        st.error(f"❌ Need {bill_info['total_credits']} Credits!")
+      else:
+        with st.spinner("⏳ Generating video via KIE.ai (may take 1–3 mins)..."):
+          try:
+            vid_bytes = run_kie_task_and_download(
+                KIE_VIDEO_MODELS[vid_label]["id"],
+                {
+                    "prompt": vid_prompt.strip(),
+                    "duration": str(v_duration),
+                    "resolution": v_res,
+                    "aspect_ratio": v_ratio,
+                },
+                max_wait=360,
+            )
+            st.session_state.kie_vid_bytes = vid_bytes
+            rem = deduct_credits(current_user, bill_info["total_credits"])
+            st.session_state.last_bill_banner = format_bill_summary(
+                vid_label, bill_info["total_credits"], rem
+            )
+            st.rerun()
+          except Exception as e:
+            st.error(f"Error: {e}")
+
+    if st.session_state.kie_vid_bytes:
+      st.video(st.session_state.kie_vid_bytes)
+      st.download_button(
+          "📥 Download Video",
+          data=st.session_state.kie_vid_bytes,
+          file_name="kie_video.mp4",
+          mime="video/mp4",
+      )
+
+  elif kie_tab == "🎵 Music":
+    mus_label = st.selectbox("Music Model:", list(KIE_MUSIC_MODELS.keys()))
+    mus_cfg = KIE_MUSIC_MODELS[mus_label]
+    mus_prompt = st.text_area("Song / Music Style & Lyrics Prompt:", placeholder="e.g., Melodic Malayalam acoustic song about rain")
+
+    if st.button("Generate Music 🎶", key="kie_mus_btn"):
+      if not mus_prompt.strip():
+        st.warning("Please enter a prompt!")
+      elif credits < mus_cfg["cost"]:
+        st.error(f"❌ Need {mus_cfg['cost']} Credits!")
+      else:
+        with st.spinner("⏳ Generating audio/music via KIE.ai..."):
+          try:
+            mus_bytes = run_kie_task_and_download(
+                mus_cfg["id"],
+                {"prompt": mus_prompt.strip()},
+            )
+            st.session_state.kie_music_bytes = mus_bytes
+            rem = deduct_credits(current_user, mus_cfg["cost"])
+            st.session_state.last_bill_banner = format_bill_summary(
+                mus_label, mus_cfg["cost"], rem
+            )
+            st.rerun()
+          except Exception as e:
+            st.error(f"Error: {e}")
+
+    if st.session_state.kie_music_bytes:
+      st.audio(st.session_state.kie_music_bytes)
+      st.download_button(
+          "📥 Download Audio",
+          data=st.session_state.kie_music_bytes,
+          file_name="kie_music.mp3",
+          mime="audio/mpeg",
+      )
+
+
+# ==================== FAL.AI IMAGE STUDIO ====================
+elif ai_mode == "🎨 fal.ai Image Studio":
+  st.title("🎨 fal.ai Image Studio")
+  fal_cost = 6
+  st.info(f"💰 **Cost:** {fal_cost} Credits (₹{fal_cost}) per image")
+  fal_prompt = st.text_input("Image Prompt:", placeholder="e.g., Minimalist architectural interior")
+  fal_ratio = st.selectbox("Aspect Ratio:", ["1:1", "16:9", "9:16", "4:3"], key="fal_ratio_sel")
+
+  if st.button("Generate with fal.ai 🖼️", key="fal_gen_btn"):
+    if not fal_prompt.strip():
+      st.warning("Please enter a prompt!")
+    elif credits < fal_cost:
+      st.error(f"❌ Need {fal_cost} Credits!")
+    else:
+      with st.spinner("⏳ Generating image via fal.ai..."):
+        try:
+          img_data = generate_fal_image_bytes(fal_prompt.strip(), fal_ratio)
+          st.session_state.fal_img_bytes = img_data
+          rem = deduct_credits(current_user, fal_cost)
+          st.session_state.last_bill_banner = format_bill_summary(
+              "fal.ai Image", fal_cost, rem
+          )
+          st.rerun()
+        except Exception as e:
+          st.error(f"Error: {e}")
+
+  if st.session_state.fal_img_bytes:
+    st.image(st.session_state.fal_img_bytes, caption="fal.ai Output")
+    st.download_button(
+        "📥 Download fal.ai Image",
+        data=st.session_state.fal_img_bytes,
+        file_name="fal_image.png",
+        mime="image/png",
+    )
+
+
+# ==================== REPLICATE AI STUDIO ====================
+elif ai_mode == "🚀 Replicate AI Studio":
+  st.title("🚀 Replicate AI Studio")
+  rep_cost = 8
+  st.info(f"💰 **Cost:** {rep_cost} Credits (₹{rep_cost}) per run")
+  rep_model = st.text_input("Replicate Model Slug:", value="black-forest-labs/flux-schnell")
+  rep_prompt = st.text_input("Prompt:", placeholder="e.g., Futuristic electric car in rain")
+
+  if st.button("Run on Replicate ⚡", key="rep_run_btn"):
+    if not rep_prompt.strip():
+      st.warning("Please enter a prompt!")
+    elif credits < rep_cost:
+      st.error(f"❌ Need {rep_cost} Credits!")
+    else:
+      with st.spinner("⏳ Running model on Replicate..."):
+        try:
+          kind, val = run_replicate_media(rep_model.strip(), {"prompt": rep_prompt.strip()})
+          if kind == "media_bytes":
+            st.session_state.rep_media_bytes = val
+            st.session_state.rep_text_out = None
+          else:
+            st.session_state.rep_text_out = val
+            st.session_state.rep_media_bytes = None
+          rem = deduct_credits(current_user, rep_cost)
+          st.session_state.last_bill_banner = format_bill_summary(
+              f"Replicate ({rep_model.strip()})", rep_cost, rem
+          )
+          st.rerun()
+        except Exception as e:
+          st.error(f"Error: {e}")
+
+  if st.session_state.rep_media_bytes:
+    st.image(st.session_state.rep_media_bytes, caption="Replicate Output")
+    st.download_button(
+        "📥 Download Output",
+        data=st.session_state.rep_media_bytes,
+        file_name="replicate_output.png",
+        mime="image/png",
+    )
+  if st.session_state.rep_text_out:
+    st.write(st.session_state.rep_text_out)
+
+
+# ==================== BILL & MODELS ====================
+elif ai_mode == "🧾 Bill & Models":
+  st.title("🧾 Credit Rate Card & Models")
+  st.write("**1 Credit = ₹1** (Minimum Cashfree Recharge: ₹100 = 100 Credits)")
+  st.table(RATE_CARD_ROWS)
