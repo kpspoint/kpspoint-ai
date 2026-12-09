@@ -18,6 +18,19 @@ except Exception:
   qrcode = None
   HAS_QRCODE = False
 
+try:
+  from pypdf import PdfReader
+
+  HAS_PDF = True
+except Exception:
+  try:
+    from PyPDF2 import PdfReader
+
+    HAS_PDF = True
+  except Exception:
+    PdfReader = None
+    HAS_PDF = False
+
 KIE_CREATE_TASK_URL = "https://api.kie.ai/api/v1/jobs/createTask"
 KIE_RECORD_INFO_URL = "https://api.kie.ai/api/v1/jobs/recordInfo"
 KIE_CHAT_COMPLETIONS_URL = "https://api.kie.ai/api/v1/chat/completions"
@@ -26,6 +39,7 @@ DEFAULT_UPI_ID = "kalathingalpalliyali@federal"
 DEFAULT_UPI_NAME = "KPSPOINT-AI"
 AI_CHAT_COST_CREDITS = 2
 VOICE_CHAT_COST_CREDITS = 4
+FILE_CHAT_COST_CREDITS = 3
 
 MODEL_BUTTON_ITEMS: list[tuple[str, str, str]] = [
     ("💬 AI Chat & Voice", "chat", "sec_ai_chat"),
@@ -50,19 +64,22 @@ I18N: dict[str, dict[str, str]] = {
         "language_label": "Language / ഭാഷ / اللغة",
         "nav_label": "View Mode",
         "nav_all": "All Sections",
-        "nav_chat": "AI Chat & Voice",
+        "nav_chat": "AI Chat, Voice & Files",
         "nav_images": "Images & Upscale",
         "nav_video": "Video & Avatar",
         "nav_music": "Music Generator",
         "nav_upi": "UPI QR & Credits",
         "model_buttons_heading": "⚡ Quick Model Select",
-        "chat_heading": "💬 KPSPOINT-AI Chat & Voice Chat",
+        "chat_heading": "💬 KPSPOINT-AI Chat, Voice, Image & PDF Assistant",
         "voice_chat_heading": "🎙️ Voice Chat (Mic Input)",
         "voice_send_btn": "Send Voice Message",
+        "file_upload_heading": "📎 Upload Image or PDF for AI Analysis",
+        "img_upload_label": "Upload Image (PNG, JPG, WEBP)",
+        "pdf_upload_label": "Upload PDF Document",
         "chat_model_label": "Chat Model",
         "chat_system_label": "System Instructions (Optional)",
         "chat_input_placeholder": (
-            "Ask anything (remembers previous messages in this chat)..."
+            "Ask anything about your chat, uploaded image, or PDF..."
         ),
         "chat_clear_btn": "Clear Chat History",
         "account_heading": "🔐 Account & Email Login",
@@ -100,19 +117,22 @@ I18N: dict[str, dict[str, str]] = {
         "language_label": "ഭാഷ / Language / اللغة",
         "nav_label": "കാണേണ്ട വിഭാഗം",
         "nav_all": "എല്ലാ വിഭാഗങ്ങളും",
-        "nav_chat": "AI ചാറ്റ് & വോയിസ്",
+        "nav_chat": "AI ചാറ്റ്, വോയിസ് & PDF",
         "nav_images": "ഇമേജ് & അപ്സ്കെയിൽ",
         "nav_video": "വീഡിയോ & അവതാർ",
         "nav_music": "മ്യൂസിക് ജനറേറ്റർ",
         "nav_upi": "UPI QR & ക്രെഡിറ്റ്",
         "model_buttons_heading": "⚡ മോഡലുകൾ തിരഞ്ഞെടുക്കുക",
-        "chat_heading": "💬 KPSPOINT-AI ചാറ്റ് & വോയിസ് ചാറ്റ്",
+        "chat_heading": "💬 KPSPOINT-AI ചാറ്റ്, വോയിസ്, ഇമേജ് & PDF",
         "voice_chat_heading": "🎙️ വോയിസ് ചാറ്റ് (മൈക്ക്)",
         "voice_send_btn": "വോയിസ് അയയ്ക്കുക",
+        "file_upload_heading": "📎 ഇമേജ് അല്ലെങ്കിൽ PDF അപ്‌ലോഡ് ചെയ്യുക",
+        "img_upload_label": "ഇമേജ് അപ്‌ലോഡ് (PNG, JPG, WEBP)",
+        "pdf_upload_label": "PDF ഡോക്യുമെന്റ് അപ്‌ലോഡ്",
         "chat_model_label": "ചാറ്റ് മോഡൽ",
         "chat_system_label": "സിസ്റ്റം നിർദ്ദേശങ്ങൾ (ഓപ്ഷണൽ)",
         "chat_input_placeholder": (
-            "ചോദിക്കുക (മുമ്പത്തെ ചാറ്റുകൾ ഓർമ്മിക്കും)..."
+            "ചാറ്റ്, ഇമേജ്, അല്ലെങ്കിൽ PDF സംബന്ധിച്ച് ചോദിക്കൂ..."
         ),
         "chat_clear_btn": "ചാറ്റ് ഹിസ്റ്ററി മായ്ക്കുക",
         "account_heading": "🔐 അക്കൗണ്ട് & ഇമെയിൽ ലോഗിൻ",
@@ -152,19 +172,22 @@ I18N: dict[str, dict[str, str]] = {
         "language_label": "اللغة / Language / ഭാഷ",
         "nav_label": "وضع العرض",
         "nav_all": "جميع الأقسام",
-        "nav_chat": "دردشة AI والصوت",
+        "nav_chat": "دردشة AI والصوت والملفات",
         "nav_images": "الصور والترقية",
         "nav_video": "الفيديو والأفاتار",
         "nav_music": "مولّد الموسيقى",
         "nav_upi": "رمز UPI والرصيد",
         "model_buttons_heading": "⚡ اختيار النماذج السريع",
-        "chat_heading": "💬 دردشة KPSPOINT-AI والدردشة الصوتية",
+        "chat_heading": "💬 دردشة KPSPOINT-AI والصوت والصور و PDF",
         "voice_chat_heading": "🎙️ الدردشة الصوتية (الميكروفون)",
         "voice_send_btn": "إرسال الرسالة الصوتية",
+        "file_upload_heading": "📎 رفع صورة أو ملف PDF للتحليل",
+        "img_upload_label": "رفع صورة (PNG, JPG, WEBP)",
+        "pdf_upload_label": "رفع مستند PDF",
         "chat_model_label": "نموذج الدردشة",
         "chat_system_label": "تعليمات النظام (اختياري)",
         "chat_input_placeholder": (
-            "اسأل أي شيء (يتذكر المحادثات السابقة في هذه الجلسة)..."
+            "اسأل أي شيء عن المحادثة أو الصورة أو ملف PDF..."
         ),
         "chat_clear_btn": "مسح سجل الدردشة",
         "account_heading": "🔐 الحساب وتسجيل الدخول بالبريد",
@@ -282,7 +305,11 @@ def _init_session_state() -> None:
   st.session_state.setdefault("upi_qr_bytes", None)
   st.session_state.setdefault("upi_uri_string", "")
   st.session_state.setdefault("chat_messages", [])
-  st.session_state.setdefault("last_processed_voice_hash", "")
+  st.session_state.setdefault("uploaded_pdf_text", "")
+  st.session_state.setdefault("uploaded_pdf_name", "")
+  st.session_state.setdefault("uploaded_img_bytes", None)
+  st.session_state.setdefault("uploaded_img_mime", "image/png")
+  st.session_state.setdefault("uploaded_img_name", "")
   st.session_state.setdefault("sb_view_mode", "all")
   st.session_state.setdefault("_pending_sb_view_mode", None)
 
@@ -515,7 +542,27 @@ def _sync_upi_qr(
     pass
 
 
-# --- AI Chat & Voice Chat Helpers ---
+# --- PDF Text Extraction & Multimodal Chat / Voice Helpers ---
+def extract_pdf_text(pdf_bytes: bytes, max_chars: int = 24000) -> str:
+  if not HAS_PDF or PdfReader is None:
+    raise RuntimeError(
+        "Install 'pypdf' (pip install pypdf) to read uploaded PDF files."
+    )
+  reader = PdfReader(io.BytesIO(pdf_bytes))
+  chunks: list[str] = []
+  total_len = 0
+  for page_idx, page in enumerate(reader.pages, start=1):
+    txt = page.extract_text() or ""
+    if txt.strip():
+      piece = f"[Page {page_idx}]\n{txt.strip()}"
+      chunks.append(piece)
+      total_len += len(piece)
+      if total_len >= max_chars:
+        break
+  joined = "\n\n".join(chunks)
+  return joined[:max_chars]
+
+
 def _call_gemini_generate_content(
     contents: list[dict[str, Any]],
     model_name: str = "gemini-2.5-flash",
@@ -553,14 +600,69 @@ def run_ai_chat_reply(
     model_name: str,
     messages: list[dict[str, str]],
     system_prompt: str = "",
+    pdf_context: str = "",
+    image_bytes: bytes | None = None,
+    image_mime: str = "image/png",
 ) -> str:
-  payload_messages: list[dict[str, str]] = []
-  if system_prompt and system_prompt.strip():
-    payload_messages.append({"role": "system", "content": system_prompt.strip()})
-  for m in messages:
+  effective_sys = (system_prompt or "").strip()
+  if pdf_context and pdf_context.strip():
+    pdf_block = (
+        "\n\nUploaded PDF Document Content (use this to answer user"
+        " questions):\n"
+        f"{pdf_context.strip()}"
+    )
+    effective_sys = (effective_sys + pdf_block).strip()
+
+  # If an image is attached, prefer Gemini multimodal or OpenAI-style image_url
+  if image_bytes:
+    b64_img = base64.b64encode(image_bytes).decode("utf-8")
+    if _get_gemini_api_key():
+      gem_contents: list[dict[str, Any]] = []
+      for idx, m in enumerate(messages):
+        role = "model" if m.get("role") == "assistant" else "user"
+        parts: list[dict[str, Any]] = [{"text": m.get("content", "")}]
+        if idx == len(messages) - 1 and role == "user":
+          parts.insert(
+              0,
+              {
+                  "inlineData": {
+                      "mimeType": image_mime or "image/png",
+                      "data": b64_img,
+                  }
+              },
+          )
+        gem_contents.append({"role": role, "parts": parts})
+      return _call_gemini_generate_content(
+          contents=gem_contents,
+          model_name=model_name,
+          system_prompt=effective_sys,
+      )
+
+  payload_messages: list[dict[str, Any]] = []
+  if effective_sys:
+    payload_messages.append({"role": "system", "content": effective_sys})
+  for idx, m in enumerate(messages):
     role = m.get("role", "user")
     content = m.get("content", "")
-    if role in ("user", "assistant", "system") and content:
+    if role not in ("user", "assistant", "system") or not content:
+      continue
+    if image_bytes and idx == len(messages) - 1 and role == "user":
+      b64_img = base64.b64encode(image_bytes).decode("utf-8")
+      payload_messages.append(
+          {
+              "role": "user",
+              "content": [
+                  {"type": "text", "text": content},
+                  {
+                      "type": "image_url",
+                      "image_url": {
+                          "url": f"data:{image_mime or 'image/png'};base64,{b64_img}"
+                      },
+                  },
+              ],
+          }
+      )
+    else:
       payload_messages.append({"role": role, "content": content})
 
   kie_key = _get_kie_api_key()
@@ -598,7 +700,7 @@ def run_ai_chat_reply(
       return _call_gemini_generate_content(
           contents=gem_contents,
           model_name=model_name,
-          system_prompt=system_prompt,
+          system_prompt=effective_sys,
       )
     raise RuntimeError(f"Chat API Error ({resp.status_code}): {resp.text}")
 
@@ -611,7 +713,7 @@ def run_ai_chat_reply(
   return _call_gemini_generate_content(
       contents=gem_contents,
       model_name=model_name,
-      system_prompt=system_prompt,
+      system_prompt=effective_sys,
   )
 
 
@@ -620,6 +722,7 @@ def run_voice_chat_reply(
     mime_type: str,
     history_messages: list[dict[str, str]],
     system_prompt: str = "",
+    pdf_context: str = "",
 ) -> str:
   encoded_audio = base64.b64encode(audio_bytes).decode("utf-8")
   history_summary = ""
@@ -632,11 +735,14 @@ def run_voice_chat_reply(
         "Previous conversation context:\n" + "\n".join(lines) + "\n\n"
     )
 
+  effective_sys = (system_prompt or "").strip()
+  if pdf_context and pdf_context.strip():
+    effective_sys += f"\n\nUploaded PDF Content:\n{pdf_context.strip()}"
+
   prompt_instr = (
       f"{history_summary}"
       "Listen to this voice message, understand what the user said, and reply"
-      " helpfully in the same language the user spoke. Also briefly note what"
-      " you heard if helpful."
+      " helpfully in the same language the user spoke."
   )
   contents: list[dict[str, Any]] = [
       {
@@ -655,11 +761,11 @@ def run_voice_chat_reply(
   return _call_gemini_generate_content(
       contents=contents,
       model_name="gemini-2.5-flash",
-      system_prompt=system_prompt,
+      system_prompt=effective_sys,
   )
 
 
-# --- Shared Helpers ---
+# --- Shared Media & KIE Task Helpers ---
 def _extract_all_media_urls(obj: Any) -> list[str]:
   urls: list[str] = []
   if isinstance(obj, str) and obj.startswith("http"):
@@ -1525,8 +1631,8 @@ def render_kie_suite() -> None:
       chat_model = st.selectbox(
           _t("chat_model_label"),
           [
-              "gemini-4-neon",
-              "gemini-3.5-flash-lite",
+              "google/gemini-omni-flash-1-2",
+              "gemini-2.5-flash",
               "gpt-6-1-terra",
           ],
           index=0,
@@ -1537,16 +1643,76 @@ def render_kie_suite() -> None:
           _t("chat_system_label"),
           value=(
               "You are KPSPOINT-AI assistant. Always remember prior messages"
-              " in this conversation and reply clearly."
+              " in this conversation and answer using any uploaded image or"
+              " PDF document."
           ),
           key="ai_chat_sys_prompt",
       )
 
     st.info(
-        f"💰 **Text Chat Cost:** {AI_CHAT_COST_CREDITS} Cr"
-        f" (₹{AI_CHAT_COST_CREDITS})  |  **Voice Chat Cost:**"
+        f"💰 **Text Chat:** {AI_CHAT_COST_CREDITS} Cr (₹{AI_CHAT_COST_CREDITS})"
+        f"  |  **Image/PDF Chat:** {FILE_CHAT_COST_CREDITS} Cr"
+        f" (₹{FILE_CHAT_COST_CREDITS})  |  **Voice Chat:**"
         f" {VOICE_CHAT_COST_CREDITS} Cr (₹{VOICE_CHAT_COST_CREDITS})"
     )
+
+    # Image & PDF Upload Section for Chat
+    with st.expander(_t("file_upload_heading"), expanded=True):
+      col_up1, col_up2 = st.columns(2)
+      with col_up1:
+        uploaded_img = st.file_uploader(
+            _t("img_upload_label"),
+            type=["png", "jpg", "jpeg", "webp"],
+            key="kps_chat_img_uploader",
+        )
+        if uploaded_img is not None:
+          st.session_state.uploaded_img_bytes = uploaded_img.getvalue()
+          st.session_state.uploaded_img_mime = uploaded_img.type or "image/png"
+          st.session_state.uploaded_img_name = uploaded_img.name
+          st.image(
+              st.session_state.uploaded_img_bytes,
+              caption=f"Attached: {uploaded_img.name}",
+              width=240,
+          )
+        elif st.session_state.get("uploaded_img_bytes"):
+          st.image(
+              st.session_state.uploaded_img_bytes,
+              caption=f"Attached: {st.session_state.get('uploaded_img_name', 'Image')}",
+              width=240,
+          )
+
+      with col_up2:
+        uploaded_pdf = st.file_uploader(
+            _t("pdf_upload_label"),
+            type=["pdf"],
+            key="kps_chat_pdf_uploader",
+        )
+        if uploaded_pdf is not None:
+          try:
+            extracted = extract_pdf_text(uploaded_pdf.getvalue())
+            st.session_state.uploaded_pdf_text = extracted
+            st.session_state.uploaded_pdf_name = uploaded_pdf.name
+            st.success(
+                f"📄 Loaded PDF: **{uploaded_pdf.name}**"
+                f" ({len(extracted)} chars extracted)"
+            )
+          except Exception as pdf_err:
+            st.error(f"PDF Error: {pdf_err}")
+        elif st.session_state.get("uploaded_pdf_text"):
+          st.success(
+              f"📄 Active PDF: **{st.session_state.get('uploaded_pdf_name')}**"
+              f" ({len(st.session_state['uploaded_pdf_text'])} chars)"
+          )
+
+      if st.session_state.get("uploaded_img_bytes") or st.session_state.get(
+          "uploaded_pdf_text"
+      ):
+        if st.button("Remove Attached Image / PDF", key="btn_clear_attachments"):
+          st.session_state.uploaded_img_bytes = None
+          st.session_state.uploaded_img_name = ""
+          st.session_state.uploaded_pdf_text = ""
+          st.session_state.uploaded_pdf_name = ""
+          st.rerun()
 
     # Voice Chat Input (st.audio_input)
     st.markdown(f"**{_t('voice_chat_heading')}**")
@@ -1558,7 +1724,6 @@ def render_kie_suite() -> None:
       )
     if voice_file is not None:
       raw_voice = voice_file.getvalue()
-      voice_hash = str(len(raw_voice)) + "_" + str(hash(raw_voice[:64]))
       if st.button(_t("voice_send_btn"), key="btn_send_voice_msg"):
         if credits < VOICE_CHAT_COST_CREDITS:
           st.error(
@@ -1575,11 +1740,11 @@ def render_kie_suite() -> None:
                   mime_type="audio/wav",
                   history_messages=st.session_state.chat_messages[:-1],
                   system_prompt=chat_sys_prompt,
+                  pdf_context=st.session_state.get("uploaded_pdf_text", ""),
               )
               st.session_state.chat_messages.append(
                   {"role": "assistant", "content": v_reply}
               )
-              st.session_state.last_processed_voice_hash = voice_hash
               rem = _deduct_credits(user, VOICE_CHAT_COST_CREDITS)
               credits = rem
               st.session_state.last_bill_banner = _format_bill_summary(
@@ -1600,11 +1765,23 @@ def render_kie_suite() -> None:
         _t("chat_input_placeholder"), key="kpspoint_chat_input"
     )
     if user_msg:
-      if credits < AI_CHAT_COST_CREDITS:
-        st.error(f"❌ Need {AI_CHAT_COST_CREDITS} Credits, you have {credits}.")
+      has_attachment = bool(
+          st.session_state.get("uploaded_img_bytes")
+          or st.session_state.get("uploaded_pdf_text")
+      )
+      msg_cost = (
+          FILE_CHAT_COST_CREDITS if has_attachment else AI_CHAT_COST_CREDITS
+      )
+      if credits < msg_cost:
+        st.error(f"❌ Need {msg_cost} Credits, you have {credits}.")
       else:
+        badge = ""
+        if st.session_state.get("uploaded_img_name"):
+          badge += f" [🖼️ {st.session_state['uploaded_img_name']}]"
+        if st.session_state.get("uploaded_pdf_name"):
+          badge += f" [📄 {st.session_state['uploaded_pdf_name']}]"
         st.session_state.chat_messages.append(
-            {"role": "user", "content": user_msg}
+            {"role": "user", "content": f"{user_msg}{badge}"}
         )
         with st.spinner("⏳ Thinking..."):
           try:
@@ -1612,15 +1789,20 @@ def render_kie_suite() -> None:
                 model_name=chat_model,
                 messages=st.session_state.chat_messages,
                 system_prompt=chat_sys_prompt,
+                pdf_context=st.session_state.get("uploaded_pdf_text", ""),
+                image_bytes=st.session_state.get("uploaded_img_bytes"),
+                image_mime=st.session_state.get(
+                    "uploaded_img_mime", "image/png"
+                ),
             )
             st.session_state.chat_messages.append(
                 {"role": "assistant", "content": reply_text}
             )
-            rem = _deduct_credits(user, AI_CHAT_COST_CREDITS)
+            rem = _deduct_credits(user, msg_cost)
             credits = rem
             st.session_state.last_bill_banner = _format_bill_summary(
                 f"KPSPOINT-AI Chat ({chat_model})",
-                AI_CHAT_COST_CREDITS,
+                msg_cost,
                 rem,
             )
             st.rerun()
