@@ -1,3 +1,4 @@
+import base64
 import io
 import json
 import math
@@ -124,7 +125,9 @@ I18N: dict[str, dict[str, str]] = {
         "credits_label": "ക്രെഡിറ്റ് ബാലൻസ്",
         "enter_email_pw": "ഇമെയിലും പാസ്‌വേഡും നൽകുക.",
         "login_success": "വിജയകരമായി ലോഗിൻ ചെയ്തു.",
-        "signup_success": "അക്കൗണ്ട് സൃഷ്ടിച്ചു. ഇമെയിൽ പരിശോധിക്കുക അല്ലെങ്കിൽ ലോഗിൻ ചെയ്യുക.",
+        "signup_success": (
+            "അക്കൗണ്ട് സൃഷ്ടിച്ചു. ഇമെയിൽ പരിശോധിക്കുക അല്ലെങ്കിൽ ലോഗിൻ ചെയ്യുക."
+        ),
         "auth_failed": "ലോഗിൻ പരാജയപ്പെട്ടു",
         "upi_sidebar_heading": "💳 UPI QR (KPSPOINT-AI)",
         "upi_heading": "💳 UPI പേയ്മെന്റ് & QR കോഡ് ജനറേറ്റർ",
@@ -281,6 +284,12 @@ def _init_session_state() -> None:
   st.session_state.setdefault("chat_messages", [])
   st.session_state.setdefault("last_processed_voice_hash", "")
   st.session_state.setdefault("sb_view_mode", "all")
+  st.session_state.setdefault("_pending_sb_view_mode", None)
+
+  pending_mode = st.session_state.get("_pending_sb_view_mode")
+  if pending_mode in ("all", "chat", "images", "video", "music", "upi"):
+    st.session_state["sb_view_mode"] = pending_mode
+    st.session_state["_pending_sb_view_mode"] = None
 
 
 def _t(key: str, **kwargs: Any) -> str:
@@ -612,8 +621,6 @@ def run_voice_chat_reply(
     history_messages: list[dict[str, str]],
     system_prompt: str = "",
 ) -> str:
-  import base64
-
   encoded_audio = base64.b64encode(audio_bytes).decode("utf-8")
   history_summary = ""
   recent = history_messages[-8:]
@@ -1330,7 +1337,9 @@ def _render_sidebar() -> str:
   with st.sidebar:
     lang_options = ["en", "ml", "ar"]
     current_lang = st.session_state.get("app_lang", "en")
-    lang_idx = lang_options.index(current_lang) if current_lang in lang_options else 0
+    lang_idx = (
+        lang_options.index(current_lang) if current_lang in lang_options else 0
+    )
     lang_choice = st.selectbox(
         _t("language_label"),
         options=lang_options,
@@ -1497,12 +1506,8 @@ def render_kie_suite() -> None:
   ):
     with btn_cols[idx % 5]:
       if st.button(btn_label, key=f"model_sel_btn_{idx}", width="stretch"):
-       st.session_state["_pending_sb_view_mode"] = target_cat
-st.rerun()
-    st.markdown(
-            f'<a href="#{target_anchor}">Go to {btn_label}</a>',
-            unsafe_allow_html=True,
-        )
+        st.session_state["_pending_sb_view_mode"] = target_cat
+        st.rerun()
 
   st.divider()
 
@@ -1567,7 +1572,7 @@ st.rerun()
             try:
               v_reply = run_voice_chat_reply(
                   audio_bytes=raw_voice,
-                  mime_type=getattr(voice_file, "type", None) or "audio/wav",
+                  mime_type="audio/wav",
                   history_messages=st.session_state.chat_messages[:-1],
                   system_prompt=chat_sys_prompt,
               )
