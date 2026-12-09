@@ -1525,8 +1525,8 @@ def render_kie_suite() -> None:
       chat_model = st.selectbox(
           _t("chat_model_label"),
           [
-              "google/gemini-omni-flash-1-2",
-              "gemini-2.5-flash",
+              "gemini-4-neon",
+              "gemini-3.5-flash-lite",
               "gpt-6-1-terra",
           ],
           index=0,
