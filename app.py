@@ -2,6 +2,7 @@ import base64
 import io
 import json
 import math
+import os
 import time
 from typing import Any
 from urllib.parse import quote
@@ -31,6 +32,7 @@ except Exception:
     PdfReader = None
     HAS_PDF = False
 
+# --- Endpoints & Constants ---
 KIE_CREATE_TASK_URL = "https://api.kie.ai/api/v1/jobs/createTask"
 KIE_RECORD_INFO_URL = "https://api.kie.ai/api/v1/jobs/recordInfo"
 KIE_CHAT_COMPLETIONS_URL = "https://api.kie.ai/api/v1/chat/completions"
@@ -44,8 +46,16 @@ AI_CHAT_COST_CREDITS = 2
 VOICE_CHAT_COST_CREDITS = 4
 FILE_CHAT_COST_CREDITS = 3
 
+USD_TO_INR_RATE = 95.0
+DEFAULT_MARKUP_MULT = 1.65
+
+KLING_40_FLASH_MODEL_ID = "kling-4.0/flash-keyframe-to-video"
+KLING_40_NO_VIDEO_USD_PER_SEC = 0.085  # 17 credits/s
+KLING_40_WITH_VIDEO_USD_PER_SEC = 0.0565  # 11.3 credits/s
+
 MODEL_BUTTON_ITEMS: list[tuple[str, str, str]] = [
     ("💬 AI Chat & Voice", "chat", "sec_ai_chat"),
+    ("⚡ Gemini 4 Neon", "chat", "sec_gemini_4_neon"),
     ("✨ Seedream 5.5 T2I", "images", "sec_sd55"),
     ("🎨 Seedream 5 I2I", "images", "sec_sd5_i2i"),
     ("🧩 Seedream Layers", "images", "sec_sd5_layers"),
@@ -295,6 +305,7 @@ OMNIHUMAN_20_RATE_PER_SEC = 10
 MUSIC_GEN_COST_CREDITS = 10
 
 
+# --- Session State & Safe Navigation ---
 def _init_session_state() -> None:
   st.session_state.setdefault("app_lang", "en")
   st.session_state.setdefault("auth_user", None)
@@ -307,6 +318,7 @@ def _init_session_state() -> None:
   st.session_state.setdefault("upi_qr_bytes", None)
   st.session_state.setdefault("upi_uri_string", "")
   st.session_state.setdefault("chat_messages", [])
+  st.session_state.setdefault("neon_chat_history", [])
   st.session_state.setdefault("uploaded_pdf_text", "")
   st.session_state.setdefault("uploaded_pdf_name", "")
   st.session_state.setdefault("uploaded_img_bytes", None)
@@ -356,9 +368,11 @@ def _get_kie_api_key() -> str:
       return key
   try:
     secret_val = st.secrets.get("KIE_API_KEY", "")
-    return str(secret_val).strip()
+    if secret_val:
+      return str(secret_val).strip()
   except Exception:
-    return ""
+    pass
+  return str(os.environ.get("KIE_API_KEY", "")).strip()
 
 
 def _get_gemini_api_key() -> str:
@@ -370,11 +384,14 @@ def _get_gemini_api_key() -> str:
       return key
   try:
     secret_val = st.secrets.get("GEMINI_API_KEY", "")
-    return str(secret_val).strip()
+    if secret_val:
+      return str(secret_val).strip()
   except Exception:
-    return ""
+    pass
+  return str(os.environ.get("GEMINI_API_KEY", "")).strip()
 
 
+# --- Auth & Credit Helpers ---
 def _sign_in_email(email: str, password: str) -> dict[str, Any]:
   clean_email = email.strip().lower()
   if "login_with_email" in globals() and callable(
@@ -483,6 +500,7 @@ def _format_bill_summary(label: str, cost: int, remaining: int) -> str:
   )
 
 
+# --- UPI QR Code Helpers ---
 def build_upi_payment_uri(
     upi_id: str,
     payee_name: str,
@@ -548,6 +566,22 @@ def _sync_upi_qr(
     pass
 
 
+def render_upi_qr_preview_block() -> None:
+  qr_bytes = st.session_state.get("upi_qr_bytes")
+  if qr_bytes:
+    st.image(qr_bytes, caption=_t("upi_qr_caption"))
+    if st.session_state.get("upi_uri_string"):
+      st.code(st.session_state["upi_uri_string"], language="text")
+    st.download_button(
+        _t("upi_dl_btn"),
+        data=qr_bytes,
+        file_name="kpspoint_ai_upi_qr.png",
+        mime="image/png",
+        key="dl_upi_qr_png",
+    )
+
+
+# --- PDF, Multimodal & Gemini 4 Neon Helpers ---
 def extract_pdf_text(pdf_bytes: bytes, max_chars: int = 24000) -> str:
   if not HAS_PDF or PdfReader is None:
     raise RuntimeError(
@@ -601,13 +635,25 @@ def _call_gemini_generate_content(
   raise RuntimeError(f"Empty Gemini response: {data}")
 
 
+def convert_to_png_bytes(raw_bytes: bytes) -> bytes:
+  with Image.open(io.BytesIO(raw_bytes)) as img:
+    buf = io.BytesIO()
+    img.convert("RGB").save(buf, format="PNG")
+    return buf.getvalue()
+
+
+ensure_png = convert_to_png_bytes
+
+
 def run_gemini_4_neon_chat(
-    messages: list[dict[str, str]],
+    messages: list[dict[str, Any]],
     system_prompt: str = "",
     reasoning_effort: str = "high",
     pdf_context: str = "",
     image_bytes: bytes | None = None,
     image_mime: str = "image/png",
+    uploaded_pdf: Any = None,
+    voice_audio: Any = None,
     timeout_sec: int = 180,
 ) -> str:
   kie_key = _get_kie_api_key()
@@ -617,9 +663,7 @@ def run_gemini_4_neon_chat(
   effective_sys = (system_prompt or "").strip()
   if pdf_context and pdf_context.strip():
     effective_sys = (
-        effective_sys
-        + "\n\nUploaded PDF Content:\n"
-        + pdf_context.strip()
+        effective_sys + "\n\nUploaded PDF Content:\n" + pdf_context.strip()
     ).strip()
 
   api_messages: list[dict[str, Any]] = []
@@ -631,22 +675,42 @@ def run_gemini_4_neon_chat(
     content = m.get("content", "")
     if role not in ("user", "assistant", "system") or not content:
       continue
-    if image_bytes and idx == len(messages) - 1 and role == "user":
-      b64_img = base64.b64encode(image_bytes).decode("utf-8")
-      api_messages.append({
-          "role": "user",
-          "content": [
-              {"type": "text", "text": content},
-              {
-                  "type": "image_url",
-                  "image_url": {
-                      "url": f"data:{image_mime or 'image/png'};base64,{b64_img}"
-                  },
-              },
-          ],
-      })
+    if idx == len(messages) - 1 and role == "user":
+      parts: list[dict[str, Any]] = [{"type": "text", "text": str(content)}]
+      if image_bytes:
+        png_b = convert_to_png_bytes(image_bytes)
+        b64_img = base64.b64encode(png_b).decode("utf-8")
+        parts.append({
+            "type": "image_url",
+            "image_url": {"url": f"data:image/png;base64,{b64_img}"},
+        })
+      if uploaded_pdf is not None:
+        pdf_raw = uploaded_pdf.getvalue()
+        pdf_b64 = base64.b64encode(pdf_raw).decode("utf-8")
+        parts.append({
+            "type": "file",
+            "file": {
+                "filename": getattr(uploaded_pdf, "name", "document.pdf"),
+                "file_data": f"data:application/pdf;base64,{pdf_b64}",
+            },
+        })
+      if voice_audio is not None:
+        aud_raw = voice_audio.getvalue()
+        aud_b64 = base64.b64encode(aud_raw).decode("utf-8")
+        mime_t = getattr(voice_audio, "type", None) or "audio/wav"
+        fmt = mime_t.split("/")[-1].lower()
+        if fmt == "mpeg":
+          fmt = "mp3"
+        parts.append({
+            "type": "input_audio",
+            "input_audio": {"data": aud_b64, "format": fmt},
+        })
+      if len(parts) > 1:
+        api_messages.append({"role": "user", "content": parts})
+      else:
+        api_messages.append({"role": "user", "content": str(content)})
     else:
-      api_messages.append({"role": role, "content": content})
+      api_messages.append({"role": role, "content": str(content)})
 
   resp = requests.post(
       GEMINI_4_NEON_CHAT_URL,
@@ -863,6 +927,7 @@ def run_voice_chat_reply(
   )
 
 
+# --- Shared Media & KIE Task Helpers ---
 def _extract_all_media_urls(obj: Any) -> list[str]:
   urls: list[str] = []
   if isinstance(obj, str) and obj.startswith("http"):
@@ -893,16 +958,6 @@ def _extract_all_media_urls(obj: Any) -> list[str]:
     if u not in seen:
       seen.append(u)
   return seen
-
-
-def convert_to_png_bytes(raw_bytes: bytes) -> bytes:
-  with Image.open(io.BytesIO(raw_bytes)) as img:
-    buf = io.BytesIO()
-    img.convert("RGB").save(buf, format="PNG")
-    return buf.getvalue()
-
-
-ensure_png = convert_to_png_bytes
 
 
 def _poll_kie_task_urls(
@@ -1034,22 +1089,28 @@ def run_kie_task_and_download(
   return items[0]
 
 
+# --- Model Runners & Cost Calculators ---
+def _validate_https_image_url(image_url: str) -> str:
+  clean_url = (image_url or "").strip()
+  if not clean_url.startswith("https://"):
+    raise ValueError(
+        "Please provide a valid public HTTPS image URL (.png or .jpg)."
+    )
+  lower_url = clean_url.lower().split("?")[0]
+  if lower_url.endswith((".webp", ".heic", ".avif", ".svg")):
+    raise ValueError(
+        "Unsupported image format (.webp/.heic). Use a .png or .jpg HTTPS URL."
+    )
+  return clean_url
+
+
 def run_seedream_5_flash_i2i(
     prompt_text: str,
     image_url: str,
     aspect_ratio: str = "1:1",
     use_list_key: bool = True,
 ) -> bytes:
-  clean_url = (image_url or "").strip()
-  if not clean_url.startswith("https://"):
-    raise ValueError(
-        "Please provide a valid public HTTPS image URL (.png or .jpg)."
-    )
-
-  lower_url = clean_url.lower().split("?")[0]
-  if lower_url.endswith((".webp", ".heic", ".avif", ".svg")):
-    raise ValueError("Unsupported image format. Please use a .png or .jpg image.")
-
+  clean_url = _validate_https_image_url(image_url)
   input_payload: dict[str, Any] = {
       "prompt": (prompt_text or "").strip(),
       "aspect_ratio": aspect_ratio,
@@ -1058,7 +1119,6 @@ def run_seedream_5_flash_i2i(
     input_payload["image_urls"] = [clean_url]
   else:
     input_payload["image_url"] = clean_url
-
   return run_kie_task_and_download(
       model_id="seedream/5-flash-image-to-image",
       input_payload=input_payload,
@@ -1072,10 +1132,7 @@ def run_seedream_layer_decomposition(
     aspect_ratio: str = "1:1",
     max_wait: int = 300,
 ) -> list[bytes]:
-  clean_url = (image_url or "").strip()
-  if not clean_url.startswith("https://"):
-    raise ValueError("Please provide a valid public HTTPS image URL.")
-
+  clean_url = _validate_https_image_url(image_url)
   layers_count = max(2, min(8, int(num_layers)))
   input_payload: dict[str, Any] = {
       "image_url": clean_url,
@@ -1083,12 +1140,469 @@ def run_seedream_layer_decomposition(
       "num_layers": layers_count,
       "aspect_ratio": aspect_ratio,
   }
-  clean_prompt = (prompt_text or "").strip()
-  if clean_prompt:
-    input_payload["prompt"] = clean_prompt
-
+  if prompt_text and prompt_text.strip():
+    input_payload["prompt"] = prompt_text.strip()
   return run_kie_task_list_and_download(
       model_id="seedream/5-flash-layer-decomposition",
       input_payload=input_payload,
       max_wait=max_wait,
   )
+
+
+def calculate_seedream_55_credits(quality: str, num_images: int = 1) -> int:
+  tier = SEEDREAM_55_PRICING.get(quality, SEEDREAM_55_PRICING["1K"])
+  return int(tier["credits"]) * max(1, int(num_images))
+
+
+def calculate_wan30_credits(resolution: str, duration_sec: int) -> int:
+  rate = WAN30_RATES_PER_SEC.get(resolution, 10)
+  return int(math.ceil(max(1, int(duration_sec)) * rate))
+
+
+def calculate_pixverse_v6_max_credits(
+    resolution: str, duration_sec: int, with_audio: bool = False
+) -> int:
+  tier = PIXVERSE_V6_MAX_RATES.get(
+      resolution, {"no_audio": 6, "with_audio": 8}
+  )
+  per_sec = tier["with_audio"] if with_audio else tier["no_audio"]
+  return int(math.ceil(max(1, int(duration_sec)) * per_sec))
+
+
+def calculate_pixverse_v6_max_t2v_credits(
+    resolution: str, duration_sec: int, with_audio: bool = False
+) -> int:
+  tier = PIXVERSE_V6_MAX_T2V_RATES.get(
+      resolution, {"no_audio": 6, "with_audio": 8}
+  )
+  per_sec = tier["with_audio"] if with_audio else tier["no_audio"]
+  return int(math.ceil(max(1, int(duration_sec)) * per_sec))
+
+
+def calculate_kling_30_video_credits(
+    tier_label: str, duration_sec: int, with_audio: bool = False
+) -> int:
+  cfg = KLING_30_VIDEO_RATES.get(
+      tier_label, {"no_audio": 13, "with_audio": 20}
+  )
+  per_sec = cfg["with_audio"] if with_audio else cfg["no_audio"]
+  return int(math.ceil(max(1, int(duration_sec)) * per_sec))
+
+
+def calculate_omnihuman_20_credits(audio_duration_sec: float | int) -> int:
+  dur_s = max(4, min(300, int(math.ceil(float(audio_duration_sec)))))
+  return int(dur_s * OMNIHUMAN_20_RATE_PER_SEC)
+
+
+def calculate_kling_40_billable_seconds(
+    output_duration_sec: int,
+    has_video_input: bool = False,
+    input_video_durations_sec: list[float] | None = None,
+) -> float:
+  out_s = max(3, min(20, int(output_duration_sec)))
+  if not has_video_input:
+    return float(out_s)
+  total_in_s = sum(max(0.0, float(d)) for d in (input_video_durations_sec or []))
+  if total_in_s <= out_s:
+    return float(out_s * 2)
+  return float(total_in_s + out_s)
+
+
+def calculate_kling_40_flash_credits(
+    output_duration_sec: int,
+    has_video_input: bool = False,
+    input_video_durations_sec: list[float] | None = None,
+    usd_rate: float = USD_TO_INR_RATE,
+    markup_mult: float = DEFAULT_MARKUP_MULT,
+) -> dict[str, Any]:
+  billable_s = calculate_kling_40_billable_seconds(
+      output_duration_sec=output_duration_sec,
+      has_video_input=has_video_input,
+      input_video_durations_sec=input_video_durations_sec,
+  )
+  base_usd_rate = (
+      KLING_40_WITH_VIDEO_USD_PER_SEC
+      if has_video_input
+      else KLING_40_NO_VIDEO_USD_PER_SEC
+  )
+  per_billable_sec_inr = base_usd_rate * float(usd_rate) * float(markup_mult)
+  per_billable_sec_credits = max(1, int(math.ceil(per_billable_sec_inr)))
+  total_credits = int(math.ceil(billable_s * per_billable_sec_credits))
+  base_inr_total = base_usd_rate * float(usd_rate) * billable_s
+  return {
+      "credits": total_credits,
+      "billable_seconds": billable_s,
+      "per_sec_credits": per_billable_sec_credits,
+      "base_inr": round(base_inr_total, 2),
+  }
+
+
+def run_kling_40_flash_keyframe_to_video(
+    prompt_text: str,
+    first_frame_url: str,
+    duration_sec: int = 5,
+    reference_video_urls: list[str] | None = None,
+    max_wait: int = 300,
+) -> bytes:
+  clean_prompt = (prompt_text or "").strip()
+  if not clean_prompt:
+    raise ValueError("Please enter a video prompt.")
+  clean_url = _validate_https_image_url(first_frame_url)
+  dur = max(3, min(20, int(duration_sec)))
+  input_payload: dict[str, Any] = {
+      "prompt": clean_prompt,
+      "first_frame": clean_url,
+      "duration": dur,
+      "resolution": "720p",
+  }
+  clean_refs = [
+      (u or "").strip()
+      for u in (reference_video_urls or [])
+      if (u or "").strip().startswith("https://")
+  ]
+  if clean_refs:
+    input_payload["video_urls"] = clean_refs
+  return run_kie_task_and_download(
+      model_id=KLING_40_FLASH_MODEL_ID,
+      input_payload=input_payload,
+      max_wait=max_wait,
+      download_timeout=240,
+  )
+
+
+# --- UI Sections ---
+def render_gemini_4_neon_section(user: Any, credits: int) -> None:
+  st.subheader("⚡ Gemini 4 Neon — Multimodal AI (Chat + Image + PDF + Voice)")
+  cost = AI_CHAT_COST_CREDITS
+
+  col_n1, col_n2 = st.columns([2, 1])
+  with col_n1:
+    neon_effort = st.selectbox(
+        "Reasoning Effort:",
+        ["low", "medium", "high"],
+        index=2,
+        key="neon_reasoning_effort",
+    )
+  with col_n2:
+    st.caption(f"Cost: {cost} Credits (₹{cost}) / turn")
+
+  neon_sys = st.text_input(
+      "System Instructions (Optional):",
+      placeholder="You are a helpful AI assistant...",
+      key="neon_system_prompt",
+  )
+
+  col_na1, col_na2 = st.columns(2)
+  with col_na1:
+    neon_img = st.file_uploader(
+        "Image (PNG / JPG / WEBP):",
+        type=["png", "jpg", "jpeg", "webp"],
+        key="neon_upload_img",
+    )
+  with col_na2:
+    neon_pdf = st.file_uploader(
+        "PDF File:",
+        type=["pdf"],
+        key="neon_upload_pdf",
+    )
+
+  neon_voice = st.audio_input(
+      "Voice Note (Optional):",
+      key="neon_record_voice",
+  )
+
+  for msg in st.session_state.neon_chat_history:
+    with st.chat_message(msg["role"]):
+      st.markdown(msg["content"])
+
+  neon_prompt = st.chat_input("Ask Gemini 4 Neon anything...", key="neon_chat_in")
+  neon_attach_btn = st.button(
+      "Send Attachments / Voice 🚀", key="btn_neon_attach_send"
+  )
+
+  if neon_prompt or neon_attach_btn:
+    prompt_to_send = neon_prompt or "Analyze the attached content clearly."
+    if credits < cost:
+      st.error(f"❌ Need {cost} Credits, you have {credits}.")
+    else:
+      with st.spinner("⏳ Thinking with Gemini 4 Neon..."):
+        try:
+          pdf_txt = ""
+          if neon_pdf is not None:
+            try:
+              pdf_txt = extract_pdf_text(neon_pdf.getvalue())
+            except Exception:
+              pdf_txt = ""
+          img_b = neon_img.getvalue() if neon_img is not None else None
+          img_m = getattr(neon_img, "type", None) or "image/png"
+
+          temp_hist = list(st.session_state.neon_chat_history) + [
+              {"role": "user", "content": prompt_to_send}
+          ]
+          reply_text = run_gemini_4_neon_chat(
+              messages=temp_hist,
+              system_prompt=neon_sys,
+              reasoning_effort=neon_effort,
+              pdf_context=pdf_txt,
+              image_bytes=img_b,
+              image_mime=img_m,
+              uploaded_pdf=neon_pdf,
+              voice_audio=neon_voice,
+          )
+
+          tags = []
+          if neon_img is not None:
+            tags.append("Image")
+          if neon_pdf is not None:
+            tags.append("PDF")
+          if neon_voice is not None:
+            tags.append("Voice")
+          tag_str = f" [{' + '.join(tags)}]" if tags else ""
+
+          st.session_state.neon_chat_history.append({
+              "role": "user",
+              "content": f"{prompt_to_send}{tag_str}".strip(),
+          })
+          st.session_state.neon_chat_history.append({
+              "role": "assistant",
+              "content": reply_text,
+          })
+          rem = _deduct_credits(user, cost)
+          st.session_state.last_bill_banner = _format_bill_summary(
+              f"Gemini 4 Neon ({neon_effort})", cost, rem
+          )
+          st.rerun()
+        except Exception as e:
+          st.error(f"Error: {e}")
+
+
+def render_kling_40_flash_section(user: Any, credits: int) -> None:
+  st.subheader("⚡ Kling 4.0 Flash — Keyframe to Video (720P, 3–20s)")
+
+  k4f_prompt = st.text_area(
+      "Video Prompt:",
+      placeholder=(
+          "Smooth slow-motion commercial camera orbit around the product,"
+          " steady lighting..."
+      ),
+      key="k4f_prompt_input",
+  )
+  k4f_img_url = st.text_input(
+      "First-Frame Image URL (HTTPS — .png or .jpg):",
+      placeholder="https://example.com/first-frame.png",
+      key="k4f_first_frame_url",
+  )
+  k4f_duration = st.slider(
+      "Output Duration (seconds):",
+      min_value=3,
+      max_value=20,
+      value=10,
+      step=1,
+      key="k4f_duration_slider",
+  )
+
+  has_ref_vid = st.checkbox(
+      "Include Reference / Input Video(s) (lower per-sec rate, billed on"
+      " combined/doubled duration)",
+      value=False,
+      key="k4f_has_ref_video",
+  )
+
+  ref_video_urls: list[str] = []
+  ref_video_durations: list[float] = []
+  if has_ref_vid:
+    raw_urls = st.text_area(
+        "Reference Video URLs (HTTPS, one per line):",
+        placeholder="https://example.com/ref1.mp4\nhttps://example.com/ref2.mp4",
+        key="k4f_ref_video_urls",
+    )
+    raw_durs = st.text_input(
+        "Input Video Durations in seconds (comma-separated, e.g., 5 or 5, 3):",
+        value="5",
+        key="k4f_ref_video_durs",
+    )
+    ref_video_urls = [
+        line.strip() for line in (raw_urls or "").splitlines() if line.strip()
+    ]
+    for part in (raw_durs or "").split(","):
+      part = part.strip()
+      if part:
+        try:
+          ref_video_durations.append(max(0.0, float(part)))
+        except ValueError:
+          pass
+
+  bill = calculate_kling_40_flash_credits(
+      output_duration_sec=k4f_duration,
+      has_video_input=has_ref_vid,
+      input_video_durations_sec=ref_video_durations,
+  )
+  est_cost = bill["credits"]
+  billable_s = bill["billable_seconds"]
+
+  st.info(
+      f"Billed Duration: **{billable_s:g}s** | Rate:"
+      f" **{bill['per_sec_credits']} Cr/s** | Charge:"
+      f" **{est_cost} Credits (₹{est_cost})** | Base @ ₹95/$:"
+      f" ₹{bill['base_inr']}"
+  )
+
+  if st.button(
+      f"Generate Kling 4.0 Flash Video ({est_cost} Cr)",
+      key="btn_run_kling40_flash",
+  ):
+    if credits < est_cost:
+      st.error(f"❌ Insufficient Credits: Need {est_cost}, have {credits}.")
+    else:
+      with st.spinner(
+          f"⏳ Generating {k4f_duration}s 720p video ({billable_s:g}s"
+          " billed)..."
+      ):
+        try:
+          vid_bytes = run_kling_40_flash_keyframe_to_video(
+              prompt_text=k4f_prompt,
+              first_frame_url=k4f_img_url,
+              duration_sec=k4f_duration,
+              reference_video_urls=ref_video_urls if has_ref_vid else None,
+          )
+          st.session_state.kie_vid_bytes = vid_bytes
+          rem = _deduct_credits(user, est_cost)
+          st.session_state.last_bill_banner = _format_bill_summary(
+              f"Kling 4.0 Flash ({k4f_duration}s out, {billable_s:g}s billed)",
+              est_cost,
+              rem,
+          )
+          st.rerun()
+        except Exception as e:
+          st.error(f"Error: {e}")
+
+
+def render_upi_credits_section(user: Any, credits: int) -> None:
+  st.subheader(_t("upi_heading"))
+  col_u1, col_u2 = st.columns(2)
+  with col_u1:
+    upi_id = st.text_input(
+        _t("upi_id_label"), value=DEFAULT_UPI_ID, key="upi_vpa_input"
+    )
+    payee_name = st.text_input(
+        _t("upi_name_label"), value=DEFAULT_UPI_NAME, key="upi_payee_input"
+    )
+    upi_amount = st.number_input(
+        _t("upi_amount_label"),
+        min_value=1,
+        max_value=100000,
+        value=50,
+        step=1,
+        key="upi_amt_input",
+    )
+  with col_u2:
+    upi_note = st.text_input(
+        _t("upi_note_label"),
+        value="KPSPOINT-AI Credits",
+        key="upi_note_input",
+    )
+    upi_ref = st.text_input(
+        _t("upi_ref_label"), value="", key="upi_ref_input"
+    )
+    st.caption(f"{_t('credits_label')}: **{credits}**")
+
+  col_u_btn1, col_u_btn2 = st.columns(2)
+  with col_u_btn1:
+    if st.button(_t("upi_gen_btn"), key="btn_gen_upi_qr"):
+      try:
+        uri_str = build_upi_payment_uri(
+            upi_id=upi_id,
+            payee_name=payee_name,
+            amount_inr=float(upi_amount),
+            note=upi_note,
+            tx_ref=upi_ref,
+        )
+        qr_png = generate_upi_qr_png(uri_str)
+        st.session_state.upi_uri_string = uri_str
+        st.session_state.upi_qr_bytes = qr_png
+        st.rerun()
+      except Exception as e:
+        st.error(f"Error: {e}")
+
+  with col_u_btn2:
+    if st.button(_t("upi_confirm_btn"), key="btn_confirm_upi_credits"):
+      added_cr = int(upi_amount)
+      new_bal = _add_credits(user, added_cr)
+      st.success(_t("upi_added_msg", amt=added_cr))
+      st.session_state.last_bill_banner = (
+          f"UPI Top-Up (+{added_cr} Credits) | Balance: {new_bal} Credits"
+      )
+      st.rerun()
+
+  render_upi_qr_preview_block()
+
+
+def render_kie_suite() -> None:
+  _init_session_state()
+  _apply_language_direction()
+
+  with st.sidebar:
+    lang_choice = st.selectbox(
+        _t("language_label"),
+        options=["en", "ml", "ar"],
+        format_func=lambda x: {
+            "en": "English",
+            "ml": "മലയാളം",
+            "ar": "العربية",
+        }.get(x, x),
+        key="app_lang",
+    )
+
+    view_options = ["all", "chat", "images", "video", "music", "upi"]
+    view_labels = {
+        "all": _t("nav_all"),
+        "chat": _t("nav_chat"),
+        "images": _t("nav_images"),
+        "video": _t("nav_video"),
+        "music": _t("nav_music"),
+        "upi": _t("nav_upi"),
+    }
+    st.selectbox(
+        _t("nav_label"),
+        options=view_options,
+        format_func=lambda k: view_labels.get(k, k),
+        key="sb_view_mode",
+    )
+
+    st.markdown(f"### {_t('model_buttons_heading')}")
+    for btn_label, target_cat, _sec_id in MODEL_BUTTON_ITEMS:
+      if st.button(btn_label, key=f"quick_nav_{target_cat}_{btn_label}"):
+        set_sb_view_mode_safely(target_cat)
+
+  user = _get_current_user()
+  credits = _get_credits(user)
+
+  st.title(_t("studio_heading"))
+  if st.session_state.get("last_bill_banner"):
+    st.success(st.session_state["last_bill_banner"])
+
+  active_mode = st.session_state.get("sb_view_mode", "all")
+
+  if active_mode in ("all", "chat"):
+    render_gemini_4_neon_section(user=user, credits=credits)
+    st.divider()
+
+  if active_mode in ("all", "video"):
+    render_kling_40_flash_section(user=user, credits=credits)
+    st.divider()
+
+  if active_mode in ("all", "upi"):
+    render_upi_credits_section(user=user, credits=credits)
+    st.divider()
+
+  if st.session_state.get("kie_img_bytes"):
+    st.image(st.session_state.kie_img_bytes, caption="Generated Image")
+  if st.session_state.get("kie_vid_bytes"):
+    st.video(st.session_state.kie_vid_bytes)
+  if st.session_state.get("kie_audio_bytes"):
+    st.audio(st.session_state.kie_audio_bytes)
+
+
+if __name__ == "__main__":
+  st.set_page_config(page_title="KPSPOINT-AI", layout="wide")
+  render_kie_suite()
