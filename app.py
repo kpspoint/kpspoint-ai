@@ -24,69 +24,23 @@ KIE_CHAT_COMPLETIONS_URL = "https://api.kie.ai/api/v1/chat/completions"
 DEFAULT_UPI_ID = "kalathingalpalliyali@federal"
 DEFAULT_UPI_NAME = "KPSPOINT-AI"
 AI_CHAT_COST_CREDITS = 2
+VOICE_CHAT_COST_CREDITS = 4
 
-PREMIUM_MODEL_CATALOG: dict[str, dict[str, str]] = {
-    "Seedream 5.5 — Text to Image (5–15 Cr)": {
-        "category": "images",
-        "anchor": "sec_sd55",
-        "slug": "seedream/5-5-text-to-image",
-    },
-    "Seedream 5 Flash — Image to Image": {
-        "category": "images",
-        "anchor": "sec_sd5_i2i",
-        "slug": "seedream/5-flash-image-to-image",
-    },
-    "Seedream 5.0 Flash — Layer Decomposition (6–8 Cr)": {
-        "category": "images",
-        "anchor": "sec_sd5_layers",
-        "slug": "seedream/5-flash-layer-decomposition",
-    },
-    "KIE Image Upscaler (3–15 Cr)": {
-        "category": "images",
-        "anchor": "sec_upscale",
-        "slug": "kie/image-upscale",
-    },
-    "Google Veo 3 — 1080p / 4K / Extend (10–80 Cr)": {
-        "category": "video",
-        "anchor": "sec_veo3",
-        "slug": "veo/get-4k-video",
-    },
-    "Kling 4.0 Flash — Keyframe & Reference (720p)": {
-        "category": "video",
-        "anchor": "sec_kling40",
-        "slug": "kling-4.0/flash-keyframe-to-video",
-    },
-    "Wan 3.0 — Multimodal Video (480P–1080P)": {
-        "category": "video",
-        "anchor": "sec_wan30",
-        "slug": "wan/3-0-video",
-    },
-    "PixVerse V6 Max — Image to Video": {
-        "category": "video",
-        "anchor": "sec_pv6_i2v",
-        "slug": "pixverse-v6-max/image-to-video",
-    },
-    "PixVerse V6 Max — Text to Video": {
-        "category": "video",
-        "anchor": "sec_pv6_t2v",
-        "slug": "pixverse-v6-max/text-to-video",
-    },
-    "Kling 3.0 Video — Pro & 4K": {
-        "category": "video",
-        "anchor": "sec_kling30",
-        "slug": "kling-3.0/video",
-    },
-    "BytePlus OmniHuman 2.0 — Talking Avatar": {
-        "category": "video",
-        "anchor": "sec_omnihuman",
-        "slug": "omnihuman-2-0",
-    },
-    "KIE AI Music Generator (10 Cr)": {
-        "category": "music",
-        "anchor": "sec_music",
-        "slug": "ai-music-api/generate",
-    },
-}
+MODEL_BUTTON_ITEMS: list[tuple[str, str, str]] = [
+    ("💬 AI Chat & Voice", "chat", "sec_ai_chat"),
+    ("✨ Seedream 5.5 T2I", "images", "sec_sd55"),
+    ("🎨 Seedream 5 I2I", "images", "sec_sd5_i2i"),
+    ("🧩 Seedream Layers", "images", "sec_sd5_layers"),
+    ("🔍 KIE Upscaler", "images", "sec_upscale"),
+    ("🎬 Google Veo 3", "video", "sec_veo3"),
+    ("⚡ Kling 4.0 Flash", "video", "sec_kling40"),
+    ("🎥 Wan 3.0 Video", "video", "sec_wan30"),
+    ("🎞️ PixVerse V6 I2V", "video", "sec_pv6_i2v"),
+    ("📽️ PixVerse V6 T2V", "video", "sec_pv6_t2v"),
+    ("🎬 Kling 3.0 Video", "video", "sec_kling30"),
+    ("🎙️ OmniHuman 2.0", "video", "sec_omnihuman"),
+    ("🎵 KIE Music", "music", "sec_music"),
+]
 
 I18N: dict[str, dict[str, str]] = {
     "en": {
@@ -95,19 +49,21 @@ I18N: dict[str, dict[str, str]] = {
         "language_label": "Language / ഭാഷ / اللغة",
         "nav_label": "View Mode",
         "nav_all": "All Sections",
-        "nav_chat": "AI Chat",
+        "nav_chat": "AI Chat & Voice",
         "nav_images": "Images & Upscale",
         "nav_video": "Video & Avatar",
         "nav_music": "Music Generator",
         "nav_upi": "UPI QR & Credits",
-        "premium_select_label": "Select Premium Model",
-        "premium_go_btn": "Open Selected Model",
-        "chat_heading": "💬 KPSPOINT-AI Chat",
+        "model_buttons_heading": "⚡ Quick Model Select",
+        "chat_heading": "💬 KPSPOINT-AI Chat & Voice Chat",
+        "voice_chat_heading": "🎙️ Voice Chat (Mic Input)",
+        "voice_send_btn": "Send Voice Message",
         "chat_model_label": "Chat Model",
         "chat_system_label": "System Instructions (Optional)",
-        "chat_input_placeholder": "Ask anything in English, Malayalam, or Arabic...",
-        "chat_send_btn": "Send Message",
-        "chat_clear_btn": "Clear Chat",
+        "chat_input_placeholder": (
+            "Ask anything (remembers previous messages in this chat)..."
+        ),
+        "chat_clear_btn": "Clear Chat History",
         "account_heading": "🔐 Account & Email Login",
         "email_label": "Email Address",
         "password_label": "Password",
@@ -120,15 +76,16 @@ I18N: dict[str, dict[str, str]] = {
         "login_success": "Logged in successfully.",
         "signup_success": "Account created. Check your email or sign in.",
         "auth_failed": "Authentication failed",
+        "upi_sidebar_heading": "💳 UPI QR (KPSPOINT-AI)",
         "upi_heading": "💳 UPI Payment & QR Code Generator",
-        "upi_id_label": "Your UPI ID (VPA)",
+        "upi_id_label": "UPI ID (VPA)",
         "upi_name_label": "Payee Name",
         "upi_amount_label": "Amount (INR ₹ — 1 Credit = ₹1)",
         "upi_note_label": "Transaction Note (Optional)",
         "upi_ref_label": "Reference / Order ID (Optional)",
-        "upi_gen_btn": "Generate UPI QR Code",
-        "upi_confirm_btn": "Confirm & Add Credits to Balance",
-        "upi_qr_caption": "Scan with any UPI app (GPay, PhonePe, Paytm, BHIM)",
+        "upi_gen_btn": "Update UPI QR Code",
+        "upi_confirm_btn": "Confirm & Add Credits",
+        "upi_qr_caption": "Scan to pay KPSPOINT-AI (1 INR = 1 Credit)",
         "upi_dl_btn": "📥 Download UPI QR PNG",
         "upi_missing_pkg": (
             "Install 'qrcode' and 'pillow' (pip install qrcode[pil] pillow) to"
@@ -142,19 +99,21 @@ I18N: dict[str, dict[str, str]] = {
         "language_label": "ഭാഷ / Language / اللغة",
         "nav_label": "കാണേണ്ട വിഭാഗം",
         "nav_all": "എല്ലാ വിഭാഗങ്ങളും",
-        "nav_chat": "AI ചാറ്റ്",
+        "nav_chat": "AI ചാറ്റ് & വോയിസ്",
         "nav_images": "ഇമേജ് & അപ്സ്കെയിൽ",
         "nav_video": "വീഡിയോ & അവതാർ",
         "nav_music": "മ്യൂസിക് ജനറേറ്റർ",
         "nav_upi": "UPI QR & ക്രെഡിറ്റ്",
-        "premium_select_label": "പ്രീമിയം മോഡൽ തിരഞ്ഞെടുക്കുക",
-        "premium_go_btn": "മോഡൽ തുറക്കുക",
-        "chat_heading": "💬 KPSPOINT-AI ചാറ്റ്",
+        "model_buttons_heading": "⚡ മോഡലുകൾ തിരഞ്ഞെടുക്കുക",
+        "chat_heading": "💬 KPSPOINT-AI ചാറ്റ് & വോയിസ് ചാറ്റ്",
+        "voice_chat_heading": "🎙️ വോയിസ് ചാറ്റ് (മൈക്ക്)",
+        "voice_send_btn": "വോയിസ് അയയ്ക്കുക",
         "chat_model_label": "ചാറ്റ് മോഡൽ",
         "chat_system_label": "സിസ്റ്റം നിർദ്ദേശങ്ങൾ (ഓപ്ഷണൽ)",
-        "chat_input_placeholder": "ഇംഗ്ലീഷ്, മലയാളം, അല്ലെങ്കിൽ അറബിയിൽ ചോദിക്കൂ...",
-        "chat_send_btn": "അയയ്ക്കുക",
-        "chat_clear_btn": "ചാറ്റ് മായ്ക്കുക",
+        "chat_input_placeholder": (
+            "ചോദിക്കുക (മുമ്പത്തെ ചാറ്റുകൾ ഓർമ്മിക്കും)..."
+        ),
+        "chat_clear_btn": "ചാറ്റ് ഹിസ്റ്ററി മായ്ക്കുക",
         "account_heading": "🔐 അക്കൗണ്ട് & ഇമെയിൽ ലോഗിൻ",
         "email_label": "ഇമെയിൽ വിലാസം",
         "password_label": "പാസ്‌വേഡ്",
@@ -167,15 +126,16 @@ I18N: dict[str, dict[str, str]] = {
         "login_success": "വിജയകരമായി ലോഗിൻ ചെയ്തു.",
         "signup_success": "അക്കൗണ്ട് സൃഷ്ടിച്ചു. ഇമെയിൽ പരിശോധിക്കുക അല്ലെങ്കിൽ ലോഗിൻ ചെയ്യുക.",
         "auth_failed": "ലോഗിൻ പരാജയപ്പെട്ടു",
+        "upi_sidebar_heading": "💳 UPI QR (KPSPOINT-AI)",
         "upi_heading": "💳 UPI പേയ്മെന്റ് & QR കോഡ് ജനറേറ്റർ",
-        "upi_id_label": "നിങ്ങളുടെ UPI ID (VPA)",
+        "upi_id_label": "UPI ID (VPA)",
         "upi_name_label": "സ്വീകരിക്കുന്നയാളുടെ പേര്",
         "upi_amount_label": "തുക (INR ₹ — 1 ക്രെഡിറ്റ് = ₹1)",
         "upi_note_label": "കുറിപ്പ് (ഓപ്ഷണൽ)",
         "upi_ref_label": "റഫറൻസ് / ഓർഡർ ID (ഓപ്ഷണൽ)",
-        "upi_gen_btn": "UPI QR കോഡ് നിർമ്മിക്കുക",
-        "upi_confirm_btn": "പേയ്മെന്റ് സ്ഥിരീകരിച്ച് ക്രെഡിറ്റ് ചേർക്കുക",
-        "upi_qr_caption": "ഏത് UPI ആപ്പ് വഴിയും സ്കാൻ ചെയ്യുക (GPay, PhonePe, Paytm)",
+        "upi_gen_btn": "UPI QR അപ്ഡേറ്റ് ചെയ്യുക",
+        "upi_confirm_btn": "സ്ഥിരീകരിച്ച് ക്രെഡിറ്റ് ചേർക്കുക",
+        "upi_qr_caption": "KPSPOINT-AI സ്കാൻ ചെയ്ത് പേ ചെയ്യുക (₹1 = 1 Credit)",
         "upi_dl_btn": "📥 UPI QR PNG ഡൗൺലോഡ് ചെയ്യുക",
         "upi_missing_pkg": (
             "QR ഇമേജ് കാണാൻ 'qrcode' ഉം 'pillow' ഉം ഇൻസ്റ്റാൾ ചെയ്യുക (pip"
@@ -189,19 +149,21 @@ I18N: dict[str, dict[str, str]] = {
         "language_label": "اللغة / Language / ഭാഷ",
         "nav_label": "وضع العرض",
         "nav_all": "جميع الأقسام",
-        "nav_chat": "دردشة AI",
+        "nav_chat": "دردشة AI والصوت",
         "nav_images": "الصور والترقية",
         "nav_video": "الفيديو والأفاتار",
         "nav_music": "مولّد الموسيقى",
         "nav_upi": "رمز UPI والرصيد",
-        "premium_select_label": "اختر نموذجًا مميزًا (Premium)",
-        "premium_go_btn": "فتح النموذج المحدد",
-        "chat_heading": "💬 دردشة KPSPOINT-AI",
+        "model_buttons_heading": "⚡ اختيار النماذج السريع",
+        "chat_heading": "💬 دردشة KPSPOINT-AI والدردشة الصوتية",
+        "voice_chat_heading": "🎙️ الدردشة الصوتية (الميكروفون)",
+        "voice_send_btn": "إرسال الرسالة الصوتية",
         "chat_model_label": "نموذج الدردشة",
         "chat_system_label": "تعليمات النظام (اختياري)",
-        "chat_input_placeholder": "اسأل أي شيء بالإنجليزية أو الماليالامية أو العربية...",
-        "chat_send_btn": "إرسال الرسالة",
-        "chat_clear_btn": "مسح الدردشة",
+        "chat_input_placeholder": (
+            "اسأل أي شيء (يتذكر المحادثات السابقة في هذه الجلسة)..."
+        ),
+        "chat_clear_btn": "مسح سجل الدردشة",
         "account_heading": "🔐 الحساب وتسجيل الدخول بالبريد",
         "email_label": "البريد الإلكتروني",
         "password_label": "كلمة المرور",
@@ -214,15 +176,16 @@ I18N: dict[str, dict[str, str]] = {
         "login_success": "تم تسجيل الدخول بنجاح.",
         "signup_success": "تم إنشاء الحساب. تحقق من بريدك أو سجل الدخول.",
         "auth_failed": "فشلت المصادقة",
+        "upi_sidebar_heading": "💳 رمز UPI (KPSPOINT-AI)",
         "upi_heading": "💳 الدفع عبر UPI ومولّد رمز QR",
-        "upi_id_label": "معرّف UPI الخاص بك (VPA)",
+        "upi_id_label": "معرّف UPI (VPA)",
         "upi_name_label": "اسم المستفيد",
         "upi_amount_label": "المبلغ (INR ₹ — نقطة 1 = ₹1)",
         "upi_note_label": "ملاحظة المعاملة (اختياري)",
         "upi_ref_label": "رقم المرجع / الطلب (اختياري)",
-        "upi_gen_btn": "إنشاء رمز UPI QR",
-        "upi_confirm_btn": "تأكيد وإضافة النقاط إلى الرصيد",
-        "upi_qr_caption": "امسح الرمز بأي تطبيق UPI (GPay، PhonePe، Paytm)",
+        "upi_gen_btn": "تحديث رمز UPI QR",
+        "upi_confirm_btn": "تأكيد وإضافة النقاط",
+        "upi_qr_caption": "امسح للدفع إلى KPSPOINT-AI (₹1 = 1 نقطة)",
         "upi_dl_btn": "📥 تحميل رمز QR بصيغة PNG",
         "upi_missing_pkg": (
             "ثبّت حزمتي qrcode و pillow (pip install qrcode[pil] pillow)"
@@ -316,7 +279,8 @@ def _init_session_state() -> None:
   st.session_state.setdefault("upi_qr_bytes", None)
   st.session_state.setdefault("upi_uri_string", "")
   st.session_state.setdefault("chat_messages", [])
-  st.session_state.setdefault("active_premium_model", list(PREMIUM_MODEL_CATALOG.keys())[0])
+  st.session_state.setdefault("last_processed_voice_hash", "")
+  st.session_state.setdefault("sb_view_mode", "all")
 
 
 def _t(key: str, **kwargs: Any) -> str:
@@ -509,8 +473,8 @@ def generate_upi_qr_png(upi_uri: str) -> bytes:
   qr = qrcode.QRCode(
       version=None,
       error_correction=qrcode.constants.ERROR_CORRECT_H,
-      box_size=8,
-      border=4,
+      box_size=7,
+      border=3,
   )
   qr.add_data(upi_uri)
   qr.make(fit=True)
@@ -542,7 +506,40 @@ def _sync_upi_qr(
     pass
 
 
-# --- AI Chat Helper ---
+# --- AI Chat & Voice Chat Helpers ---
+def _call_gemini_generate_content(
+    contents: list[dict[str, Any]],
+    model_name: str = "gemini-2.5-flash",
+    system_prompt: str = "",
+) -> str:
+  gem_key = _get_gemini_api_key()
+  if not gem_key:
+    raise ValueError("GEMINI_API_KEY is missing in Streamlit Secrets.")
+  gem_model = (
+      "gemini-2.5-flash"
+      if not model_name or "omni" in model_name or "gpt" in model_name
+      else model_name
+  )
+  gem_url = (
+      "https://generativelanguage.googleapis.com/v1beta/models/"
+      f"{gem_model}:generateContent?key={gem_key}"
+  )
+  body: dict[str, Any] = {"contents": contents}
+  if system_prompt and system_prompt.strip():
+    body["systemInstruction"] = {"parts": [{"text": system_prompt.strip()}]}
+  resp = requests.post(gem_url, json=body, timeout=90)
+  resp.raise_for_status()
+  data = resp.json()
+  cands = data.get("candidates") or []
+  if cands:
+    parts = (cands[0].get("content") or {}).get("parts") or []
+    texts = [p.get("text", "") for p in parts if isinstance(p, dict)]
+    joined = "".join(texts).strip()
+    if joined:
+      return joined
+  raise RuntimeError(f"Empty Gemini response: {data}")
+
+
 def run_ai_chat_reply(
     model_name: str,
     messages: list[dict[str, str]],
@@ -551,7 +548,11 @@ def run_ai_chat_reply(
   payload_messages: list[dict[str, str]] = []
   if system_prompt and system_prompt.strip():
     payload_messages.append({"role": "system", "content": system_prompt.strip()})
-  payload_messages.extend(messages)
+  for m in messages:
+    role = m.get("role", "user")
+    content = m.get("content", "")
+    if role in ("user", "assistant", "system") and content:
+      payload_messages.append({"role": role, "content": content})
 
   kie_key = _get_kie_api_key()
   if kie_key:
@@ -578,35 +579,77 @@ def run_ai_chat_reply(
         if isinstance(reply, str) and reply.strip():
           return reply.strip()
       raise RuntimeError(f"Unexpected chat response format: {data}")
+    if _get_gemini_api_key():
+      gem_contents = []
+      for m in messages:
+        role = "model" if m.get("role") == "assistant" else "user"
+        gem_contents.append(
+            {"role": role, "parts": [{"text": m.get("content", "")}]}
+        )
+      return _call_gemini_generate_content(
+          contents=gem_contents,
+          model_name=model_name,
+          system_prompt=system_prompt,
+      )
     raise RuntimeError(f"Chat API Error ({resp.status_code}): {resp.text}")
 
-  gem_key = _get_gemini_api_key()
-  if gem_key:
-    gem_model = "gemini-2.5-flash" if "gemini" in model_name else model_name
-    gem_url = (
-        "https://generativelanguage.googleapis.com/v1beta/models/"
-        f"{gem_model}:generateContent?key={gem_key}"
+  gem_contents = []
+  for m in messages:
+    role = "model" if m.get("role") == "assistant" else "user"
+    gem_contents.append(
+        {"role": role, "parts": [{"text": m.get("content", "")}]}
     )
-    contents = []
-    for m in messages:
-      role = "model" if m["role"] == "assistant" else "user"
-      contents.append({"role": role, "parts": [{"text": m["content"]}]})
-    body: dict[str, Any] = {"contents": contents}
-    if system_prompt and system_prompt.strip():
-      body["systemInstruction"] = {"parts": [{"text": system_prompt.strip()}]}
-    g_resp = requests.post(gem_url, json=body, timeout=60)
-    g_resp.raise_for_status()
-    g_data = g_resp.json()
-    cands = g_data.get("candidates") or []
-    if cands:
-      parts = (cands[0].get("content") or {}).get("parts") or []
-      texts = [p.get("text", "") for p in parts if isinstance(p, dict)]
-      joined = "".join(texts).strip()
-      if joined:
-        return joined
-    raise RuntimeError(f"Empty Gemini response: {g_data}")
+  return _call_gemini_generate_content(
+      contents=gem_contents,
+      model_name=model_name,
+      system_prompt=system_prompt,
+  )
 
-  raise ValueError("Set KIE_API_KEY (or GEMINI_API_KEY) in Streamlit Secrets to use AI Chat.")
+
+def run_voice_chat_reply(
+    audio_bytes: bytes,
+    mime_type: str,
+    history_messages: list[dict[str, str]],
+    system_prompt: str = "",
+) -> str:
+  import base64
+
+  encoded_audio = base64.b64encode(audio_bytes).decode("utf-8")
+  history_summary = ""
+  recent = history_messages[-8:]
+  if recent:
+    lines = [
+        f"{m.get('role', 'user')}: {m.get('content', '')}" for m in recent
+    ]
+    history_summary = (
+        "Previous conversation context:\n" + "\n".join(lines) + "\n\n"
+    )
+
+  prompt_instr = (
+      f"{history_summary}"
+      "Listen to this voice message, understand what the user said, and reply"
+      " helpfully in the same language the user spoke. Also briefly note what"
+      " you heard if helpful."
+  )
+  contents: list[dict[str, Any]] = [
+      {
+          "role": "user",
+          "parts": [
+              {
+                  "inlineData": {
+                      "mimeType": mime_type or "audio/wav",
+                      "data": encoded_audio,
+                  }
+              },
+              {"text": prompt_instr},
+          ],
+      }
+  ]
+  return _call_gemini_generate_content(
+      contents=contents,
+      model_name="gemini-2.5-flash",
+      system_prompt=system_prompt,
+  )
 
 
 # --- Shared Helpers ---
@@ -1282,7 +1325,7 @@ def run_kie_music_generate(
   )
 
 
-# --- Left Sidebar (Language [EN/ML/AR] + Email Login + Credits + Section Filter) ---
+# --- Left Sidebar (Language + Login + Credits + Section Filter + UPI QR) ---
 def _render_sidebar() -> str:
   with st.sidebar:
     lang_options = ["en", "ml", "ar"]
@@ -1366,6 +1409,70 @@ def _render_sidebar() -> str:
         ),
         key="sb_view_mode",
     )
+
+    # Sidebar UPI QR Code Block
+    st.divider()
+    st.subheader(_t("upi_sidebar_heading"))
+    sb_upi_vpa = st.text_input(
+        _t("upi_id_label"),
+        value=DEFAULT_UPI_ID,
+        key="sb_upi_vpa",
+    )
+    sb_upi_name = st.text_input(
+        _t("upi_name_label"),
+        value=DEFAULT_UPI_NAME,
+        key="sb_upi_name",
+    )
+    sb_upi_amt = st.number_input(
+        _t("upi_amount_label"),
+        min_value=1,
+        max_value=50000,
+        value=100,
+        step=10,
+        key="sb_upi_amt",
+    )
+    _sync_upi_qr(
+        upi_id=sb_upi_vpa,
+        payee_name=sb_upi_name,
+        amount_inr=float(sb_upi_amt),
+        note="KPSPOINT-AI Credits",
+    )
+    if st.button(_t("upi_gen_btn"), key="sb_btn_gen_upi"):
+      try:
+        uri_s = build_upi_payment_uri(
+            upi_id=sb_upi_vpa,
+            payee_name=sb_upi_name,
+            amount_inr=float(sb_upi_amt),
+            note="KPSPOINT-AI Credits",
+        )
+        st.session_state.upi_uri_string = uri_s
+        st.session_state.upi_qr_bytes = generate_upi_qr_png(uri_s)
+      except Exception as e:
+        st.error(f"Error: {e}")
+
+    if st.session_state.get("upi_qr_bytes"):
+      st.image(
+          st.session_state.upi_qr_bytes,
+          caption=_t("upi_qr_caption"),
+          width=220,
+      )
+      st.download_button(
+          _t("upi_dl_btn"),
+          data=st.session_state.upi_qr_bytes,
+          file_name="kpspoint_ai_upi_qr.png",
+          mime="image/png",
+          key="sb_dl_upi_qr",
+      )
+
+    if st.button(_t("upi_confirm_btn"), key="sb_btn_confirm_upi"):
+      added = int(sb_upi_amt)
+      new_b = _add_credits(_get_current_user(), added)
+      st.success(_t("upi_added_msg", amt=added))
+      st.session_state.last_bill_banner = (
+          f"UPI Top-Up (+{added} Credits) | Balance: {new_b} Credits"
+      )
+      st.rerun()
+
     return view_mode
 
 
@@ -1382,27 +1489,20 @@ def render_kie_suite() -> None:
   if st.session_state.last_bill_banner:
     st.success(st.session_state.last_bill_banner)
 
-  # Premium Model Selector Bar
-  premium_keys = list(PREMIUM_MODEL_CATALOG.keys())
-  cur_prem = st.session_state.get("active_premium_model", premium_keys[0])
-  prem_idx = premium_keys.index(cur_prem) if cur_prem in premium_keys else 0
-  col_pm1, col_pm2 = st.columns([3, 1])
-  with col_pm1:
-    selected_premium = st.selectbox(
-        _t("premium_select_label"),
-        options=premium_keys,
-        index=prem_idx,
-        key="premium_model_selector",
-    )
-  with col_pm2:
-    st.write("")
-    if st.button(_t("premium_go_btn"), key="btn_open_premium_model"):
-      st.session_state.active_premium_model = selected_premium
-      target_cat = PREMIUM_MODEL_CATALOG[selected_premium]["category"]
-      target_anchor = PREMIUM_MODEL_CATALOG[selected_premium]["anchor"]
-      st.session_state["sb_view_mode"] = target_cat
-      view_mode = target_cat
-      st.markdown(f'<a href="#{target_anchor}">Jump to {selected_premium}</a>', unsafe_allow_html=True)
+  # Model Select Buttons Row
+  st.caption(_t("model_buttons_heading"))
+  btn_cols = st.columns(5)
+  for idx, (btn_label, target_cat, target_anchor) in enumerate(
+      MODEL_BUTTON_ITEMS
+  ):
+    with btn_cols[idx % 5]:
+      if st.button(btn_label, key=f"model_sel_btn_{idx}", width="stretch"):
+        st.session_state["sb_view_mode"] = target_cat
+        view_mode = target_cat
+        st.markdown(
+            f'<a href="#{target_anchor}">Go to {btn_label}</a>',
+            unsafe_allow_html=True,
+        )
 
   st.divider()
 
@@ -1421,7 +1521,7 @@ def render_kie_suite() -> None:
           _t("chat_model_label"),
           [
               "google/gemini-omni-flash-1-2",
-              "gemini-4-neon",
+              "gemini-2.5-flash",
               "gpt-6-1-terra",
           ],
           index=0,
@@ -1430,45 +1530,97 @@ def render_kie_suite() -> None:
     with col_c2:
       chat_sys_prompt = st.text_input(
           _t("chat_system_label"),
-          placeholder="You are KPSPOINT-AI assistant. Reply clearly in the user's language.",
+          value=(
+              "You are KPSPOINT-AI assistant. Always remember prior messages"
+              " in this conversation and reply clearly."
+          ),
           key="ai_chat_sys_prompt",
       )
 
-    st.info(f"💰 **Cost:** {AI_CHAT_COST_CREDITS} Credits (₹{AI_CHAT_COST_CREDITS}) per message")
+    st.info(
+        f"💰 **Text Chat Cost:** {AI_CHAT_COST_CREDITS} Cr"
+        f" (₹{AI_CHAT_COST_CREDITS})  |  **Voice Chat Cost:**"
+        f" {VOICE_CHAT_COST_CREDITS} Cr (₹{VOICE_CHAT_COST_CREDITS})"
+    )
 
+    # Voice Chat Input (st.audio_input)
+    st.markdown(f"**{_t('voice_chat_heading')}**")
+    voice_file = None
+    if hasattr(st, "audio_input"):
+      voice_file = st.audio_input(
+          _t("voice_chat_heading"),
+          key="kpspoint_voice_input",
+      )
+    if voice_file is not None:
+      raw_voice = voice_file.getvalue()
+      voice_hash = str(len(raw_voice)) + "_" + str(hash(raw_voice[:64]))
+      if st.button(_t("voice_send_btn"), key="btn_send_voice_msg"):
+        if credits < VOICE_CHAT_COST_CREDITS:
+          st.error(
+              f"❌ Need {VOICE_CHAT_COST_CREDITS} Credits, you have {credits}."
+          )
+        else:
+          st.session_state.chat_messages.append(
+              {"role": "user", "content": "🎙️ [Voice Message]"}
+          )
+          with st.spinner("⏳ Processing voice message..."):
+            try:
+              v_reply = run_voice_chat_reply(
+                  audio_bytes=raw_voice,
+                  mime_type=getattr(voice_file, "type", None) or "audio/wav",
+                  history_messages=st.session_state.chat_messages[:-1],
+                  system_prompt=chat_sys_prompt,
+              )
+              st.session_state.chat_messages.append(
+                  {"role": "assistant", "content": v_reply}
+              )
+              st.session_state.last_processed_voice_hash = voice_hash
+              rem = _deduct_credits(user, VOICE_CHAT_COST_CREDITS)
+              credits = rem
+              st.session_state.last_bill_banner = _format_bill_summary(
+                  "KPSPOINT-AI Voice Chat",
+                  VOICE_CHAT_COST_CREDITS,
+                  rem,
+              )
+              st.rerun()
+            except Exception as e:
+              st.error(f"Voice Chat Error: {e}")
+
+    # Persistent Chat History
     for msg in st.session_state.get("chat_messages", []):
       with st.chat_message(msg["role"]):
         st.markdown(msg["content"])
 
-    user_msg = st.chat_input(_t("chat_input_placeholder"), key="kpspoint_chat_input")
+    user_msg = st.chat_input(
+        _t("chat_input_placeholder"), key="kpspoint_chat_input"
+    )
     if user_msg:
       if credits < AI_CHAT_COST_CREDITS:
         st.error(f"❌ Need {AI_CHAT_COST_CREDITS} Credits, you have {credits}.")
       else:
-        st.session_state.chat_messages.append({"role": "user", "content": user_msg})
-        with st.chat_message("user"):
-          st.markdown(user_msg)
-        with st.chat_message("assistant"):
-          with st.spinner("⏳ Thinking..."):
-            try:
-              reply_text = run_ai_chat_reply(
-                  model_name=chat_model,
-                  messages=st.session_state.chat_messages,
-                  system_prompt=chat_sys_prompt,
-              )
-              st.markdown(reply_text)
-              st.session_state.chat_messages.append(
-                  {"role": "assistant", "content": reply_text}
-              )
-              rem = _deduct_credits(user, AI_CHAT_COST_CREDITS)
-              credits = rem
-              st.session_state.last_bill_banner = _format_bill_summary(
-                  f"KPSPOINT-AI Chat ({chat_model})",
-                  AI_CHAT_COST_CREDITS,
-                  rem,
-              )
-            except Exception as e:
-              st.error(f"Error: {e}")
+        st.session_state.chat_messages.append(
+            {"role": "user", "content": user_msg}
+        )
+        with st.spinner("⏳ Thinking..."):
+          try:
+            reply_text = run_ai_chat_reply(
+                model_name=chat_model,
+                messages=st.session_state.chat_messages,
+                system_prompt=chat_sys_prompt,
+            )
+            st.session_state.chat_messages.append(
+                {"role": "assistant", "content": reply_text}
+            )
+            rem = _deduct_credits(user, AI_CHAT_COST_CREDITS)
+            credits = rem
+            st.session_state.last_bill_banner = _format_bill_summary(
+                f"KPSPOINT-AI Chat ({chat_model})",
+                AI_CHAT_COST_CREDITS,
+                rem,
+            )
+            st.rerun()
+          except Exception as e:
+            st.error(f"Error: {e}")
 
     if st.session_state.get("chat_messages"):
       if st.button(_t("chat_clear_btn"), key="btn_clear_chat"):
@@ -2606,7 +2758,7 @@ def render_kie_suite() -> None:
           _t("upi_amount_label"),
           min_value=1,
           max_value=50000,
-          value=50,
+          value=100,
           step=10,
           key="upi_amount_input",
       )
