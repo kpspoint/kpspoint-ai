@@ -283,12 +283,90 @@ if replicate_token:
 if fal_key:
   os.environ["FAL_KEY"] = fal_key
 
-SYSTEM_INSTRUCTION = """
+
+def detect_and_update_chat_language(user_text: str):
+  txt = user_text.lower()
+  if any(
+      phrase in txt
+      for phrase in [
+          "malayalam parayu",
+          "malayalathil parayu",
+          "malayalamil parayu",
+          "speak malayalam",
+          "reply in malayalam",
+          "in malayalam",
+          "മലയാളം",
+          "മലയാളത്തിൽ",
+      ]
+  ):
+    st.session_state.chat_reply_lang = "Malayalam (മലയാളം ലിപിയിൽ മാത്രം)"
+  elif any(
+      phrase in txt
+      for phrase in [
+          "arabic parayu",
+          "speak arabic",
+          "reply in arabic",
+          "in arabic",
+          "عربي",
+          "بالعربية",
+      ]
+  ):
+    st.session_state.chat_reply_lang = "Arabic (باللغة العربية فقط)"
+  elif any(
+      phrase in txt
+      for phrase in [
+          "english parayu",
+          "speak english",
+          "reply in english",
+          "in english",
+          "ഇംഗ്ലീഷിൽ",
+      ]
+  ):
+    st.session_state.chat_reply_lang = "English"
+  elif any(
+      phrase in txt
+      for phrase in [
+          "hindi parayu",
+          "speak hindi",
+          "reply in hindi",
+          "in hindi",
+          "हिंदी",
+      ]
+  ):
+    st.session_state.chat_reply_lang = "Hindi (हिंदी)"
+  elif any(
+      phrase in txt
+      for phrase in [
+          "tamil parayu",
+          "speak tamil",
+          "reply in tamil",
+          "in tamil",
+          "தமிழ்",
+      ]
+  ):
+    st.session_state.chat_reply_lang = "Tamil (தமிழ்)"
+
+
+def get_dynamic_system_instruction() -> str:
+  locked_lang = st.session_state.get("chat_reply_lang", "Auto")
+  if locked_lang != "Auto":
+    return f"""
+You are the AI assistant for KPSPOINT AI Studio.
+CRITICAL LANGUAGE RULE:
+The user has explicitly locked the conversation language to: {locked_lang}.
+- You MUST reply STRICTLY in {locked_lang} for EVERY message, even if the user writes in Manglish or English letters!
+- If the locked language is Malayalam, ALWAYS write your response in proper Malayalam script (മലയാളം ലിപിയിൽ), NOT in Manglish/English letters.
+- Continue replying ONLY in {locked_lang} until the user explicitly asks to switch to another language.
+- Be helpful, precise, and polite.
+"""
+  return """
 You are the AI assistant for KPSPOINT AI Studio.
 Rules:
-1. Reply in the exact same language or script that the user uses to ask the question (Arabic, Malayalam, English, Hindi, or Manglish).
-2. Be helpful, precise, and polite.
+1. If the user writes in Malayalam script, reply in Malayalam script. If the user writes in Arabic, reply in Arabic. If the user asks to speak in a specific language (e.g., "malayalam parayu"), immediately switch to that language in its native script and continue in that language until asked to change.
+2. Otherwise, reply in the same language as the user.
+3. Be helpful, precise, and polite.
 """
+
 
 # --- Pricing & Model Catalog (1 Credit = ₹1) ---
 VOICE_TTS_CREDIT_COST = 2
@@ -578,10 +656,32 @@ supabase = init_supabase(supabase_url, supabase_key)
 genai_client = init_genai_client(gemini_api_key)
 
 
+def build_chat_history_messages(
+    current_prompt: str, sys_prompt: str
+) -> list[dict]:
+  msgs = [{"role": "system", "content": sys_prompt}]
+  recent = st.session_state.get("messages", [])[-10:]
+  for m in recent:
+    role = m.get("role")
+    content = str(m.get("content", "")).strip()
+    if (
+        role in ["user", "assistant"]
+        and content
+        and not content.startswith("[UPI PAYMENT")
+    ):
+      msgs.append({"role": role, "content": content})
+  if not msgs or msgs[-1]["content"] != current_prompt:
+    msgs.append({"role": "user", "content": current_prompt})
+  return msgs
+
+
 def run_kie_chat(model_id: str, prompt_text: str) -> str:
   clean_kie_key = kie_api_key.strip()
   if not clean_kie_key:
     raise ValueError("KIE_API_KEY is empty in Streamlit Secrets!")
+
+  sys_prompt = get_dynamic_system_instruction()
+  history_msgs = build_chat_history_messages(prompt_text, sys_prompt)
 
   headers = {
       "Authorization": f"Bearer {clean_kie_key}",
@@ -589,10 +689,7 @@ def run_kie_chat(model_id: str, prompt_text: str) -> str:
   }
   payload = {
       "model": model_id,
-      "messages": [
-          {"role": "system", "content": SYSTEM_INSTRUCTION},
-          {"role": "user", "content": prompt_text},
-      ],
+      "messages": history_msgs,
   }
   resp = requests.post(
       "https://api.kie.ai/v1/chat/completions",
@@ -611,6 +708,7 @@ def run_kie_chat(model_id: str, prompt_text: str) -> str:
 
 
 def generate_gemini_text(contents, model_name: str = "gemini-4-neon") -> str:
+  sys_prompt = get_dynamic_system_instruction()
   try:
     if isinstance(contents, str):
       return run_kie_chat(model_name, contents)
@@ -618,7 +716,7 @@ def generate_gemini_text(contents, model_name: str = "gemini-4-neon") -> str:
         model="gemini-3.5-flash-lite",
         contents=contents,
         config=genai_types.GenerateContentConfig(
-            system_instruction=SYSTEM_INSTRUCTION
+            system_instruction=sys_prompt
         ),
     )
     return getattr(response, "text", "") or ""
@@ -627,7 +725,7 @@ def generate_gemini_text(contents, model_name: str = "gemini-4-neon") -> str:
         model="gemini-3.5-flash-lite",
         contents=contents,
         config=genai_types.GenerateContentConfig(
-            system_instruction=SYSTEM_INSTRUCTION
+            system_instruction=sys_prompt
         ),
     )
     return getattr(response, "text", "") or ""
@@ -904,6 +1002,7 @@ for key, default in [
     ("chat_counter", 0),
     ("messages", []),
     ("chat_loaded_for", ""),
+    ("chat_reply_lang", "Auto"),
     ("kie_img_bytes", None),
     ("kie_img_list", []),
     ("kie_vid_bytes", None),
@@ -1169,6 +1268,7 @@ with st.sidebar:
       st.session_state.user_email = ""
       st.session_state.messages = []
       st.session_state.chat_loaded_for = ""
+      st.session_state.chat_reply_lang = "Auto"
       st.session_state.chat_counter = 0
       st.session_state.kie_img_bytes = None
       st.session_state.kie_img_list = []
@@ -1225,11 +1325,36 @@ if st.session_state.last_bill_banner:
 # ==================== UNIFIED STUDIO BAR ====================
 if ai_mode == "⚡ Unified Command Studio":
   st.markdown("### ⚡ KPSPOINT Unified Command Bar")
-  selected_chat_label = st.selectbox(
-      t("select_chat_model"),
-      list(KIE_CHAT_MODELS.keys()),
-      key="unified_chat_model_sel",
-  )
+  col_m1, col_m2 = st.columns([2, 1])
+  with col_m1:
+    selected_chat_label = st.selectbox(
+        t("select_chat_model"),
+        list(KIE_CHAT_MODELS.keys()),
+        key="unified_chat_model_sel",
+    )
+  with col_m2:
+    reply_lang_choices = [
+        "Auto",
+        "Malayalam (മലയാളം ലിപിയിൽ മാത്രം)",
+        "Arabic (باللغة العربية فقط)",
+        "English",
+        "Hindi (हिंदी)",
+        "Tamil (தமிழ்)",
+    ]
+    curr_idx = (
+        reply_lang_choices.index(st.session_state.chat_reply_lang)
+        if st.session_state.chat_reply_lang in reply_lang_choices
+        else 0
+    )
+    chosen_reply_lang = st.selectbox(
+        "AI Reply Language:",
+        reply_lang_choices,
+        index=curr_idx,
+        key="chat_reply_lang_box",
+    )
+    if chosen_reply_lang != st.session_state.chat_reply_lang:
+      st.session_state.chat_reply_lang = chosen_reply_lang
+
   selected_chat_cfg = KIE_CHAT_MODELS[selected_chat_label]
   st.caption(
       "Gemini 4 Neon: **1 Cr (₹1)** | PDF/Img Chat: **3 Cr (₹3)** | GPT-6-2"
@@ -1299,7 +1424,7 @@ if ai_mode == "⚡ Unified Command Studio":
     with col_v2:
       voice_lang_code = st.selectbox(
           "Lang:",
-          options=[("AR", "ar"), ("ML", "ml"), ("EN", "en")],
+          options=[("ML", "ml"), ("AR", "ar"), ("EN", "en")],
           format_func=lambda x: x[0],
           key="sel_voice_lang",
       )[1]
@@ -1339,8 +1464,8 @@ if ai_mode == "⚡ Unified Command Studio":
                   data=audio_bytes, mime_type=audio_mime
               ),
               (
-                  "Listen to this audio and reply naturally and concisely in"
-                  " the exact same language (Arabic, Malayalam, or English)."
+                  "Listen to this audio and reply naturally and concisely"
+                  " following the locked language rule."
               ),
           ])
           reply_audio = (
@@ -1449,6 +1574,7 @@ if ai_mode == "⚡ Unified Command Studio":
             st.error(f"Error: {e}")
 
     else:
+      detect_and_update_chat_language(raw_text)
       has_media = any(
           x is not None for x in [pdf_bytes, img_bytes, audio_bytes]
       )
