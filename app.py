@@ -760,7 +760,7 @@ def run_voice_chat_reply(
   ]
   return _call_gemini_generate_content(
       contents=contents,
-      model_name="gemini-2.5-flash",
+      model_name="gemini-4-neon",
       system_prompt=effective_sys,
   )
 
