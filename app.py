@@ -47,7 +47,7 @@ MODEL_BUTTON_ITEMS: list[tuple[str, str, str]] = [
     ("🎨 Seedream 5 I2I", "images", "sec_sd5_i2i"),
     ("🧩 Seedream Layers", "images", "sec_sd5_layers"),
     ("🔍 KIE Upscaler", "images", "sec_upscale"),
-    ("🎬 Google Veo 3", "video", "sec_veo3"),
+    ("🎬 Google veo-3-1", "video", "sec_veo-3-1"),
     ("⚡ Kling 4.0 Flash", "video", "sec_kling40"),
     ("🎥 Wan 3.0 Video", "video", "sec_wan30"),
     ("🎞️ PixVerse V6 I2V", "video", "sec_pv6_i2v"),
