@@ -3,24 +3,111 @@ import json
 import math
 import time
 from typing import Any
+from urllib.parse import quote
 
 from PIL import Image
 import requests
 import streamlit as st
 
+try:
+  import qrcode
+
+  HAS_QRCODE = True
+except Exception:
+  qrcode = None
+  HAS_QRCODE = False
+
 KIE_CREATE_TASK_URL = "https://api.kie.ai/api/v1/jobs/createTask"
 KIE_RECORD_INFO_URL = "https://api.kie.ai/api/v1/jobs/recordInfo"
+KIE_CHAT_COMPLETIONS_URL = "https://api.kie.ai/api/v1/chat/completions"
+
+DEFAULT_UPI_ID = "kalathingalpalliyali@federal"
+DEFAULT_UPI_NAME = "KPSPOINT-AI"
+AI_CHAT_COST_CREDITS = 2
+
+PREMIUM_MODEL_CATALOG: dict[str, dict[str, str]] = {
+    "Seedream 5.5 — Text to Image (5–15 Cr)": {
+        "category": "images",
+        "anchor": "sec_sd55",
+        "slug": "seedream/5-5-text-to-image",
+    },
+    "Seedream 5 Flash — Image to Image": {
+        "category": "images",
+        "anchor": "sec_sd5_i2i",
+        "slug": "seedream/5-flash-image-to-image",
+    },
+    "Seedream 5.0 Flash — Layer Decomposition (6–8 Cr)": {
+        "category": "images",
+        "anchor": "sec_sd5_layers",
+        "slug": "seedream/5-flash-layer-decomposition",
+    },
+    "KIE Image Upscaler (3–15 Cr)": {
+        "category": "images",
+        "anchor": "sec_upscale",
+        "slug": "kie/image-upscale",
+    },
+    "Google Veo 3 — 1080p / 4K / Extend (10–80 Cr)": {
+        "category": "video",
+        "anchor": "sec_veo3",
+        "slug": "veo/get-4k-video",
+    },
+    "Kling 4.0 Flash — Keyframe & Reference (720p)": {
+        "category": "video",
+        "anchor": "sec_kling40",
+        "slug": "kling-4.0/flash-keyframe-to-video",
+    },
+    "Wan 3.0 — Multimodal Video (480P–1080P)": {
+        "category": "video",
+        "anchor": "sec_wan30",
+        "slug": "wan/3-0-video",
+    },
+    "PixVerse V6 Max — Image to Video": {
+        "category": "video",
+        "anchor": "sec_pv6_i2v",
+        "slug": "pixverse-v6-max/image-to-video",
+    },
+    "PixVerse V6 Max — Text to Video": {
+        "category": "video",
+        "anchor": "sec_pv6_t2v",
+        "slug": "pixverse-v6-max/text-to-video",
+    },
+    "Kling 3.0 Video — Pro & 4K": {
+        "category": "video",
+        "anchor": "sec_kling30",
+        "slug": "kling-3.0/video",
+    },
+    "BytePlus OmniHuman 2.0 — Talking Avatar": {
+        "category": "video",
+        "anchor": "sec_omnihuman",
+        "slug": "omnihuman-2-0",
+    },
+    "KIE AI Music Generator (10 Cr)": {
+        "category": "music",
+        "anchor": "sec_music",
+        "slug": "ai-music-api/generate",
+    },
+}
 
 I18N: dict[str, dict[str, str]] = {
     "en": {
-        "app_title": "KIE AI Studio",
-        "studio_heading": "🚀 KIE AI Multi-Model Suite",
-        "language_label": "Language / ഭാഷ",
+        "app_title": "KPSPOINT-AI",
+        "studio_heading": "🚀 KPSPOINT-AI Multi-Model Suite",
+        "language_label": "Language / ഭാഷ / اللغة",
         "nav_label": "View Mode",
-        "nav_all": "All Models",
+        "nav_all": "All Sections",
+        "nav_chat": "AI Chat",
         "nav_images": "Images & Upscale",
         "nav_video": "Video & Avatar",
         "nav_music": "Music Generator",
+        "nav_upi": "UPI QR & Credits",
+        "premium_select_label": "Select Premium Model",
+        "premium_go_btn": "Open Selected Model",
+        "chat_heading": "💬 KPSPOINT-AI Chat",
+        "chat_model_label": "Chat Model",
+        "chat_system_label": "System Instructions (Optional)",
+        "chat_input_placeholder": "Ask anything in English, Malayalam, or Arabic...",
+        "chat_send_btn": "Send Message",
+        "chat_clear_btn": "Clear Chat",
         "account_heading": "🔐 Account & Email Login",
         "email_label": "Email Address",
         "password_label": "Password",
@@ -33,16 +120,41 @@ I18N: dict[str, dict[str, str]] = {
         "login_success": "Logged in successfully.",
         "signup_success": "Account created. Check your email or sign in.",
         "auth_failed": "Authentication failed",
+        "upi_heading": "💳 UPI Payment & QR Code Generator",
+        "upi_id_label": "Your UPI ID (VPA)",
+        "upi_name_label": "Payee Name",
+        "upi_amount_label": "Amount (INR ₹ — 1 Credit = ₹1)",
+        "upi_note_label": "Transaction Note (Optional)",
+        "upi_ref_label": "Reference / Order ID (Optional)",
+        "upi_gen_btn": "Generate UPI QR Code",
+        "upi_confirm_btn": "Confirm & Add Credits to Balance",
+        "upi_qr_caption": "Scan with any UPI app (GPay, PhonePe, Paytm, BHIM)",
+        "upi_dl_btn": "📥 Download UPI QR PNG",
+        "upi_missing_pkg": (
+            "Install 'qrcode' and 'pillow' (pip install qrcode[pil] pillow) to"
+            " render QR images."
+        ),
+        "upi_added_msg": "Added {amt} Credits to balance.",
     },
     "ml": {
-        "app_title": "KIE AI സ്റ്റുഡിയോ",
-        "studio_heading": "🚀 KIE AI മൾട്ടി-മോഡൽ സ്യൂട്ട്",
-        "language_label": "ഭാഷ / Language",
+        "app_title": "KPSPOINT-AI",
+        "studio_heading": "🚀 KPSPOINT-AI മൾട്ടി-മോഡൽ സ്യൂട്ട്",
+        "language_label": "ഭാഷ / Language / اللغة",
         "nav_label": "കാണേണ്ട വിഭാഗം",
-        "nav_all": "എല്ലാ മോഡലുകളും",
+        "nav_all": "എല്ലാ വിഭാഗങ്ങളും",
+        "nav_chat": "AI ചാറ്റ്",
         "nav_images": "ഇമേജ് & അപ്സ്കെയിൽ",
         "nav_video": "വീഡിയോ & അവതാർ",
         "nav_music": "മ്യൂസിക് ജനറേറ്റർ",
+        "nav_upi": "UPI QR & ക്രെഡിറ്റ്",
+        "premium_select_label": "പ്രീമിയം മോഡൽ തിരഞ്ഞെടുക്കുക",
+        "premium_go_btn": "മോഡൽ തുറക്കുക",
+        "chat_heading": "💬 KPSPOINT-AI ചാറ്റ്",
+        "chat_model_label": "ചാറ്റ് മോഡൽ",
+        "chat_system_label": "സിസ്റ്റം നിർദ്ദേശങ്ങൾ (ഓപ്ഷണൽ)",
+        "chat_input_placeholder": "ഇംഗ്ലീഷ്, മലയാളം, അല്ലെങ്കിൽ അറബിയിൽ ചോദിക്കൂ...",
+        "chat_send_btn": "അയയ്ക്കുക",
+        "chat_clear_btn": "ചാറ്റ് മായ്ക്കുക",
         "account_heading": "🔐 അക്കൗണ്ട് & ഇമെയിൽ ലോഗിൻ",
         "email_label": "ഇമെയിൽ വിലാസം",
         "password_label": "പാസ്‌വേഡ്",
@@ -55,6 +167,68 @@ I18N: dict[str, dict[str, str]] = {
         "login_success": "വിജയകരമായി ലോഗിൻ ചെയ്തു.",
         "signup_success": "അക്കൗണ്ട് സൃഷ്ടിച്ചു. ഇമെയിൽ പരിശോധിക്കുക അല്ലെങ്കിൽ ലോഗിൻ ചെയ്യുക.",
         "auth_failed": "ലോഗിൻ പരാജയപ്പെട്ടു",
+        "upi_heading": "💳 UPI പേയ്മെന്റ് & QR കോഡ് ജനറേറ്റർ",
+        "upi_id_label": "നിങ്ങളുടെ UPI ID (VPA)",
+        "upi_name_label": "സ്വീകരിക്കുന്നയാളുടെ പേര്",
+        "upi_amount_label": "തുക (INR ₹ — 1 ക്രെഡിറ്റ് = ₹1)",
+        "upi_note_label": "കുറിപ്പ് (ഓപ്ഷണൽ)",
+        "upi_ref_label": "റഫറൻസ് / ഓർഡർ ID (ഓപ്ഷണൽ)",
+        "upi_gen_btn": "UPI QR കോഡ് നിർമ്മിക്കുക",
+        "upi_confirm_btn": "പേയ്മെന്റ് സ്ഥിരീകരിച്ച് ക്രെഡിറ്റ് ചേർക്കുക",
+        "upi_qr_caption": "ഏത് UPI ആപ്പ് വഴിയും സ്കാൻ ചെയ്യുക (GPay, PhonePe, Paytm)",
+        "upi_dl_btn": "📥 UPI QR PNG ഡൗൺലോഡ് ചെയ്യുക",
+        "upi_missing_pkg": (
+            "QR ഇമേജ് കാണാൻ 'qrcode' ഉം 'pillow' ഉം ഇൻസ്റ്റാൾ ചെയ്യുക (pip"
+            " install qrcode[pil] pillow)."
+        ),
+        "upi_added_msg": "{amt} ക്രെഡിറ്റുകൾ ബാലൻസിലേക്ക് ചേർത്തു.",
+    },
+    "ar": {
+        "app_title": "KPSPOINT-AI",
+        "studio_heading": "🚀 مجموعة KPSPOINT-AI متعددة النماذج",
+        "language_label": "اللغة / Language / ഭാഷ",
+        "nav_label": "وضع العرض",
+        "nav_all": "جميع الأقسام",
+        "nav_chat": "دردشة AI",
+        "nav_images": "الصور والترقية",
+        "nav_video": "الفيديو والأفاتار",
+        "nav_music": "مولّد الموسيقى",
+        "nav_upi": "رمز UPI والرصيد",
+        "premium_select_label": "اختر نموذجًا مميزًا (Premium)",
+        "premium_go_btn": "فتح النموذج المحدد",
+        "chat_heading": "💬 دردشة KPSPOINT-AI",
+        "chat_model_label": "نموذج الدردشة",
+        "chat_system_label": "تعليمات النظام (اختياري)",
+        "chat_input_placeholder": "اسأل أي شيء بالإنجليزية أو الماليالامية أو العربية...",
+        "chat_send_btn": "إرسال الرسالة",
+        "chat_clear_btn": "مسح الدردشة",
+        "account_heading": "🔐 الحساب وتسجيل الدخول بالبريد",
+        "email_label": "البريد الإلكتروني",
+        "password_label": "كلمة المرور",
+        "login_btn": "تسجيل الدخول بالبريد",
+        "signup_btn": "إنشاء حساب",
+        "logout_btn": "تسجيل الخروج",
+        "signed_in_as": "تم تسجيل الدخول باسم",
+        "credits_label": "رصيد النقاط",
+        "enter_email_pw": "يرجى إدخال البريد الإلكتروني وكلمة المرور.",
+        "login_success": "تم تسجيل الدخول بنجاح.",
+        "signup_success": "تم إنشاء الحساب. تحقق من بريدك أو سجل الدخول.",
+        "auth_failed": "فشلت المصادقة",
+        "upi_heading": "💳 الدفع عبر UPI ومولّد رمز QR",
+        "upi_id_label": "معرّف UPI الخاص بك (VPA)",
+        "upi_name_label": "اسم المستفيد",
+        "upi_amount_label": "المبلغ (INR ₹ — نقطة 1 = ₹1)",
+        "upi_note_label": "ملاحظة المعاملة (اختياري)",
+        "upi_ref_label": "رقم المرجع / الطلب (اختياري)",
+        "upi_gen_btn": "إنشاء رمز UPI QR",
+        "upi_confirm_btn": "تأكيد وإضافة النقاط إلى الرصيد",
+        "upi_qr_caption": "امسح الرمز بأي تطبيق UPI (GPay، PhonePe، Paytm)",
+        "upi_dl_btn": "📥 تحميل رمز QR بصيغة PNG",
+        "upi_missing_pkg": (
+            "ثبّت حزمتي qrcode و pillow (pip install qrcode[pil] pillow)"
+            " لعرض رمز QR."
+        ),
+        "upi_added_msg": "تمت إضافة {amt} نقطة إلى الرصيد.",
     },
 }
 
@@ -138,12 +312,34 @@ def _init_session_state() -> None:
   st.session_state.setdefault("kie_audio_bytes", None)
   st.session_state.setdefault("kie_layers_bytes", [])
   st.session_state.setdefault("last_bill_banner", None)
-  st.session_state.setdefault("demo_credits", 500)
+  st.session_state.setdefault("demo_credits", 100)
+  st.session_state.setdefault("upi_qr_bytes", None)
+  st.session_state.setdefault("upi_uri_string", "")
+  st.session_state.setdefault("chat_messages", [])
+  st.session_state.setdefault("active_premium_model", list(PREMIUM_MODEL_CATALOG.keys())[0])
 
 
-def _t(key: str) -> str:
+def _t(key: str, **kwargs: Any) -> str:
   lang = st.session_state.get("app_lang", "en")
-  return I18N.get(lang, I18N["en"]).get(key, I18N["en"].get(key, key))
+  template = I18N.get(lang, I18N["en"]).get(key, I18N["en"].get(key, key))
+  if kwargs:
+    return template.format(**kwargs)
+  return template
+
+
+def _apply_language_direction() -> None:
+  if st.session_state.get("app_lang") == "ar":
+    st.markdown(
+        """
+        <style>
+        .stApp [data-testid="stMainBlockContainer"] {
+            direction: rtl;
+            text-align: right;
+        }
+        </style>
+        """,
+        unsafe_allow_html=True,
+    )
 
 
 def _get_kie_api_key() -> str:
@@ -153,6 +349,20 @@ def _get_kie_api_key() -> str:
       return key
   try:
     secret_val = st.secrets.get("KIE_API_KEY", "")
+    return str(secret_val).strip()
+  except Exception:
+    return ""
+
+
+def _get_gemini_api_key() -> str:
+  if "gemini_api_key" in globals() and isinstance(
+      globals()["gemini_api_key"], str
+  ):
+    key = globals()["gemini_api_key"].strip()
+    if key:
+      return key
+  try:
+    secret_val = st.secrets.get("GEMINI_API_KEY", "")
     return str(secret_val).strip()
   except Exception:
     return ""
@@ -231,14 +441,26 @@ def _get_credits(user: Any) -> int:
       globals()["credits"], (int, float)
   ):
     return int(globals()["credits"])
-  return int(st.session_state.get("demo_credits", 0))
+  return int(st.session_state.get("demo_credits", 100))
+
+
+def _add_credits(user: Any, amount: int) -> int:
+  clean_amt = max(0, int(amount))
+  if "add_user_credits" in globals() and callable(
+      globals()["add_user_credits"]
+  ):
+    return int(globals()["add_user_credits"](user, clean_amt))
+  st.session_state.demo_credits = (
+      int(st.session_state.get("demo_credits", 100)) + clean_amt
+  )
+  return int(st.session_state.demo_credits)
 
 
 def _deduct_credits(user: Any, amount: int) -> int:
   if "deduct_credits" in globals() and callable(globals()["deduct_credits"]):
     return int(globals()["deduct_credits"](user, amount))
   st.session_state.demo_credits = max(
-      0, int(st.session_state.demo_credits) - int(amount)
+      0, int(st.session_state.get("demo_credits", 100)) - int(amount)
   )
   return int(st.session_state.demo_credits)
 
@@ -252,6 +474,139 @@ def _format_bill_summary(label: str, cost: int, remaining: int) -> str:
       f"✅ {label} | Charged: {cost} Credits (₹{cost}) | Remaining: {remaining}"
       " Credits"
   )
+
+
+# --- UPI QR Code Helpers ---
+def build_upi_payment_uri(
+    upi_id: str,
+    payee_name: str,
+    amount_inr: float,
+    note: str = "",
+    tx_ref: str = "",
+) -> str:
+  clean_vpa = (upi_id or "").strip()
+  if not clean_vpa or "@" not in clean_vpa:
+    raise ValueError("Enter a valid UPI ID (e.g., name@bank).")
+  clean_name = (payee_name or DEFAULT_UPI_NAME).strip()
+  amt_val = max(1.0, float(amount_inr))
+
+  params = [
+      f"pa={quote(clean_vpa)}",
+      f"pn={quote(clean_name)}",
+      f"am={amt_val:.2f}",
+      "cu=INR",
+  ]
+  if note and note.strip():
+    params.append(f"tn={quote(note.strip())}")
+  if tx_ref and tx_ref.strip():
+    params.append(f"tr={quote(tx_ref.strip())}")
+  return "upi://pay?" + "&".join(params)
+
+
+def generate_upi_qr_png(upi_uri: str) -> bytes:
+  if not HAS_QRCODE or qrcode is None:
+    raise RuntimeError(_t("upi_missing_pkg"))
+  qr = qrcode.QRCode(
+      version=None,
+      error_correction=qrcode.constants.ERROR_CORRECT_H,
+      box_size=8,
+      border=4,
+  )
+  qr.add_data(upi_uri)
+  qr.make(fit=True)
+  img = qr.make_image(fill_color="black", back_color="white").convert("RGB")
+  buf = io.BytesIO()
+  img.save(buf, format="PNG")
+  return buf.getvalue()
+
+
+def _sync_upi_qr(
+    upi_id: str,
+    payee_name: str,
+    amount_inr: float,
+    note: str = "",
+    tx_ref: str = "",
+) -> None:
+  try:
+    uri_str = build_upi_payment_uri(
+        upi_id=upi_id,
+        payee_name=payee_name,
+        amount_inr=amount_inr,
+        note=note,
+        tx_ref=tx_ref,
+    )
+    qr_png = generate_upi_qr_png(uri_str)
+    st.session_state.upi_uri_string = uri_str
+    st.session_state.upi_qr_bytes = qr_png
+  except Exception:
+    pass
+
+
+# --- AI Chat Helper ---
+def run_ai_chat_reply(
+    model_name: str,
+    messages: list[dict[str, str]],
+    system_prompt: str = "",
+) -> str:
+  payload_messages: list[dict[str, str]] = []
+  if system_prompt and system_prompt.strip():
+    payload_messages.append({"role": "system", "content": system_prompt.strip()})
+  payload_messages.extend(messages)
+
+  kie_key = _get_kie_api_key()
+  if kie_key:
+    headers = {
+        "Authorization": f"Bearer {kie_key}",
+        "Content-Type": "application/json",
+    }
+    resp = requests.post(
+        KIE_CHAT_COMPLETIONS_URL,
+        json={"model": model_name, "messages": payload_messages},
+        headers=headers,
+        timeout=60,
+    )
+    if resp.status_code == 200:
+      data = resp.json()
+      choices = data.get("choices") or []
+      if choices and isinstance(choices[0], dict):
+        msg_obj = choices[0].get("message") or {}
+        content = msg_obj.get("content")
+        if isinstance(content, str) and content.strip():
+          return content.strip()
+      if isinstance(data.get("data"), dict):
+        reply = data["data"].get("content") or data["data"].get("text")
+        if isinstance(reply, str) and reply.strip():
+          return reply.strip()
+      raise RuntimeError(f"Unexpected chat response format: {data}")
+    raise RuntimeError(f"Chat API Error ({resp.status_code}): {resp.text}")
+
+  gem_key = _get_gemini_api_key()
+  if gem_key:
+    gem_model = "gemini-2.5-flash" if "gemini" in model_name else model_name
+    gem_url = (
+        "https://generativelanguage.googleapis.com/v1beta/models/"
+        f"{gem_model}:generateContent?key={gem_key}"
+    )
+    contents = []
+    for m in messages:
+      role = "model" if m["role"] == "assistant" else "user"
+      contents.append({"role": role, "parts": [{"text": m["content"]}]})
+    body: dict[str, Any] = {"contents": contents}
+    if system_prompt and system_prompt.strip():
+      body["systemInstruction"] = {"parts": [{"text": system_prompt.strip()}]}
+    g_resp = requests.post(gem_url, json=body, timeout=60)
+    g_resp.raise_for_status()
+    g_data = g_resp.json()
+    cands = g_data.get("candidates") or []
+    if cands:
+      parts = (cands[0].get("content") or {}).get("parts") or []
+      texts = [p.get("text", "") for p in parts if isinstance(p, dict)]
+      joined = "".join(texts).strip()
+      if joined:
+        return joined
+    raise RuntimeError(f"Empty Gemini response: {g_data}")
+
+  raise ValueError("Set KIE_API_KEY (or GEMINI_API_KEY) in Streamlit Secrets to use AI Chat.")
 
 
 # --- Shared Helpers ---
@@ -927,16 +1282,21 @@ def run_kie_music_generate(
   )
 
 
-# --- Left Sidebar (Language + Email Login + Credits + Section Filter) ---
+# --- Left Sidebar (Language [EN/ML/AR] + Email Login + Credits + Section Filter) ---
 def _render_sidebar() -> str:
   with st.sidebar:
+    lang_options = ["en", "ml", "ar"]
+    current_lang = st.session_state.get("app_lang", "en")
+    lang_idx = lang_options.index(current_lang) if current_lang in lang_options else 0
     lang_choice = st.selectbox(
         _t("language_label"),
-        options=["en", "ml"],
-        format_func=lambda code: (
-            "English" if code == "en" else "മലയാളം (Malayalam)"
-        ),
-        index=0 if st.session_state.get("app_lang", "en") == "en" else 1,
+        options=lang_options,
+        format_func=lambda code: {
+            "en": "English",
+            "ml": "മലയാളം (Malayalam)",
+            "ar": "العربية (Arabic)",
+        }[code],
+        index=lang_idx,
         key="sb_lang_select",
     )
     st.session_state.app_lang = lang_choice
@@ -993,13 +1353,15 @@ def _render_sidebar() -> str:
     st.divider()
     view_mode = st.radio(
         _t("nav_label"),
-        options=["all", "images", "video", "music"],
+        options=["all", "chat", "images", "video", "music", "upi"],
         format_func=lambda k: _t(
             {
                 "all": "nav_all",
+                "chat": "nav_chat",
                 "images": "nav_images",
                 "video": "nav_video",
                 "music": "nav_music",
+                "upi": "nav_upi",
             }[k]
         ),
         key="sb_view_mode",
@@ -1011,6 +1373,7 @@ def _render_sidebar() -> str:
 def render_kie_suite() -> None:
   _init_session_state()
   view_mode = _render_sidebar()
+  _apply_language_direction()
   user = _get_current_user()
   credits = _get_credits(user)
 
@@ -1019,12 +1382,105 @@ def render_kie_suite() -> None:
   if st.session_state.last_bill_banner:
     st.success(st.session_state.last_bill_banner)
 
+  # Premium Model Selector Bar
+  premium_keys = list(PREMIUM_MODEL_CATALOG.keys())
+  cur_prem = st.session_state.get("active_premium_model", premium_keys[0])
+  prem_idx = premium_keys.index(cur_prem) if cur_prem in premium_keys else 0
+  col_pm1, col_pm2 = st.columns([3, 1])
+  with col_pm1:
+    selected_premium = st.selectbox(
+        _t("premium_select_label"),
+        options=premium_keys,
+        index=prem_idx,
+        key="premium_model_selector",
+    )
+  with col_pm2:
+    st.write("")
+    if st.button(_t("premium_go_btn"), key="btn_open_premium_model"):
+      st.session_state.active_premium_model = selected_premium
+      target_cat = PREMIUM_MODEL_CATALOG[selected_premium]["category"]
+      target_anchor = PREMIUM_MODEL_CATALOG[selected_premium]["anchor"]
+      st.session_state["sb_view_mode"] = target_cat
+      view_mode = target_cat
+      st.markdown(f'<a href="#{target_anchor}">Jump to {selected_premium}</a>', unsafe_allow_html=True)
+
+  st.divider()
+
+  show_chat = view_mode in ("all", "chat")
   show_images = view_mode in ("all", "images")
   show_video = view_mode in ("all", "video")
   show_music = view_mode in ("all", "music")
+  show_upi = view_mode in ("all", "upi")
+
+  if show_chat:
+    st.markdown('<div id="sec_ai_chat"></div>', unsafe_allow_html=True)
+    st.subheader(_t("chat_heading"))
+    col_c1, col_c2 = st.columns([1, 2])
+    with col_c1:
+      chat_model = st.selectbox(
+          _t("chat_model_label"),
+          [
+              "google/gemini-omni-flash-1-2",
+              "gemini-4-neon",
+              "gpt-6-1-terra",
+          ],
+          index=0,
+          key="ai_chat_model_select",
+      )
+    with col_c2:
+      chat_sys_prompt = st.text_input(
+          _t("chat_system_label"),
+          placeholder="You are KPSPOINT-AI assistant. Reply clearly in the user's language.",
+          key="ai_chat_sys_prompt",
+      )
+
+    st.info(f"💰 **Cost:** {AI_CHAT_COST_CREDITS} Credits (₹{AI_CHAT_COST_CREDITS}) per message")
+
+    for msg in st.session_state.get("chat_messages", []):
+      with st.chat_message(msg["role"]):
+        st.markdown(msg["content"])
+
+    user_msg = st.chat_input(_t("chat_input_placeholder"), key="kpspoint_chat_input")
+    if user_msg:
+      if credits < AI_CHAT_COST_CREDITS:
+        st.error(f"❌ Need {AI_CHAT_COST_CREDITS} Credits, you have {credits}.")
+      else:
+        st.session_state.chat_messages.append({"role": "user", "content": user_msg})
+        with st.chat_message("user"):
+          st.markdown(user_msg)
+        with st.chat_message("assistant"):
+          with st.spinner("⏳ Thinking..."):
+            try:
+              reply_text = run_ai_chat_reply(
+                  model_name=chat_model,
+                  messages=st.session_state.chat_messages,
+                  system_prompt=chat_sys_prompt,
+              )
+              st.markdown(reply_text)
+              st.session_state.chat_messages.append(
+                  {"role": "assistant", "content": reply_text}
+              )
+              rem = _deduct_credits(user, AI_CHAT_COST_CREDITS)
+              credits = rem
+              st.session_state.last_bill_banner = _format_bill_summary(
+                  f"KPSPOINT-AI Chat ({chat_model})",
+                  AI_CHAT_COST_CREDITS,
+                  rem,
+              )
+            except Exception as e:
+              st.error(f"Error: {e}")
+
+    if st.session_state.get("chat_messages"):
+      if st.button(_t("chat_clear_btn"), key="btn_clear_chat"):
+        st.session_state.chat_messages = []
+        st.rerun()
 
   if show_images:
+    if show_chat:
+      st.divider()
+
     # 1. Seedream 5 Flash (Image-to-Image)
+    st.markdown('<div id="sec_sd5_i2i"></div>', unsafe_allow_html=True)
     st.subheader("🎨 Seedream 5 Flash (Image-to-Image)")
     ref_img_url = st.text_input(
         "Public Image URL (HTTPS - PNG/JPG):",
@@ -1061,6 +1517,7 @@ def render_kie_suite() -> None:
     st.divider()
 
     # 2. Seedream 5.0 Flash — Layer Decomposition
+    st.markdown('<div id="sec_sd5_layers"></div>', unsafe_allow_html=True)
     st.subheader("🧩 Seedream 5.0 Flash — Layer Decomposition")
     layer_img_url = st.text_input(
         "Public Image URL (HTTPS):",
@@ -1133,12 +1590,13 @@ def render_kie_suite() -> None:
     st.divider()
 
     # 3. Seedream 5.5 — Text to Image
+    st.markdown('<div id="sec_sd55"></div>', unsafe_allow_html=True)
     st.subheader("✨ Seedream 5.5 — Text to Image")
     sd55_prompt = st.text_input(
         "Prompt:",
         placeholder=(
             "e.g., Minimalist wireless earbuds on dark slate with crisp"
-            " typography 'KPSPOINT'"
+            " typography 'KPSPOINT-AI'"
         ),
         key="sd55_t2i_prompt",
     )
@@ -1191,6 +1649,7 @@ def render_kie_suite() -> None:
     st.divider()
 
     # 4. KIE Image Upscaler
+    st.markdown('<div id="sec_upscale"></div>', unsafe_allow_html=True)
     st.subheader("🔍 KIE Image Upscaler (`kie/image-upscale`)")
     upscale_img_url = st.text_input(
         "Public Image URL (HTTPS):",
@@ -1288,16 +1747,17 @@ def render_kie_suite() -> None:
       st.download_button(
           "📥 Download Image",
           data=st.session_state.kie_img_bytes,
-          file_name="kie_image_output.png",
+          file_name="kpspoint_ai_image.png",
           mime="image/png",
           key="dl_kie_shared_img",
       )
 
   if show_video:
-    if show_images:
+    if show_chat or show_images:
       st.divider()
 
     # 5. Google Veo 3 — 1080p / 4K / Extend
+    st.markdown('<div id="sec_veo3"></div>', unsafe_allow_html=True)
     st.subheader("🎬 Google Veo 3 — 1080p / 4K / Extend")
     veo_choice_label = st.selectbox(
         "Select Veo 3 Action:",
@@ -1362,6 +1822,7 @@ def render_kie_suite() -> None:
     st.divider()
 
     # 6. Kling 4.0 Flash — Keyframe & Reference Video (720p)
+    st.markdown('<div id="sec_kling40"></div>', unsafe_allow_html=True)
     st.subheader("⚡ Kling 4.0 Flash — Keyframe & Reference Video (720p)")
     kling_mode_label = st.selectbox(
         "Select Kling 4.0 Flash Mode:",
@@ -1490,6 +1951,7 @@ def render_kie_suite() -> None:
     st.divider()
 
     # 7. Wan 3.0 — All-in-One Multimodal Video
+    st.markdown('<div id="sec_wan30"></div>', unsafe_allow_html=True)
     st.subheader("🎬 Wan 3.0 — All-in-One Multimodal Video (`wan/3-0-video`)")
     wan_prompt = st.text_area(
         "Prompt:",
@@ -1613,6 +2075,7 @@ def render_kie_suite() -> None:
     st.divider()
 
     # 8. PixVerse V6 Max — Image to Video
+    st.markdown('<div id="sec_pv6_i2v"></div>', unsafe_allow_html=True)
     st.subheader(
         "🎥 PixVerse V6 Max — Image to Video"
         " (`pixverse-v6-max/image-to-video`)"
@@ -1709,6 +2172,7 @@ def render_kie_suite() -> None:
     st.divider()
 
     # 9. PixVerse V6 Max — Text to Video
+    st.markdown('<div id="sec_pv6_t2v"></div>', unsafe_allow_html=True)
     st.subheader(
         "🎬 PixVerse V6 Max — Text to Video"
         " (`pixverse-v6-max/text-to-video`)"
@@ -1797,6 +2261,7 @@ def render_kie_suite() -> None:
     st.divider()
 
     # 10. Kling 3.0 Video
+    st.markdown('<div id="sec_kling30"></div>', unsafe_allow_html=True)
     st.subheader("🎬 Kling 3.0 Video (`kling-3.0/video`)")
     k30_prompt = st.text_area(
         "Video Prompt:",
@@ -1894,6 +2359,7 @@ def render_kie_suite() -> None:
     st.divider()
 
     # 11. BytePlus OmniHuman 2.0 — Talking Avatar
+    st.markdown('<div id="sec_omnihuman"></div>', unsafe_allow_html=True)
     st.subheader(
         "🎙️ BytePlus OmniHuman 2.0 — Talking Avatar (`omnihuman-2-0`)"
     )
@@ -1964,16 +2430,17 @@ def render_kie_suite() -> None:
       st.download_button(
           "📥 Download Video",
           data=st.session_state.kie_vid_bytes,
-          file_name="kie_video_output.mp4",
+          file_name="kpspoint_ai_video.mp4",
           mime="video/mp4",
           key="dl_kie_shared_vid",
       )
 
   if show_music:
-    if show_images or show_video:
+    if show_chat or show_images or show_video:
       st.divider()
 
     # 12. KIE AI Music Generator
+    st.markdown('<div id="sec_music"></div>', unsafe_allow_html=True)
     st.subheader("🎵 KIE AI Music Generator (`ai-music-api/generate`)")
     col_m1, col_m2, col_m3 = st.columns(3)
     with col_m1:
@@ -2111,12 +2578,98 @@ def render_kie_suite() -> None:
       st.download_button(
           "📥 Download Audio Track",
           data=st.session_state.kie_audio_bytes,
-          file_name=f"kie_music_{music_model_ver.lower()}.mp3",
+          file_name=f"kpspoint_ai_music_{music_model_ver.lower()}.mp3",
           mime="audio/mpeg",
           key="dl_music_mp3",
       )
 
+  if show_upi:
+    if show_chat or show_images or show_video or show_music:
+      st.divider()
+
+    # 13. UPI QR Code & Credit Top-Up
+    st.markdown('<div id="sec_upi"></div>', unsafe_allow_html=True)
+    st.subheader(_t("upi_heading"))
+    col_u_in1, col_u_in2 = st.columns(2)
+    with col_u_in1:
+      upi_vpa = st.text_input(
+          _t("upi_id_label"),
+          value=DEFAULT_UPI_ID,
+          key="upi_vpa_input",
+      )
+      upi_payee = st.text_input(
+          _t("upi_name_label"),
+          value=DEFAULT_UPI_NAME,
+          key="upi_payee_input",
+      )
+      upi_amount = st.number_input(
+          _t("upi_amount_label"),
+          min_value=1,
+          max_value=50000,
+          value=50,
+          step=10,
+          key="upi_amount_input",
+      )
+    with col_u_in2:
+      upi_note = st.text_input(
+          _t("upi_note_label"),
+          placeholder="KPSPOINT-AI Credits Top-Up",
+          key="upi_note_input",
+      )
+      upi_tx_ref = st.text_input(
+          _t("upi_ref_label"),
+          placeholder="KPS-001",
+          key="upi_tx_ref_input",
+      )
+
+    if not st.session_state.get("upi_qr_bytes"):
+      _sync_upi_qr(
+          upi_id=upi_vpa,
+          payee_name=upi_payee,
+          amount_inr=float(upi_amount),
+          note=upi_note,
+          tx_ref=upi_tx_ref,
+      )
+
+    col_u_btn1, col_u_btn2 = st.columns(2)
+    with col_u_btn1:
+      if st.button(_t("upi_gen_btn"), key="btn_gen_upi_qr"):
+        try:
+          uri_str = build_upi_payment_uri(
+              upi_id=upi_vpa,
+              payee_name=upi_payee,
+              amount_inr=float(upi_amount),
+              note=upi_note,
+              tx_ref=upi_tx_ref,
+          )
+          qr_png = generate_upi_qr_png(uri_str)
+          st.session_state.upi_uri_string = uri_str
+          st.session_state.upi_qr_bytes = qr_png
+        except Exception as e:
+          st.error(f"Error: {e}")
+
+    with col_u_btn2:
+      if st.button(_t("upi_confirm_btn"), key="btn_confirm_upi_credits"):
+        added_cr = int(upi_amount)
+        new_bal = _add_credits(user, added_cr)
+        st.success(_t("upi_added_msg", amt=added_cr))
+        st.session_state.last_bill_banner = (
+            f"UPI Top-Up (+{added_cr} Credits) | Balance: {new_bal} Credits"
+        )
+
+    if st.session_state.get("upi_qr_bytes"):
+      st.image(st.session_state.upi_qr_bytes, caption=_t("upi_qr_caption"))
+      if st.session_state.get("upi_uri_string"):
+        st.code(st.session_state.upi_uri_string, language="text")
+      st.download_button(
+          _t("upi_dl_btn"),
+          data=st.session_state.upi_qr_bytes,
+          file_name="kpspoint_ai_upi_qr.png",
+          mime="image/png",
+          key="dl_upi_qr_png",
+      )
+
 
 if __name__ == "__main__":
-  st.set_page_config(page_title="KIE AI Studio", layout="wide")
+  st.set_page_config(page_title="KPSPOINT-AI", layout="wide")
   render_kie_suite()
