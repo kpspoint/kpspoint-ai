@@ -448,54 +448,95 @@ KIE_IMAGE_MODELS = {
     },
 }
 
+# ✅ FIXED KIE VIDEO MODELS (Correct IDs, Endpoints, and Supported Durations)
 KIE_VIDEO_MODELS = {
-    "LongCat Avatar 1.6 (480p - 5s) (25 Cr / ₹25)": {
-        "id": "longcat-avatar-1.6",
-        "base_credits": 25,
-        "base_sec": 5,
-        "default_res": "480p",
-    },
-    "LTX 2.5 Fast (720p - 5s) (40 Cr / ₹40)": {
-        "id": "ltx-2.5-fast",
+    "LTX 2.5 Fast (720p - 6s) (40 Cr / ₹40)": {
+        "api_type": "standard",
+        "t2v_id": "ltx/2-5-fast-text-to-video",
+        "i2v_id": "ltx/2-5-fast-image-to-video",
         "base_credits": 40,
-        "base_sec": 5,
+        "base_sec": 6,
+        "min_sec": 6,
+        "max_sec": 20,
+        "step_sec": 2,
         "default_res": "720p",
     },
-    "LongCat Avatar 1.6 (720p - 5s) (45 Cr / ₹45)": {
-        "id": "longcat-avatar-1.6",
-        "base_credits": 45,
-        "base_sec": 5,
-        "default_res": "720p",
-    },
-    "LTX 2.5 Pro (720p - 5s) (50 Cr / ₹50)": {
-        "id": "ltx-2.5-pro",
+    "LTX 2.5 Pro (720p - 6s) (50 Cr / ₹50)": {
+        "api_type": "standard",
+        "t2v_id": "ltx/2-5-pro-text-to-video",
+        "i2v_id": "ltx/2-5-pro-image-to-video",
         "base_credits": 50,
-        "base_sec": 5,
+        "base_sec": 6,
+        "min_sec": 6,
+        "max_sec": 20,
+        "step_sec": 2,
         "default_res": "720p",
     },
-    "LTX 2.5 Fast (1080p - 5s) (55 Cr / ₹55)": {
-        "id": "ltx-2.5-fast",
+    "LTX 2.5 Fast (1080p - 6s) (55 Cr / ₹55)": {
+        "api_type": "standard",
+        "t2v_id": "ltx/2-5-fast-text-to-video",
+        "i2v_id": "ltx/2-5-fast-image-to-video",
         "base_credits": 55,
-        "base_sec": 5,
+        "base_sec": 6,
+        "min_sec": 6,
+        "max_sec": 20,
+        "step_sec": 2,
         "default_res": "1080p",
     },
-    "LTX 2.5 Pro (1080p - 5s) (75 Cr / ₹75)": {
-        "id": "ltx-2.5-pro",
+    "LTX 2.5 Pro (1080p - 6s) (75 Cr / ₹75)": {
+        "api_type": "standard",
+        "t2v_id": "ltx/2-5-pro-text-to-video",
+        "i2v_id": "ltx/2-5-pro-image-to-video",
         "base_credits": 75,
-        "base_sec": 5,
+        "base_sec": 6,
+        "min_sec": 6,
+        "max_sec": 20,
+        "step_sec": 2,
         "default_res": "1080p",
     },
     "Google Veo 3.1 (Standard - 5s) (65 Cr / ₹65)": {
-        "id": "veo-3.1-standard",
+        "api_type": "veo",
+        "t2v_id": "veo3_fast",
+        "i2v_id": "veo3_fast",
         "base_credits": 65,
         "base_sec": 5,
+        "min_sec": 5,
+        "max_sec": 8,
+        "step_sec": 1,
         "default_res": "720p",
     },
-    "Kling 4.0 / Seedance 2.5 (5s) (115 Cr / ₹115)": {
-        "id": "kling-4.0",
+    "Seedance 2.5 / Kling (5s) (115 Cr / ₹115)": {
+        "api_type": "standard",
+        "t2v_id": "bytedance/seedance-2-5-text-to-video",
+        "i2v_id": "bytedance/seedance-2-5-image-to-video",
         "base_credits": 115,
         "base_sec": 5,
+        "min_sec": 5,
+        "max_sec": 10,
+        "step_sec": 5,
         "default_res": "1080p",
+    },
+    "LongCat Avatar 1.6 (480p - 5s) (25 Cr / ₹25)": {
+        "api_type": "avatar",
+        "t2v_id": "longcat/avatar-1-6",
+        "i2v_id": "longcat/avatar-1-6",
+        "base_credits": 25,
+        "base_sec": 5,
+        "min_sec": 5,
+        "max_sec": 15,
+        "step_sec": 5,
+        "default_res": "480p",
+    },
+    "LongCat Avatar 1.6 (720p - 5s) (45 Cr / ₹45)": {
+        "api_type": "avatar",
+        "t2v_id": "longcat/avatar-1-6",
+        "i2v_id": "longcat/avatar-1-6",
+        "base_credits": 45,
+        "base_sec": 5,
+        "min_sec": 5,
+        "max_sec": 15,
+        "step_sec": 5,
+        "default_res": "720p",
     },
 }
 
@@ -551,7 +592,7 @@ RATE_CARD_ROWS = [
         "Bill (Credits / INR)": "25 Credits (₹25) / video",
     },
     {
-        "Feature & Model": "Video: LTX 2.5 Fast (720p - 5s)",
+        "Feature & Model": "Video: LTX 2.5 Fast (720p - 6s)",
         "Bill (Credits / INR)": "40 Credits (₹40) / video",
     },
     {
@@ -559,11 +600,11 @@ RATE_CARD_ROWS = [
         "Bill (Credits / INR)": "45 Credits (₹45) / video",
     },
     {
-        "Feature & Model": "Video: LTX 2.5 Pro (720p - 5s)",
+        "Feature & Model": "Video: LTX 2.5 Pro (720p - 6s)",
         "Bill (Credits / INR)": "50 Credits (₹50) / video",
     },
     {
-        "Feature & Model": "Video: LTX 2.5 Fast (1080p - 5s)",
+        "Feature & Model": "Video: LTX 2.5 Fast (1080p - 6s)",
         "Bill (Credits / INR)": "55 Credits (₹55) / video",
     },
     {
@@ -571,11 +612,11 @@ RATE_CARD_ROWS = [
         "Bill (Credits / INR)": "65 Credits (₹65) / video",
     },
     {
-        "Feature & Model": "Video: LTX 2.5 Pro (1080p - 5s)",
+        "Feature & Model": "Video: LTX 2.5 Pro (1080p - 6s)",
         "Bill (Credits / INR)": "75 Credits (₹75) / video",
     },
     {
-        "Feature & Model": "Video: Kling 4.0 / Seedance 2.5 (5s)",
+        "Feature & Model": "Video: Seedance 2.5 / Kling (5s)",
         "Bill (Credits / INR)": "115 Credits (₹115) / video",
     },
     {
@@ -852,6 +893,79 @@ def run_kie_task_and_download(
       model_id, input_payload, max_wait=max_wait
   )
   return files[0]
+
+
+# ✅ Dedicated Function for Google Veo 3.1 on KIE.ai
+def run_kie_veo_and_download(
+    model_id: str,
+    prompt_text: str,
+    aspect_ratio: str = "16:9",
+    image_data_uri: str | None = None,
+    max_wait: int = 360,
+) -> bytes:
+  clean_kie_key = kie_api_key.strip()
+  if not clean_kie_key:
+    raise ValueError("KIE_API_KEY is empty in Streamlit Secrets!")
+
+  headers = {
+      "Authorization": f"Bearer {clean_kie_key}",
+      "Content-Type": "application/json",
+  }
+
+  veo_url = "https://api.kie.ai/api/v1/veo/generate"
+  payload = {
+      "prompt": prompt_text,
+      "model": model_id,
+      "aspectRatio": aspect_ratio,
+  }
+  if image_data_uri:
+    payload["imageUrls"] = [image_data_uri]
+
+  res = requests.post(veo_url, json=payload, headers=headers, timeout=30)
+  if res.status_code != 200:
+    raise RuntimeError(f"KIE Veo Error ({res.status_code}): {res.text}")
+
+  res_json = res.json()
+  if res_json.get("code") not in [200, 0, None] and "data" not in res_json:
+    raise RuntimeError(
+        f"KIE Veo Rejected (Code {res_json.get('code')}):"
+        f" {res_json.get('msg') or res_json}"
+    )
+
+  data_obj = res_json.get("data") or res_json
+  task_id = data_obj.get("taskId") or data_obj.get("id")
+  if not task_id:
+    raise RuntimeError(f"No Task ID returned from KIE Veo: {res_json}")
+
+  status_url = f"https://api.kie.ai/api/v1/veo/record-info?taskId={task_id}"
+  start_time = time.time()
+  video_url = None
+
+  while time.time() - start_time < max_wait:
+    time.sleep(5)
+    poll_res = requests.get(status_url, headers=headers, timeout=20)
+    if poll_res.status_code != 200:
+      continue
+
+    poll_data = poll_res.json().get("data") or {}
+    flag = poll_data.get("successFlag")
+
+    if flag == 1:
+      resp_obj = poll_data.get("response") or {}
+      urls = resp_obj.get("resultUrls") or _extract_all_media_urls(poll_data)
+      if urls:
+        video_url = urls[0]
+        break
+    elif flag in [2, 3]:
+      err_msg = poll_data.get("errorMessage") or "Veo generation failed."
+      raise RuntimeError(f"KIE Veo Failed: {err_msg}")
+
+  if not video_url:
+    raise TimeoutError("KIE Veo task timed out. Please check KIE dashboard.")
+
+  vid_resp = requests.get(video_url, timeout=120)
+  vid_resp.raise_for_status()
+  return vid_resp.content
 
 
 def text_to_speech_bytes(text: str, lang: str = "ml"):
@@ -1770,9 +1884,12 @@ elif ai_mode == "🔥 KIE.ai All-in-One Studio":
             key=f"dl_kie_out_{i}",
         )
 
+  # ✅ FIXED VIDEO TAB (Supports LTX 2.5, Veo 3.1, Seedance 2.5, LongCat Avatar)
   elif kie_tab == "🎥 Video":
     vid_label = st.selectbox("Video Model:", list(KIE_VIDEO_MODELS.keys()))
-    default_model_res = KIE_VIDEO_MODELS[vid_label]["default_res"]
+    vid_cfg = KIE_VIDEO_MODELS[vid_label]
+
+    default_model_res = vid_cfg["default_res"]
     res_options = ["480p", "720p", "1080p"]
     default_res_idx = (
         res_options.index(default_model_res)
@@ -1781,9 +1898,19 @@ elif ai_mode == "🔥 KIE.ai All-in-One Studio":
     )
 
     v_duration = st.slider(
-        "Duration (seconds):", min_value=5, max_value=10, value=5, step=5
+        "Duration (seconds):",
+        min_value=vid_cfg["min_sec"],
+        max_value=vid_cfg["max_sec"],
+        value=vid_cfg["base_sec"],
+        step=vid_cfg["step_sec"],
+        key=f"v_dur_{vid_label}",
     )
-    v_res = st.selectbox("Resolution:", res_options, index=default_res_idx)
+    v_res = st.selectbox(
+        "Resolution:",
+        res_options,
+        index=default_res_idx,
+        key=f"v_res_{vid_label}",
+    )
     v_ratio = st.selectbox("Aspect Ratio:", ["16:9", "9:16", "1:1"])
     ref_sec = st.number_input(
         "Reference Video Duration (sec, if any):",
@@ -1791,6 +1918,33 @@ elif ai_mode == "🔥 KIE.ai All-in-One Studio":
         max_value=30,
         value=0,
     )
+
+    # Optional Reference Image (For Image-to-Video) & Audio (For LongCat Avatar)
+    vid_ref_img = None
+    vid_ref_aud = None
+
+    if vid_cfg["api_type"] == "avatar":
+      st.warning(
+          "⚠️ LongCat Avatar മോഡലിന് ഒരു മുഖത്തിന്റെ ഫോട്ടോയും (Image) Audio"
+          " ഫയലും നിർബന്ധമാണ്."
+      )
+      vid_ref_img = st.file_uploader(
+          "Upload Face / Avatar Image (Required):",
+          type=["png", "jpg", "jpeg", "webp"],
+          key="kie_vid_avatar_img",
+      )
+      vid_ref_aud = st.file_uploader(
+          "Upload Speech Audio (Required):",
+          type=["mp3", "wav", "m4a"],
+          key="kie_vid_avatar_aud",
+      )
+    else:
+      with st.expander("🖼️ Optional: Upload Reference Image (Image-to-Video)"):
+        vid_ref_img = st.file_uploader(
+            "Reference Image:",
+            type=["png", "jpg", "jpeg", "webp"],
+            key="kie_vid_ref_img",
+        )
 
     bill_info = calculate_video_credits(vid_label, v_duration, v_res, ref_sec)
     st.info(
@@ -1800,27 +1954,77 @@ elif ai_mode == "🔥 KIE.ai All-in-One Studio":
 
     vid_prompt = st.text_input(
         "Video Prompt:",
-        placeholder="e.g., Slow cinematic pan across green hills",
+        placeholder="e.g., A modern car drive in long highway",
     )
 
     if st.button(t("generate_vid_btn"), key="kie_vid_btn"):
       if not vid_prompt.strip():
         st.warning("Please enter a video prompt!")
+      elif vid_cfg["api_type"] == "avatar" and (
+          not vid_ref_img or not vid_ref_aud
+      ):
+        st.warning(
+            "LongCat Avatar മോഡലിന് Image-ഉം Audio-യും അപ്‌ലോഡ് ചെയ്യണം!"
+        )
       elif credits < bill_info["total_credits"]:
         st.error(f"❌ Need {bill_info['total_credits']} Credits!")
       else:
         with st.spinner("⏳ Generating video via KIE.ai (may take 1–3 mins)..."):
           try:
-            vid_bytes = run_kie_task_and_download(
-                KIE_VIDEO_MODELS[vid_label]["id"],
-                {
-                    "prompt": vid_prompt.strip(),
-                    "duration": str(v_duration),
-                    "resolution": v_res,
-                    "aspect_ratio": v_ratio,
-                },
-                max_wait=360,
-            )
+            img_data_uri = None
+            if vid_ref_img is not None:
+              mime_i = vid_ref_img.type or "image/png"
+              b64_i = base64.b64encode(vid_ref_img.getvalue()).decode("utf-8")
+              img_data_uri = f"data:{mime_i};base64,{b64_i}"
+
+            # 1. Google Veo 3.1
+            if vid_cfg["api_type"] == "veo":
+              vid_bytes = run_kie_veo_and_download(
+                  model_id=vid_cfg["t2v_id"],
+                  prompt_text=vid_prompt.strip(),
+                  aspect_ratio=v_ratio,
+                  image_data_uri=img_data_uri,
+                  max_wait=360,
+              )
+
+            # 2. LongCat Avatar 1.6
+            elif vid_cfg["api_type"] == "avatar":
+              mime_a = vid_ref_aud.type or "audio/mpeg"
+              b64_a = base64.b64encode(vid_ref_aud.getvalue()).decode("utf-8")
+              aud_data_uri = f"data:{mime_a};base64,{b64_a}"
+
+              vid_bytes = run_kie_task_and_download(
+                  vid_cfg["t2v_id"],
+                  {
+                      "prompt": vid_prompt.strip(),
+                      "image_url": img_data_uri,
+                      "audio_url": aud_data_uri,
+                      "resolution": v_res,
+                  },
+                  max_wait=360,
+              )
+
+            # 3. Standard Models (LTX 2.5 Fast/Pro & Seedance 2.5)
+            else:
+              is_i2v = img_data_uri is not None
+              chosen_vid_model = (
+                  vid_cfg["i2v_id"] if is_i2v else vid_cfg["t2v_id"]
+              )
+              vid_payload = {
+                  "prompt": vid_prompt.strip(),
+                  "duration": int(v_duration),
+                  "resolution": v_res,
+                  "aspect_ratio": v_ratio,
+              }
+              if is_i2v:
+                vid_payload["image_url"] = img_data_uri
+
+              vid_bytes = run_kie_task_and_download(
+                  chosen_vid_model,
+                  vid_payload,
+                  max_wait=360,
+              )
+
             st.session_state.kie_vid_bytes = vid_bytes
             rem = deduct_credits(current_user, bill_info["total_credits"])
             st.session_state.last_bill_banner = format_bill_summary(
