@@ -1010,7 +1010,7 @@ if ai_mode == "⚡ Unified Command Studio":
           except Exception as e:
             st.error(f"Error: {e}")
 
-       elif raw_text.lower().startswith("/fal"):
+    elif raw_text.lower().startswith("/fal"):
       prompt_body = raw_text[4:].strip()
       cost = 6
       if not prompt_body:
