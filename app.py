@@ -1499,7 +1499,7 @@ def render_kie_suite() -> None:
       if st.button(btn_label, key=f"model_sel_btn_{idx}", width="stretch"):
        st.session_state["_pending_sb_view_mode"] = target_cat
 st.rerun()
-        st.markdown(
+    st.markdown(
             f'<a href="#{target_anchor}">Go to {btn_label}</a>',
             unsafe_allow_html=True,
         )
