@@ -3,9 +3,11 @@ import json
 import math
 import os
 import time
+import urllib.parse
 from google import genai as google_genai
 from google.genai import types as genai_types
 from gtts import gTTS
+import qrcode
 import replicate
 import requests
 import streamlit as st
@@ -111,6 +113,29 @@ def get_secret_value(key_name: str) -> str:
     return ""
 
 
+def generate_upi_qr(
+    upi_id: str, payee_name: str, amount: float = 0, note: str = "Credits"
+):
+  params = {
+      "pa": upi_id,
+      "pn": payee_name,
+      "tn": note,
+      "cu": "INR",
+  }
+  if amount > 0:
+    params["am"] = f"{amount:.2f}"
+
+  upi_url = f"upi://pay?{urllib.parse.urlencode(params)}"
+  qr = qrcode.QRCode(version=1, box_size=10, border=3)
+  qr.add_data(upi_url)
+  qr.make(fit=True)
+  img = qr.make_image(fill_color="black", back_color="white")
+
+  buf = io.BytesIO()
+  img.save(buf, format="PNG")
+  return buf.getvalue(), upi_url
+
+
 gemini_api_key = get_secret_value("GEMINI_API_KEY")
 kie_api_key = (
     get_secret_value("KIE_API_KEY")
@@ -167,7 +192,10 @@ KIE_CHAT_MODELS = {
 KIE_IMAGE_MODELS = {
     "Seedream 5.5 (5 Cr / ₹5)": {"id": "seedream-5.5", "cost": 5},
     "Nano Banana 2.1 (6 Cr / ₹6)": {"id": "nano-banana-2.1", "cost": 6},
-    "GPT Image 2.6 Economy (8 Cr / ₹8)": {"id": "gpt-image-2.6-economy", "cost": 8},
+    "GPT Image 2.6 Economy (8 Cr / ₹8)": {
+        "id": "gpt-image-2.6-economy",
+        "cost": 8,
+    },
     "GPT Image 2 (1K) (10 Cr / ₹10)": {"id": "gpt-image-2", "cost": 10},
 }
 
@@ -221,19 +249,58 @@ RES_FACTORS = {
 }
 
 RATE_CARD_ROWS = [
-    {"Feature & Model": "Chat / PDF: Gemini 4 Hydrogen", "Bill (Credits / INR)": "1 Credit (₹1) / message"},
-    {"Feature & Model": "Voice: Gemini 3.8 Flash TTS", "Bill (Credits / INR)": "2 Credits (₹2) / request"},
-    {"Feature & Model": "Image: Seedream 5.5", "Bill (Credits / INR)": "5 Credits (₹5) / image"},
-    {"Feature & Model": "Image: Nano Banana 2.1", "Bill (Credits / INR)": "6 Credits (₹6) / image"},
-    {"Feature & Model": "Image: GPT Image 2.6 Economy", "Bill (Credits / INR)": "8 Credits (₹8) / image"},
-    {"Feature & Model": "Image: GPT Image 2 (1K)", "Bill (Credits / INR)": "10 Credits (₹10) / image"},
-    {"Feature & Model": "Video: Grok Imagine 1.5 (480p - 5s)", "Bill (Credits / INR)": "18 Credits (₹18) / video"},
-    {"Feature & Model": "Video: Grok Imagine 1.5 (720p - 5s)", "Bill (Credits / INR)": "30 Credits (₹30) / video"},
-    {"Feature & Model": "Video: Google Veo 3.1 (Standard)", "Bill (Credits / INR)": "45 Credits (₹45) / video"},
-    {"Feature & Model": "Video: Google Veo 3.1 Lite (1080p)", "Bill (Credits / INR)": "50 Credits (₹50) / video"},
-    {"Feature & Model": "Video: Wan 3.0 (5s with Audio)", "Bill (Credits / INR)": "55 Credits (₹55) / video"},
-    {"Feature & Model": "Video: Kling 4.0 / Seedance 2.5 (5s)", "Bill (Credits / INR)": "115 Credits (₹115) / video"},
-    {"Feature & Model": "Music: Suno V6 (Full Song)", "Bill (Credits / INR)": "18 Credits (₹18) / song"},
+    {
+        "Feature & Model": "Chat / PDF: Gemini 4 Hydrogen",
+        "Bill (Credits / INR)": "1 Credit (₹1) / message",
+    },
+    {
+        "Feature & Model": "Voice: Gemini 3.8 Flash TTS",
+        "Bill (Credits / INR)": "2 Credits (₹2) / request",
+    },
+    {
+        "Feature & Model": "Image: Seedream 5.5",
+        "Bill (Credits / INR)": "5 Credits (₹5) / image",
+    },
+    {
+        "Feature & Model": "Image: Nano Banana 2.1",
+        "Bill (Credits / INR)": "6 Credits (₹6) / image",
+    },
+    {
+        "Feature & Model": "Image: GPT Image 2.6 Economy",
+        "Bill (Credits / INR)": "8 Credits (₹8) / image",
+    },
+    {
+        "Feature & Model": "Image: GPT Image 2 (1K)",
+        "Bill (Credits / INR)": "10 Credits (₹10) / image",
+    },
+    {
+        "Feature & Model": "Video: Grok Imagine 1.5 (480p - 5s)",
+        "Bill (Credits / INR)": "18 Credits (₹18) / video",
+    },
+    {
+        "Feature & Model": "Video: Grok Imagine 1.5 (720p - 5s)",
+        "Bill (Credits / INR)": "30 Credits (₹30) / video",
+    },
+    {
+        "Feature & Model": "Video: Google Veo 3.1 (Standard)",
+        "Bill (Credits / INR)": "45 Credits (₹45) / video",
+    },
+    {
+        "Feature & Model": "Video: Google Veo 3.1 Lite (1080p)",
+        "Bill (Credits / INR)": "50 Credits (₹50) / video",
+    },
+    {
+        "Feature & Model": "Video: Wan 3.0 (5s with Audio)",
+        "Bill (Credits / INR)": "55 Credits (₹55) / video",
+    },
+    {
+        "Feature & Model": "Video: Kling 4.0 / Seedance 2.5 (5s)",
+        "Bill (Credits / INR)": "115 Credits (₹115) / video",
+    },
+    {
+        "Feature & Model": "Music: Suno V6 (Full Song)",
+        "Bill (Credits / INR)": "18 Credits (₹18) / song",
+    },
 ]
 
 
@@ -264,10 +331,17 @@ def calculate_video_credits(
   }
 
 
-def format_bill_summary(item_label: str, credits_used: int, remaining_credits: int | None = None) -> str:
-  base = f"🧾 **Bill:** **{credits_used} Credits (₹{credits_used})** — *{item_label}*"
+def format_bill_summary(
+    item_label: str, credits_used: int, remaining_credits: int | None = None
+) -> str:
+  base = (
+      f"🧾 **Bill:** **{credits_used} Credits (₹{credits_used})** —"
+      f" *{item_label}*"
+  )
   if remaining_credits is not None:
-    base += f" | **Remaining:** {remaining_credits} Credits (₹{remaining_credits})"
+    base += (
+        f" | **Remaining:** {remaining_credits} Credits (₹{remaining_credits})"
+    )
   return base
 
 
@@ -672,10 +746,69 @@ with st.sidebar:
     st.subheader("💳 Recharge Credits")
 
     payment_gateway = st.radio(
-        "Select Payment Method:", ["Cashfree (INR)", "PayPal (USD/Global)"]
+        "Select Payment Method:",
+        [
+            "Direct UPI (QR & ID)",
+            "Cashfree (INR)",
+            "PayPal (USD/Global)",
+        ],
     )
 
-    if payment_gateway == "Cashfree (INR)":
+    if payment_gateway == "Direct UPI (QR & ID)":
+      MY_UPI_ID = "Kalathingalpalliyali@federal"
+      PAYEE_NAME = "KPSPOINT AI Studio"
+
+      st.write("**Rate:** ₹1 = 1 Credit (Minimum ₹50)")
+      upi_amount = st.number_input(
+          "Enter amount in INR (Min ₹50):",
+          min_value=50.0,
+          step=10.0,
+          value=100.0,
+          key="direct_upi_amount",
+      )
+      st.info(f"🎁 You will get: **{int(upi_amount)} Credits**")
+
+      qr_img, upi_link = generate_upi_qr(
+          MY_UPI_ID,
+          PAYEE_NAME,
+          amount=upi_amount,
+          note=f"Credits-{user_email}",
+      )
+      st.image(qr_img, caption=f"Scan & Pay ₹{int(upi_amount)}", width=210)
+
+      st.write("**UPI ID (Tap icon to copy):**")
+      st.code(MY_UPI_ID, language=None)
+
+      st.link_button(
+          f"📱 Pay ₹{int(upi_amount)} via UPI App",
+          upi_link,
+          use_container_width=True,
+      )
+
+      with st.form("upi_utr_form"):
+        utr_num = st.text_input(
+            "After payment, enter 12-digit UTR / Ref No:",
+            placeholder="e.g., 434512345678",
+        )
+        utr_sub = st.form_submit_button("Submit Payment Proof ✅")
+        if utr_sub:
+          if len(utr_num.strip()) >= 6:
+            save_chat_message(
+                user_email,
+                "user",
+                (
+                    f"[UPI PAYMENT REQUEST] Amount: ₹{int(upi_amount)} |"
+                    f" Credits: {int(upi_amount)} | UTR: {utr_num.strip()}"
+                ),
+            )
+            st.success(
+                "✅ Request submitted! Credits will be added shortly after"
+                " verification."
+            )
+          else:
+            st.warning("Please enter a valid UTR / Transaction ID!")
+
+    elif payment_gateway == "Cashfree (INR)":
       st.write(
           "**Rate:** ₹1 = 1 Credit (Minimum ₹100)\n*Supports UPI, Cards, Net"
           " Banking*"
@@ -1175,15 +1308,28 @@ elif ai_mode == "🔥 KIE.ai All-in-One Studio":
 
   elif kie_tab == "🎥 Video":
     vid_label = st.selectbox("Video Model:", list(KIE_VIDEO_MODELS.keys()))
-    v_duration = st.slider("Duration (seconds):", min_value=5, max_value=10, value=5, step=5)
+    v_duration = st.slider(
+        "Duration (seconds):", min_value=5, max_value=10, value=5, step=5
+    )
     v_res = st.selectbox("Resolution:", ["480p", "720p", "1080p"], index=1)
     v_ratio = st.selectbox("Aspect Ratio:", ["16:9", "9:16", "1:1"])
-    ref_sec = st.number_input("Reference Video Duration (sec, if any):", min_value=0, max_value=30, value=0)
+    ref_sec = st.number_input(
+        "Reference Video Duration (sec, if any):",
+        min_value=0,
+        max_value=30,
+        value=0,
+    )
 
     bill_info = calculate_video_credits(vid_label, v_duration, v_res, ref_sec)
-    st.info(f"💰 **Estimated Cost:** {bill_info['total_credits']} Credits (₹{bill_info['total_credits']})")
+    st.info(
+        f"💰 **Estimated Cost:** {bill_info['total_credits']} Credits"
+        f" (₹{bill_info['total_credits']})"
+    )
 
-    vid_prompt = st.text_input("Video Prompt:", placeholder="e.g., Slow cinematic pan across green hills")
+    vid_prompt = st.text_input(
+        "Video Prompt:",
+        placeholder="e.g., Slow cinematic pan across green hills",
+    )
 
     if st.button("Generate Video 🎬", key="kie_vid_btn"):
       if not vid_prompt.strip():
@@ -1224,7 +1370,10 @@ elif ai_mode == "🔥 KIE.ai All-in-One Studio":
   elif kie_tab == "🎵 Music":
     mus_label = st.selectbox("Music Model:", list(KIE_MUSIC_MODELS.keys()))
     mus_cfg = KIE_MUSIC_MODELS[mus_label]
-    mus_prompt = st.text_area("Song / Music Style & Lyrics Prompt:", placeholder="e.g., Melodic Malayalam acoustic song about rain")
+    mus_prompt = st.text_area(
+        "Song / Music Style & Lyrics Prompt:",
+        placeholder="e.g., Melodic Malayalam acoustic song about rain",
+    )
 
     if st.button("Generate Music 🎶", key="kie_mus_btn"):
       if not mus_prompt.strip():
@@ -1262,8 +1411,12 @@ elif ai_mode == "🎨 fal.ai Image Studio":
   st.title("🎨 fal.ai Image Studio")
   fal_cost = 6
   st.info(f"💰 **Cost:** {fal_cost} Credits (₹{fal_cost}) per image")
-  fal_prompt = st.text_input("Image Prompt:", placeholder="e.g., Minimalist architectural interior")
-  fal_ratio = st.selectbox("Aspect Ratio:", ["1:1", "16:9", "9:16", "4:3"], key="fal_ratio_sel")
+  fal_prompt = st.text_input(
+      "Image Prompt:", placeholder="e.g., Minimalist architectural interior"
+  )
+  fal_ratio = st.selectbox(
+      "Aspect Ratio:", ["1:1", "16:9", "9:16", "4:3"], key="fal_ratio_sel"
+  )
 
   if st.button("Generate with fal.ai 🖼️", key="fal_gen_btn"):
     if not fal_prompt.strip():
@@ -1298,8 +1451,12 @@ elif ai_mode == "🚀 Replicate AI Studio":
   st.title("🚀 Replicate AI Studio")
   rep_cost = 8
   st.info(f"💰 **Cost:** {rep_cost} Credits (₹{rep_cost}) per run")
-  rep_model = st.text_input("Replicate Model Slug:", value="black-forest-labs/flux-schnell")
-  rep_prompt = st.text_input("Prompt:", placeholder="e.g., Futuristic electric car in rain")
+  rep_model = st.text_input(
+      "Replicate Model Slug:", value="black-forest-labs/flux-schnell"
+  )
+  rep_prompt = st.text_input(
+      "Prompt:", placeholder="e.g., Futuristic electric car in rain"
+  )
 
   if st.button("Run on Replicate ⚡", key="rep_run_btn"):
     if not rep_prompt.strip():
@@ -1309,7 +1466,9 @@ elif ai_mode == "🚀 Replicate AI Studio":
     else:
       with st.spinner("⏳ Running model on Replicate..."):
         try:
-          kind, val = run_replicate_media(rep_model.strip(), {"prompt": rep_prompt.strip()})
+          kind, val = run_replicate_media(
+              rep_model.strip(), {"prompt": rep_prompt.strip()}
+          )
           if kind == "media_bytes":
             st.session_state.rep_media_bytes = val
             st.session_state.rep_text_out = None
@@ -1341,4 +1500,3 @@ elif ai_mode == "🧾 Bill & Models":
   st.title("🧾 Credit Rate Card & Models")
   st.write("**1 Credit = ₹1** (Minimum Cashfree Recharge: ₹100 = 100 Credits)")
   st.table(RATE_CARD_ROWS)
-
