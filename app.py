@@ -19,6 +19,115 @@ st.set_page_config(
     page_title="KPSPOINT AI Studio", page_icon="🚀", layout="centered"
 )
 
+# --- Multi-Language Translations (Auto-Detect Mobile Language) ---
+TRANSLATIONS = {
+    "en": {
+        "welcome_title": "🚀 Welcome to KPSPOINT AI Studio",
+        "welcome_sub": "Please enter your email in the sidebar to start.",
+        "login_header": "🔐 Login / Sign Up",
+        "email_label": "Enter your email to start:",
+        "login_btn": "Login 🚀",
+        "invalid_email": "Please enter a valid email!",
+        "logged_in": "Logged in:",
+        "your_credits": "💰 Your Credits (1 Credit = ₹1)",
+        "recharge_header": "💳 Recharge Credits",
+        "select_payment": "Select Payment Method:",
+        "sign_out": "Sign Out 🚪",
+        "zero_credits": (
+            "❌ You have 0 credits left! Please recharge from the sidebar to"
+            " continue."
+        ),
+        "choose_service": "Choose Service Category:",
+        "select_chat_model": "Select Chat AI Model:",
+        "chat_placeholder": (
+            "Ask anything, ask about PDF/Image, or use /kie, /fal, /rep..."
+        ),
+        "attach_popover": "📎 Attach PDF / Image / Voice",
+        "generate_img_btn": "Generate Image / Layers 🖼️",
+        "generate_vid_btn": "Generate Video 🎬",
+        "generate_mus_btn": "Generate Music 🎶",
+        "thinking": "⏳ AI is thinking...",
+    },
+    "ml": {
+        "welcome_title": "🚀 KPSPOINT AI സ്റ്റുഡിയോയിലേക്ക് സ്വാഗതം",
+        "welcome_sub": "തുടങ്ങുന്നതിനായി ഇടതുവശത്തെ സൈഡ്‌ബാറിൽ നിങ്ങളുടെ ഇമെയിൽ നൽകുക.",
+        "login_header": "🔐 ലോഗിൻ / സൈൻ അപ്പ്",
+        "email_label": "നിങ്ങളുടെ ഇമെയിൽ നൽകുക:",
+        "login_btn": "ലോഗിൻ 🚀",
+        "invalid_email": "ശരിയായ ഇമെയിൽ വിലാസം നൽകുക!",
+        "logged_in": "ലോഗിൻ ചെയ്തു:",
+        "your_credits": "💰 നിങ്ങളുടെ ക്രെഡിറ്റുകൾ (1 Credit = ₹1)",
+        "recharge_header": "💳 ക്രെഡിറ്റ് റീചാർജ് ചെയ്യുക",
+        "select_payment": "പേയ്‌മെന്റ് രീതി തിരഞ്ഞെടുക്കുക:",
+        "sign_out": "സൈൻ ഔട്ട് 🚪",
+        "zero_credits": (
+            "❌ നിങ്ങളുടെ ക്രെഡിറ്റ് തീർന്നു! തുടരാൻ സൈഡ്‌ബാറിൽ നിന്ന് റീചാർജ്"
+            " ചെയ്യുക."
+        ),
+        "choose_service": "സേവന വിഭാഗം തിരഞ്ഞെടുക്കുക:",
+        "select_chat_model": "AI മോഡൽ തിരഞ്ഞെടുക്കുക:",
+        "chat_placeholder": (
+            "എന്തും ചോദിക്കുക, PDF/Image അയക്കുക, അല്ലെങ്കിൽ /kie, /fal"
+            " ഉപയോഗിക്കുക..."
+        ),
+        "attach_popover": "📎 PDF / ഫോട്ടോ / വോയ്‌സ് അയക്കാൻ",
+        "generate_img_btn": "ഇമേജ് / ലെയറുകൾ നിർമ്മിക്കുക 🖼️",
+        "generate_vid_btn": "വീഡിയോ നിർമ്മിക്കുക 🎬",
+        "generate_mus_btn": "സംഗീതം നിർമ്മിക്കുക 🎶",
+        "thinking": "⏳ AI ചിന്തിക്കുന്നു...",
+    },
+    "ar": {
+        "welcome_title": "🚀 مرحباً بكم في استوديو KPSPOINT AI",
+        "welcome_sub": "يرجى إدخال بريدك الإلكتروني في القائمة الجانبية للبدء.",
+        "login_header": "🔐 تسجيل الدخول / إنشاء حساب",
+        "email_label": "أدخل بريدك الإلكتروني للبدء:",
+        "login_btn": "تسجيل الدخول 🚀",
+        "invalid_email": "يرجى إدخال بريد إلكتروني صحيح!",
+        "logged_in": "تم تسجيل الدخول:",
+        "your_credits": "💰 رصيدك (1 رصيد = ₹1)",
+        "recharge_header": "💳 شحن الرصيد",
+        "select_payment": "اختر طريقة الدفع:",
+        "sign_out": "تسجيل الخروج 🚪",
+        "zero_credits": (
+            "❌ لقد نفد رصيدك! يرجى إعادة الشحن من القائمة الجانبية للمتابعة."
+        ),
+        "choose_service": "اختر فئة الخدمة:",
+        "select_chat_model": "اختر نموذج الذكاء الاصطناعي:",
+        "chat_placeholder": (
+            "اسأل أي شيء، أرسل ملف PDF أو صورة، أو استخدم /kie, /fal..."
+        ),
+        "attach_popover": "📎 إرفاق PDF / صورة / صوت",
+        "generate_img_btn": "إنشاء صورة / طبقات 🖼️",
+        "generate_vid_btn": "إنشاء فيديو 🎬",
+        "generate_mus_btn": "إنشاء موسيقى 🎶",
+        "thinking": "⏳ الذكاء الاصطناعي يفكر...",
+    },
+}
+
+
+def detect_browser_language() -> str:
+  try:
+    accept_lang = st.context.headers.get("Accept-Language", "").lower()
+    if accept_lang.startswith("ar") or ",ar" in accept_lang:
+      return "ar"
+    if accept_lang.startswith("ml") or ",ml" in accept_lang:
+      return "ml"
+  except Exception:
+    pass
+  return "en"
+
+
+if "ui_lang" not in st.session_state:
+  st.session_state.ui_lang = detect_browser_language()
+
+
+def t(key: str) -> str:
+  lang_code = st.session_state.get("ui_lang", "en")
+  return TRANSLATIONS.get(lang_code, TRANSLATIONS["en"]).get(
+      key, TRANSLATIONS["en"].get(key, key)
+  )
+
+
 st.markdown(
     """
     <style>
@@ -177,7 +286,7 @@ if fal_key:
 SYSTEM_INSTRUCTION = """
 You are the AI assistant for KPSPOINT AI Studio.
 Rules:
-1. Reply in the same language or script that the user uses to ask the question (Malayalam, English, or Manglish).
+1. Reply in the exact same language or script that the user uses to ask the question (Arabic, Malayalam, English, Hindi, or Manglish).
 2. Be helpful, precise, and polite.
 """
 
@@ -405,7 +514,9 @@ def calculate_image_credits(
     num_layers: int = 1,
 ) -> int:
   cfg = KIE_IMAGE_MODELS[model_key]
-  unit_price = cfg["res_prices"].get(resolution, list(cfg["res_prices"].values())[0])
+  unit_price = cfg["res_prices"].get(
+      resolution, list(cfg["res_prices"].values())[0]
+  )
   input_total = max(0, int(num_inputs)) * cfg["input_cost"]
   if cfg["supports_layers"]:
     return (max(2, int(num_layers)) * unit_price) + input_total
@@ -499,9 +610,7 @@ def run_kie_chat(model_id: str, prompt_text: str) -> str:
   return data["choices"][0]["message"]["content"]
 
 
-def generate_gemini_text(
-    contents, model_name: str = "gemini-4-neon"
-) -> str:
+def generate_gemini_text(contents, model_name: str = "gemini-4-neon") -> str:
   try:
     if isinstance(contents, str):
       return run_kie_chat(model_name, contents)
@@ -641,7 +750,9 @@ def run_kie_task_and_download_all(
 def run_kie_task_and_download(
     model_id: str, input_payload: dict, max_wait: int = 300
 ) -> bytes:
-  files = run_kie_task_and_download_all(model_id, input_payload, max_wait=max_wait)
+  files = run_kie_task_and_download_all(
+      model_id, input_payload, max_wait=max_wait
+  )
   return files[0]
 
 
@@ -850,12 +961,24 @@ if "order_id" in query_params and "email" in query_params:
 
 # --- Sidebar UI ---
 with st.sidebar:
-  st.subheader("🔐 Login / Sign Up")
+  lang_options = {"en": "🌐 English", "ml": "🌐 മലയാളം", "ar": "🌐 العربية"}
+  chosen_lang = st.selectbox(
+      "Language / ഭാഷ / اللغة:",
+      options=list(lang_options.keys()),
+      format_func=lambda x: lang_options[x],
+      index=list(lang_options.keys()).index(st.session_state.ui_lang),
+      key="sidebar_lang_selector",
+  )
+  if chosen_lang != st.session_state.ui_lang:
+    st.session_state.ui_lang = chosen_lang
+    st.rerun()
+
+  st.subheader(t("login_header"))
   with st.form("login_form"):
     email_input = st.text_input(
-        "Enter your email to start:", value=st.session_state.user_email
+        t("email_label"), value=st.session_state.user_email
     )
-    login_submitted = st.form_submit_button("Login 🚀")
+    login_submitted = st.form_submit_button(t("login_btn"))
 
     if login_submitted:
       cleaned_email = email_input.strip().lower()
@@ -864,20 +987,20 @@ with st.sidebar:
         st.session_state.chat_loaded_for = ""
         st.rerun()
       else:
-        st.warning("Please enter a valid email!")
+        st.warning(t("invalid_email"))
 
   if st.session_state.user_email:
     user_email = st.session_state.user_email
     credits = get_user_credits(user_email)
-    st.success(f"Logged in: {user_email}")
+    st.success(f"{t('logged_in')} {user_email}")
     if credits is not None:
-      st.metric("💰 Your Credits (1 Credit = ₹1)", credits)
+      st.metric(t("your_credits"), credits)
 
     st.markdown("---")
-    st.subheader("💳 Recharge Credits")
+    st.subheader(t("recharge_header"))
 
     payment_gateway = st.radio(
-        "Select Payment Method:",
+        t("select_payment"),
         [
             "Direct UPI (QR & ID)",
             "Cashfree (INR)",
@@ -1042,7 +1165,7 @@ with st.sidebar:
           use_container_width=True,
       )
 
-    if st.button("Sign Out 🚪"):
+    if st.button(t("sign_out")):
       st.session_state.user_email = ""
       st.session_state.messages = []
       st.session_state.chat_loaded_for = ""
@@ -1061,13 +1184,11 @@ with st.sidebar:
 current_user = st.session_state.user_email
 if not current_user:
   st.markdown(
-      "<h1 style='text-align: center; color: #4F8BF9;'>🚀 Welcome to"
-      " KPSPOINT AI Studio</h1>",
+      f"<h1 style='text-align: center; color: #4F8BF9;'>{t('welcome_title')}</h1>",
       unsafe_allow_html=True,
   )
   st.markdown(
-      "<h3 style='text-align: center; color: gray;'>Please enter your email in"
-      " the sidebar to start.</h3>",
+      f"<h3 style='text-align: center; color: gray;'>{t('welcome_sub')}</h3>",
       unsafe_allow_html=True,
   )
   st.stop()
@@ -1080,14 +1201,12 @@ credits = get_user_credits(current_user)
 if credits is None:
   st.stop()
 if credits <= 0:
-  st.error(
-      "❌ You have 0 credits left! Please recharge from the sidebar to continue."
-  )
+  st.error(t("zero_credits"))
   st.stop()
 
 # --- Sticky Mode Bar ---
 ai_mode = st.radio(
-    "Choose Service Category:",
+    t("choose_service"),
     [
         "⚡ Unified Command Studio",
         "🔥 KIE.ai All-in-One Studio",
@@ -1107,7 +1226,7 @@ if st.session_state.last_bill_banner:
 if ai_mode == "⚡ Unified Command Studio":
   st.markdown("### ⚡ KPSPOINT Unified Command Bar")
   selected_chat_label = st.selectbox(
-      "Select Chat AI Model:",
+      t("select_chat_model"),
       list(KIE_CHAT_MODELS.keys()),
       key="unified_chat_model_sel",
   )
@@ -1154,7 +1273,7 @@ if ai_mode == "⚡ Unified Command Studio":
         mime="image/png",
     )
 
-  with st.popover("📎 Attach PDF / Image / Voice"):
+  with st.popover(t("attach_popover")):
     pop_pdf = st.file_uploader(
         "Upload PDF Document (AI Q&A - 3 Cr):",
         type=["pdf"],
@@ -1180,7 +1299,7 @@ if ai_mode == "⚡ Unified Command Studio":
     with col_v2:
       voice_lang_code = st.selectbox(
           "Lang:",
-          options=[("ML", "ml"), ("EN", "en")],
+          options=[("AR", "ar"), ("ML", "ml"), ("EN", "en")],
           format_func=lambda x: x[0],
           key="sel_voice_lang",
       )[1]
@@ -1221,7 +1340,7 @@ if ai_mode == "⚡ Unified Command Studio":
               ),
               (
                   "Listen to this audio and reply naturally and concisely in"
-                  " the same language (Malayalam or English)."
+                  " the exact same language (Arabic, Malayalam, or English)."
               ),
           ])
           reply_audio = (
@@ -1245,9 +1364,7 @@ if ai_mode == "⚡ Unified Command Studio":
         except Exception as e:
           st.error(f"Error: {e}")
 
-  unified_prompt = st.chat_input(
-      "Ask anything, ask about PDF/Image, or use /kie, /fal, /rep..."
-  )
+  unified_prompt = st.chat_input(t("chat_placeholder"))
 
   if unified_prompt and unified_prompt.strip():
     raw_text = unified_prompt.strip()
@@ -1348,7 +1465,7 @@ if ai_mode == "⚡ Unified Command Studio":
       if credits < chat_cost:
         st.error(f"❌ Need {chat_cost} Credits, you have {credits}.")
       else:
-        with st.spinner("⏳ AI is thinking..."):
+        with st.spinner(t("thinking")):
           try:
             st.session_state.messages.append({
                 "role": "user",
@@ -1427,7 +1544,9 @@ elif ai_mode == "🔥 KIE.ai All-in-One Studio":
   )
 
   if kie_tab == "🎨 Image & Layers":
-    img_label = st.selectbox("Image / Layer Model:", list(KIE_IMAGE_MODELS.keys()))
+    img_label = st.selectbox(
+        "Image / Layer Model:", list(KIE_IMAGE_MODELS.keys())
+    )
     img_cfg = KIE_IMAGE_MODELS[img_label]
 
     res_choices = list(img_cfg["res_prices"].keys())
@@ -1469,7 +1588,7 @@ elif ai_mode == "🔥 KIE.ai All-in-One Studio":
     )
     img_ratio = st.selectbox("Aspect Ratio:", ["16:9", "9:16", "1:1", "4:3"])
 
-    if st.button("Generate Image / Layers 🖼️", key="kie_img_btn"):
+    if st.button(t("generate_img_btn"), key="kie_img_btn"):
       if img_cfg["requires_input"] and not uploaded_ref_files:
         st.warning("Please upload at least 1 input image for this model!")
       elif not img_cfg["requires_input"] and not img_prompt.strip():
@@ -1558,7 +1677,7 @@ elif ai_mode == "🔥 KIE.ai All-in-One Studio":
         placeholder="e.g., Slow cinematic pan across green hills",
     )
 
-    if st.button("Generate Video 🎬", key="kie_vid_btn"):
+    if st.button(t("generate_vid_btn"), key="kie_vid_btn"):
       if not vid_prompt.strip():
         st.warning("Please enter a video prompt!")
       elif credits < bill_info["total_credits"]:
@@ -1602,7 +1721,7 @@ elif ai_mode == "🔥 KIE.ai All-in-One Studio":
         placeholder="e.g., Melodic Malayalam acoustic song about rain",
     )
 
-    if st.button("Generate Music 🎶", key="kie_mus_btn"):
+    if st.button(t("generate_mus_btn"), key="kie_mus_btn"):
       if not mus_prompt.strip():
         st.warning("Please enter a prompt!")
       elif credits < mus_cfg["cost"]:
@@ -1727,4 +1846,3 @@ elif ai_mode == "🧾 Bill & Models":
   st.title("🧾 Credit Rate Card & Models")
   st.write("**1 Credit = ₹1** (Minimum Direct UPI: ₹50 | Cashfree: ₹100)")
   st.table(RATE_CARD_ROWS)
-
