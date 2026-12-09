@@ -2801,22 +2801,22 @@ def render_kie_suite() -> None:
           st.error(f"Error: {e}")
   with col_u_btn2:
     if st.button(_t("upi_confirm_btn"), key="btn_confirm_upi_credits"):
-         added_cr = int(upi_amount)
-         new_bal = _add_credits(user, added_cr)
-         st.success(_t("upi_added_msg", amt=added_cr))
-        st.session_state.last_bill_banner = (
-        f"UPI Top-Up (+{added_cr} Credits) | Balance: {new_bal} Credits"
-    )
+      added_cr = int(upi_amount)
+      new_bal = _add_credits(user, added_cr)
+      st.success(_t("upi_added_msg", amt=added_cr))
+      st.session_state.last_bill_banner = (
+          f"UPI Top-Up (+{added_cr} Credits) | Balance: {new_bal} Credits"
+      )
 
-       qr_bytes = st.session_state.get("upi_qr_bytes")
-if qr_bytes:
-      st.image(qr_bytes, caption=_t("upi_qr_caption"))
-     if st.session_state.get("upi_uri_string"):
-    st.code(st.session_state["upi_uri_string"], language="text")
-      st.download_button(
-      _t("upi_dl_btn"),
-      data=qr_bytes,
-      file_name="kpspoint_ai_upi_qr.png",
-      mime="image/png",
-      key="dl_upi_qr_png",
-  )
+  qr_bytes = st.session_state.get("upi_qr_bytes")
+  if qr_bytes:
+    st.image(qr_bytes, caption=_t("upi_qr_caption"))
+    if st.session_state.get("upi_uri_string"):
+      st.code(st.session_state["upi_uri_string"], language="text")
+    st.download_button(
+        _t("upi_dl_btn"),
+        data=qr_bytes,
+        file_name="kpspoint_ai_upi_qr.png",
+        mime="image/png",
+        key="dl_upi_qr_png",
+    )
