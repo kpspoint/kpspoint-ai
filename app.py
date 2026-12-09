@@ -565,7 +565,7 @@ def extract_pdf_text(pdf_bytes: bytes, max_chars: int = 24000) -> str:
 
 def _call_gemini_generate_content(
     contents: list[dict[str, Any]],
-    model_name: str = "gemini-2.5-flash",
+    model_name: str = "gemini-3.5-flash-lite",
     system_prompt: str = "",
 ) -> str:
   gem_key = _get_gemini_api_key()
