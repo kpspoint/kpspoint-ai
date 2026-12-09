@@ -2809,12 +2809,12 @@ def render_kie_suite() -> None:
             f"UPI Top-Up (+{added_cr} Credits) | Balance: {new_bal} Credits"
         )
 
-   qr_bytes = st.session_state.get("upi_qr_bytes")
+        qr_bytes = st.session_state.get("upi_qr_bytes")
 if qr_bytes:
-  st.image(qr_bytes, caption=_t("upi_qr_caption"))
-  if st.session_state.get("upi_uri_string"):
-    st.code(st.session_state["upi_uri_string"], language="text")
-  st.download_button(
+       st.image(qr_bytes, caption=_t("upi_qr_caption"))
+       if st.session_state.get("upi_uri_string"):
+      st.code(st.session_state["upi_uri_string"], language="text")
+      st.download_button(
       _t("upi_dl_btn"),
       data=qr_bytes,
       file_name="kpspoint_ai_upi_qr.png",
