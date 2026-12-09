@@ -2799,7 +2799,7 @@ def render_kie_suite() -> None:
           st.session_state.upi_qr_bytes = qr_png
         except Exception as e:
           st.error(f"Error: {e}")
-with col_u_btn2:
+  with col_u_btn2:
   if st.button(_t("upi_confirm_btn"), key="btn_confirm_upi_credits"):
     added_cr = int(upi_amount)
     new_bal = _add_credits(user, added_cr)
