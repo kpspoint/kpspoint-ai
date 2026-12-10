@@ -1101,10 +1101,17 @@ with st.sidebar:
           st.error(msg)
 
 
-      paypal_credits = int(paypal_usd * 95)
-      st.info(f"{t['you_will_get']} **{paypal_credits} Credits**")
-      paypal_me_url = f"https://paypal.me/kpyard/{paypal_usd}"
-      st.link_button(f"Pay ${paypal_usd} via PayPal 🌍", paypal_me_url)
+         paypal_usd = st.number_input(
+        "Enter amount in USD (Min $2):",
+        min_value=2.0,
+        step=1.0,
+        value=5.0,
+    )
+    paypal_credits = int(paypal_usd * 95)
+    st.info(f"{t['you_will_get']} **{paypal_credits} Credits**")
+    paypal_me_url = f"https://paypal.me/kpyard/{paypal_usd}"
+    st.link_button(f"Pay ${paypal_usd} via PayPal 🌍", paypal_me_url)
+
 
     if st.button(t["sign_out"]):
       st.session_state.user_email = ""
