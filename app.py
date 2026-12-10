@@ -1082,7 +1082,7 @@ with st.sidebar:
           key="sb_upi_utr_input",
       )
       if st.button(t["claim_utr"], key="sb_btn_claim_utr"):
-        ok, msg = record_utr_and_credit(
+            ok, msg = record_utr_and_credit(
             email=user_email,
             amount_inr=upi_credits,
             utr=utr_val,
