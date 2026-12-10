@@ -1254,10 +1254,11 @@ elif ai_mode == t["categories"][1]:
     v_bill = calculate_video_credits(vid_preset, 5, "720p")
     if st.button(f"Generate Video ({v_bill['total_credits']} Cr)"):
       if vid_prompt:
-        vid_bytes = run_kie_task_and_download(
-            vid_cfg["id"],
-            {"prompt": vid_prompt, "duration": 5, "resolution": "720p"},
-        )
+       vid_bytes = run_kie_task_and_download(
+    vid_cfg["id"],
+    {"prompt": vid_prompt, "duration": 5, "resolution": "720p"},
+    max_wait=480,  # ഇത് ഇവിടെ ചേർക്കുക
+)
         st.session_state.kie_vid_bytes = vid_bytes
         rem = deduct_credits(current_user, v_bill["total_credits"])
         st.video(vid_bytes)
