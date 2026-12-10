@@ -163,8 +163,8 @@ CHAT_CREDIT_COST = 1
 VOICE_TTS_CREDIT_COST = 2
 
 KIE_CHAT_MODELS = {
-    "Gemini 4 Hydrogen (1 Cr / ₹1)": {"id": "gemini-4-hydrogen", "cost": 1},
-    "Gemini 4 Carbon (1 Cr / ₹1)": {"id": "gemini-4-carbon", "cost": 1},
+    "Gemini 4 Hydrogen (1 Cr / ₹1)": {"id": "gemini-4-hydrogen-openai", "cost": 1},
+    "Gemini 4 Carbon (1 Cr / ₹1)": {"id": "gemini-4-carbon-openai", "cost": 1},  
 }
 
 KIE_IMAGE_MODELS = {
