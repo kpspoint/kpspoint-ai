@@ -1088,13 +1088,13 @@ with st.sidebar:
             utr=utr_val,
             tx_ref=tx_ref_code,
         )
-     if ok:
+      if ok:
           st.success(msg)
           st.rerun()
-     else:
+      else:
           st.error(msg)
 
-    else:
+      else:
       paypal_usd = st.number_input(
           "Enter amount in USD (Min $2):",
           min_value=2.0,
