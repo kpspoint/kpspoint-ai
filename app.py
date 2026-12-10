@@ -223,12 +223,12 @@ KIE_CHAT_MODELS = {
 
 KIE_IMAGE_MODELS = {
     "Seedream 5.5 (5 Cr / ₹5)": {"id": "seedream/5-5-text-to-image", "cost": 5},
-    "Nano Banana 2.1 (6 Cr / ₹6)": {"id": "nano-banana-2-1", "cost": 6},
-    "GPT Image 2.6 Economy T2I (8 Cr / ₹8)": {
-        "id": "gpt-image-2-6/economy-text-to-image",
-        "cost": 8,
+    "Nano Banana 2.1 (6 Cr / ₹6)": {"id": "nano-banana-2", "cost": 8},
+    "GPT Image 2 Economy T2I (8 Cr / ₹8)": {
+        "id": "gpt-image-2-text-to-image",
+        "cost": 6,
     },
-    "GPT Image 2.6 Economy I2I (8 Cr / ₹8)": {
+    "GPT Image 2 Economy I2I (8 Cr / ₹8)": {
         "id": "gpt-image-2-6/economy-image-to-image",
         "cost": 8,
     },
@@ -285,11 +285,17 @@ KIE_VIDEO_MODELS = {
         "base_sec": 5,
         "default_res": "1080p",
     },
-    "Wan 3.0 (5s with Audio) (55 Cr / ₹55)": {
-        "id": "wan-3.0-video",
-        "base_credits": 55,
+    "Wan 3.0 (5s with Audio) (110 Cr / ₹110)": {
+        "id": "happywan/video-prime",
+        "base_credits": 110,
         "base_sec": 5,
         "default_res": "720p",
+
+    "Wan 3.0 (5s with Audio) (210 Cr / ₹210)": {
+        "id": "happywan/video-prime",
+        "base_credits": 210,
+        "base_sec": 5,
+        "default_res": "1080",
     },
     "Kling 4.0 / Seedance 2.5 (5s) (115 Cr / ₹115)": {
         "id": "kling-4.0",
