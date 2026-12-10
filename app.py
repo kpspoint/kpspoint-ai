@@ -1094,13 +1094,14 @@ with st.sidebar:
       else:
           st.error(msg)
 
-      else:
+         else:
       paypal_usd = st.number_input(
           "Enter amount in USD (Min $2):",
           min_value=2.0,
           step=1.0,
           value=5.0,
       )
+
       paypal_credits = int(paypal_usd * 95)
       st.info(f"{t['you_will_get']} **{paypal_credits} Credits**")
       paypal_me_url = f"https://paypal.me/kpyard/{paypal_usd}"
