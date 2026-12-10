@@ -1088,10 +1088,10 @@ with st.sidebar:
             utr=utr_val,
             tx_ref=tx_ref_code,
         )
-        if ok:
+     if ok:
           st.success(msg)
           st.rerun()
-        else:
+     else:
           st.error(msg)
 
     else:
