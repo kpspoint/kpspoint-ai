@@ -1097,8 +1097,8 @@ with st.sidebar:
         if ok:
           st.success(msg)
           st.rerun()   
-       else:
-          st.error(msg)
+        else:
+            st.error(msg)
 
 
     paypal_usd = st.number_input(
