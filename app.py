@@ -168,7 +168,7 @@ KIE_CHAT_MODELS = {
 }
 
 KIE_IMAGE_MODELS = {
-    "Seedream 5.5 (5 Cr / ₹5)": {"id": "seedream-5.5", "cost": 5},
+    "Seedream 5.5 (5 Cr / ₹5)": {"id": "seedream/5-5-text-to-image", "cost": 5},
     "Nano Banana 2.1 (6 Cr / ₹6)": {"id": "nano-banana-2.1", "cost": 6},
     "GPT Image 2.6 Economy (8 Cr / ₹8)": {"id": "gpt-image-2.6-economy", "cost": 8},
     "GPT Image 2 (1K) (10 Cr / ₹10)": {"id": "gpt-image-2", "cost": 10},
