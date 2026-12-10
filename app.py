@@ -1075,32 +1075,31 @@ with st.sidebar:
           unsafe_allow_html=True,
       )
 
-      st.markdown("---")
+          st.markdown("---")
       utr_val = st.text_input(
           t["enter_utr"],
           placeholder="e.g. 612345678901",
           key="sb_upi_utr_input",
       )
+      proof_file = st.file_uploader(
+          "Upload Payment Screenshot (PNG / JPG)",
+          type=["png", "jpg", "jpeg"],
+          key="sb_upi_proof_file",
+      )
       if st.button(t["claim_utr"], key="sb_btn_claim_utr"):
-            ok, msg = record_utr_and_credit(
+        ok, msg = submit_utr_for_verification(
             email=user_email,
             amount_inr=upi_credits,
             utr=utr_val,
             tx_ref=tx_ref_code,
+            proof_name=proof_file.name if proof_file else "",
         )
-      if ok:
+        if ok:
           st.success(msg)
           st.rerun()
-      else:
+        else:
           st.error(msg)
 
-      else:
-          paypal_usd = st.number_input(
-          "Enter amount in USD (Min $2):",
-          min_value=2.0,
-          step=1.0,
-          value=5.0,
-      )
 
       paypal_credits = int(paypal_usd * 95)
       st.info(f"{t['you_will_get']} **{paypal_credits} Credits**")
