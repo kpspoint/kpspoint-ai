@@ -863,20 +863,51 @@ def deduct_credits(email, amount):
   return new_credits
 
 
-def record_utr_and_credit(
-    email: str, amount_inr: int, utr: str, tx_ref: str = ""
+def submit_utr_for_verification(
+    email: str, amount_inr: int, utr: str, tx_ref: str = "", proof_name: str = ""
 ) -> tuple[bool, str]:
+  clean_email = (email or "").strip().lower()
   clean_utr = (utr or "").strip().upper()
+
   if len(clean_utr) < 8:
     return False, "ശരിയായ UPI UTR / Transaction ID നൽകുക."
+  if not proof_name:
+    return False, "പേയ്‌മെന്റ് സ്ക്രീൻഷോട്ട് അപ്‌ലോഡ് ചെയ്യുക."
+
+  try:
+    existing = (
+        supabase.table("upi_transactions")
+        .select("id, status")
+        .eq("utr", clean_utr)
+        .limit(1)
+        .execute()
+    )
+    if existing.data:
+      return False, f"ഈ UTR ({clean_utr}) ഇതിനകം ഉപയോഗിച്ചിട്ടുണ്ട്."
+  except Exception as e:
+    return False, f"UTR പരിശോധിക്കാൻ കഴിഞ്ഞില്ല: {e}"
 
   log_row = {
-      "email": email,
+      "email": clean_email,
       "utr": clean_utr,
-      "tx_ref": tx_ref,
+      "tx_ref": f"{tx_ref} | proof:{proof_name}".strip(" |"),
       "amount_inr": int(amount_inr),
-      "status": "credited",
+      "status": "pending",
   }
+
+  try:
+    res = supabase.table("upi_transactions").insert(log_row).execute()
+    if not res.data:
+      return False, "ഡാറ്റാബേസിൽ സേവ് ചെയ്യാൻ കഴിഞ്ഞില്ല."
+    return (
+        True,
+        "UTR-ഉം സ്ക്രീൻഷോട്ടും ലഭിച്ചു. Verification-ന് ശേഷം credits ചേർക്കും.",
+    )
+  except Exception as e:
+    if "duplicate" in str(e).lower() or "unique" in str(e).lower():
+      return False, f"ഈ UTR ({clean_utr}) ഇതിനകം ഉപയോഗിച്ചിട്ടുണ്ട്."
+    return False, f"Database error: {e}"
+
   try:
     supabase.table("upi_transactions").insert(log_row).execute()
   except Exception:
