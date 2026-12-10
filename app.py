@@ -310,7 +310,7 @@ VOICE_TTS_CREDIT_COST = 2
 
 KIE_CHAT_MODELS = {
     "Gemini 4 Neon (2 Cr / ₹2)": {
-        "id": "gemini-4-neon",
+        "id": "gemini-4-neon-openai",
         "cost": 2,
         "endpoint": "neon",
     },
