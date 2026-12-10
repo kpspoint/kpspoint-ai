@@ -121,6 +121,7 @@ replicate_token = get_secret_value("REPLICATE_API_TOKEN")
 fal_key = get_secret_value("FAL_KEY")
 supabase_url = get_secret_value("SUPABASE_URL")
 supabase_key = get_secret_value("SUPABASE_KEY")
+upi_id_secret = get_secret_value("UPI_ID") or "kpyard@ybl"  # Default UPI ID
 
 missing_keys = [
     name
@@ -600,48 +601,6 @@ for key, default in [
   if key not in st.session_state:
     st.session_state[key] = default
 
-# --- Check Payment Return from Cashfree ---
-query_params = st.query_params
-if "order_id" in query_params and "email" in query_params:
-  return_order_id = query_params["order_id"]
-  return_email = query_params["email"]
-
-  try:
-    app_id = get_secret_value("CASHFREE_APP_ID")
-    secret_key = get_secret_value("CASHFREE_SECRET_KEY")
-    if app_id and secret_key:
-      url_cf_verify = f"https://api.cashfree.com/pg/orders/{return_order_id}"
-      headers = {
-          "accept": "application/json",
-          "x-client-id": app_id,
-          "x-client-secret": secret_key,
-          "x-api-version": "2023-08-01",
-      }
-
-      response = requests.get(url_cf_verify, headers=headers, timeout=30)
-      if response.status_code == 200:
-        order_data = response.json()
-        if order_data.get("order_status") == "PAID":
-          st.session_state.user_email = return_email
-          raw_amount = order_data.get("order_amount", 100)
-          paid_amount = float(raw_amount) if raw_amount else 100.0
-          added_credits = int(paid_amount)
-
-          current_credits = get_user_credits(return_email)
-          if current_credits is not None:
-            new_credits = int(current_credits) + added_credits
-            supabase.table("subscriptions").update({"credits": new_credits}).eq(
-                "email", return_email
-            ).execute()
-            st.success(
-                f"🎉 Payment Successful! {added_credits} Credits added to your"
-                " account."
-            )
-            st.query_params.clear()
-            st.rerun()
-  except Exception as e:
-    st.error(f"Payment verification error: {e}")
-
 
 # --- Sidebar UI ---
 with st.sidebar:
@@ -672,84 +631,34 @@ with st.sidebar:
     st.subheader("💳 Recharge Credits")
 
     payment_gateway = st.radio(
-        "Select Payment Method:", ["Cashfree (INR)", "PayPal (USD/Global)"]
+        "Select Payment Method:", ["UPI (India - QR / ID)", "PayPal (Global / USD)"]
     )
 
-    if payment_gateway == "Cashfree (INR)":
+    if payment_gateway == "UPI (India - QR / ID)":
       st.write(
-          "**Rate:** ₹1 = 1 Credit (Minimum ₹100)\n*Supports UPI, Cards, Net"
-          " Banking*"
+          "**Rate:** ₹1 = 1 Credit (Minimum ₹100)\n*Scan QR or Pay via GPay/PhonePe/Paytm*"
       )
-      custom_amount = st.number_input(
+      upi_amount = st.number_input(
           "Enter amount in INR (Min ₹100):",
           min_value=100.0,
           step=10.0,
           value=100.0,
       )
-      calculated_credits = int(custom_amount)
-      st.info(f"🎁 You will get: **{calculated_credits} Credits**")
+      upi_credits = int(upi_amount)
+      st.info(f"🎁 You will get: **{upi_credits} Credits**")
 
-      if st.button(f"Pay ₹{custom_amount} via Cashfree 🚀"):
-        try:
-          app_id = get_secret_value("CASHFREE_APP_ID")
-          secret_key = get_secret_value("CASHFREE_SECRET_KEY")
-          if not app_id or not secret_key:
-            st.error("Cashfree API keys missing in Secrets.")
-          else:
-            url_cf = "https://api.cashfree.com/pg/orders"
-            headers = {
-                "accept": "application/json",
-                "content-type": "application/json",
-                "x-client-id": app_id,
-                "x-client-secret": secret_key,
-                "x-api-version": "2023-08-01",
-            }
+      st.markdown("### 📌 UPI Payment Details")
+      st.markdown(f"**UPI ID:** `{upi_id_secret}`")
 
-            order_id = f"order_{int(time.time())}"
-            app_url = "https://kpspoint-ai.streamlit.app"
+      # Generating UPI deep link QR representation or standard text
+      upi_link = f"upi://pay?pa={upi_id_secret}&pn=KPSPOINT%20AI&am={upi_amount}&cu=INR"
+      st.markdown(
+          f"👉 <a href='{upi_link}' target='_blank' style='color: #4F8BF9; font-size: 16px; font-weight: bold;'>Click here to pay via UPI App 🚀</a>",
+          unsafe_allow_html=True,
+      )
 
-            payload = {
-                "order_id": order_id,
-                "order_amount": float(custom_amount),
-                "order_currency": "INR",
-                "customer_details": {
-                    "customer_id": f"cust_{int(time.time())}",
-                    "customer_phone": "9999999999",
-                    "customer_name": user_email.split("@")[0],
-                    "customer_email": user_email,
-                },
-                "order_meta": {
-                    "return_url": (
-                        f"{app_url}/?order_id={order_id}&email={user_email}"
-                    )
-                },
-            }
-
-            response = requests.post(
-                url_cf, json=payload, headers=headers, timeout=30
-            )
-            if response.status_code in [200, 201]:
-              res_data = response.json()
-              payment_link = res_data.get("payment_link") or res_data.get(
-                  "link_url"
-              )
-              if not payment_link and "payment_session_id" in res_data:
-                payment_link = f"https://payments.cashfree.com/order/#{res_data['payment_session_id']}"
-
-              if payment_link:
-                st.success("Payment Link Generated!")
-                st.markdown(
-                    f"👉 <a href='{payment_link}' target='_blank' style='color:"
-                    " #4F8BF9; font-size: 18px; font-weight: bold;'>Click"
-                    f" here to Pay ₹{custom_amount} 🚀</a>",
-                    unsafe_allow_html=True,
-                )
-              else:
-                st.error("Payment link could not be generated!")
-            else:
-              st.error(f"Cashfree Error: {response.text}")
-        except Exception as e:
-          st.error(f"Connection Error: {e}")
+      st.markdown("---")
+      st.write("✨ **Admin Verification:** Payment ചെയ്തതിനു ശേഷം അഡ്മിനെ ബന്ധപ്പെടുകയോ താഴെ കാണുന്ന നമ്പറിൽ സ്ക്രീൻഷോട്ട് അയക്കുകയോ ചെയ്താൽ നിങ്ങളുടെ അക്കൗണ്ടിലേക്ക് ക്രഡിറ്റുകൾ ആഡ് ചെയ്തു തരുന്നതാണ്.")
 
     else:
       st.write(
@@ -1339,5 +1248,5 @@ elif ai_mode == "🚀 Replicate AI Studio":
 # ==================== BILL & MODELS ====================
 elif ai_mode == "🧾 Bill & Models":
   st.title("🧾 Credit Rate Card & Models")
-  st.write("**1 Credit = ₹1** (Minimum Cashfree Recharge: ₹100 = 100 Credits)")
+  st.write("**1 Credit = ₹1** (Recharge via UPI or PayPal)")
   st.table(RATE_CARD_ROWS)
