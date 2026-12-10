@@ -175,7 +175,13 @@ You are the AI assistant for KPSPOINT AI Studio.
 Rules:
 1. Reply in the same language or script that the user uses to ask the question (Malayalam, English, Arabic, Hindi, or Manglish).
 2. Be helpful, precise, and polite.
+3. Remember the previous messages in this conversation to give context-aware answers.
 """
+
+# --- Chat Memory Settings ---
+# 20 messages = Last 10 User + 10 Assistant turns (Standard recommended memory)
+CHAT_MEMORY_MESSAGES = 20
+CHAT_HISTORY_LOAD_LIMIT = 50
 
 # --- Multilingual UI Dictionaries ---
 TRANSLATIONS = {
@@ -528,8 +534,50 @@ supabase = init_supabase(supabase_url, supabase_key)
 genai_client = init_genai_client(gemini_api_key)
 
 
+def _format_openai_history(history: list | None, limit: int = CHAT_MEMORY_MESSAGES) -> list:
+  """Format recent chat messages into OpenAI-compatible role/content pairs."""
+  formatted = []
+  if not history:
+    return formatted
+  for msg in history[-limit:]:
+    role = msg.get("role")
+    content = (msg.get("content") or "").strip()
+    if role in ("user", "assistant") and content:
+      formatted.append({"role": role, "content": content})
+  return formatted
+
+
+def _format_gemini_contents(contents, history: list | None = None, limit: int = CHAT_MEMORY_MESSAGES):
+  """Format recent chat messages + current prompt for Google GenAI SDK."""
+  if not isinstance(contents, str):
+    return contents
+  formatted = []
+  if history:
+    for msg in history[-limit:]:
+      role = msg.get("role")
+      text = (msg.get("content") or "").strip()
+      if role in ("user", "assistant") and text:
+        gemini_role = "model" if role == "assistant" else "user"
+        formatted.append(
+            genai_types.Content(
+                role=gemini_role,
+                parts=[genai_types.Part.from_text(text=text)],
+            )
+        )
+  formatted.append(
+      genai_types.Content(
+          role="user",
+          parts=[genai_types.Part.from_text(text=contents)],
+      )
+  )
+  return formatted
+
+
 def run_kie_chat(
-    model_id: str, prompt_text: str, reasoning_effort: str = "high"
+    model_id: str,
+    prompt_text: str,
+    history: list | None = None,
+    reasoning_effort: str = "high",
 ) -> str:
   clean_kie_key = kie_api_key.strip()
   if not clean_kie_key:
@@ -539,12 +587,13 @@ def run_kie_chat(
       "Authorization": f"Bearer {clean_kie_key}",
       "Content-Type": "application/json",
   }
+  messages_payload = [{"role": "system", "content": SYSTEM_INSTRUCTION}]
+  messages_payload.extend(_format_openai_history(history))
+  messages_payload.append({"role": "user", "content": prompt_text})
+
   payload = {
       "model": model_id,
-      "messages": [
-          {"role": "system", "content": SYSTEM_INSTRUCTION},
-          {"role": "user", "content": prompt_text},
-      ],
+      "messages": messages_payload,
   }
   resp = requests.post(
       "https://api.kie.ai/v1/chat/completions",
@@ -565,12 +614,16 @@ def run_kie_chat(
 def generate_gemini_text(
     contents,
     model_name: str = "gemini-4-hydrogen",
+    history: list | None = None,
     reasoning_effort: str = "high",
 ) -> str:
   try:
     if isinstance(contents, str):
       return run_kie_chat(
-          model_name, contents, reasoning_effort=reasoning_effort
+          model_name,
+          contents,
+          history=history,
+          reasoning_effort=reasoning_effort,
       )
     response = genai_client.models.generate_content(
         model="gemini-3.5-flash-lite",
@@ -581,9 +634,10 @@ def generate_gemini_text(
     )
     return getattr(response, "text", "") or ""
   except Exception:
+    gemini_contents = _format_gemini_contents(contents, history=history)
     response = genai_client.models.generate_content(
         model="gemini-3.5-flash-lite",
-        contents=contents,
+        contents=gemini_contents,
         config=genai_types.GenerateContentConfig(
             system_instruction=SYSTEM_INSTRUCTION
         ),
@@ -844,18 +898,20 @@ def save_chat_message(email, role, content):
     pass
 
 
-def load_chat_history(email):
+def load_chat_history(email, limit: int = CHAT_HISTORY_LOAD_LIMIT):
+  """Load the latest chat messages for the user in chronological order."""
   if not email:
     return []
   try:
     res = (
         supabase.table("chat_history")
-        .select("role, content")
+        .select("id, role, content")
         .eq("email", email)
-        .order("id", desc=False)
-        .limit(40)
+        .order("id", desc=True)
+        .limit(limit)
         .execute()
     )
+    rows = list(reversed(res.data or []))
     return [
         {
             "role": row["role"],
@@ -864,10 +920,19 @@ def load_chat_history(email):
             "audio": None,
             "autoplay": False,
         }
-        for row in (res.data or [])
+        for row in rows
     ]
   except Exception:
     return []
+
+
+def clear_user_chat_history(email):
+  if not email:
+    return
+  try:
+    supabase.table("chat_history").delete().eq("email", email).execute()
+  except Exception:
+    pass
 
 
 # --- Session State Initialization ---
@@ -875,6 +940,7 @@ for key, default in [
     ("user_email", ""),
     ("chat_counter", 0),
     ("messages", []),
+    ("kie_chat_messages", []),
     ("chat_loaded_for", ""),
     ("kie_img_bytes", None),
     ("kie_vid_bytes", None),
@@ -1012,6 +1078,7 @@ with st.sidebar:
     if st.button(t["sign_out"]):
       st.session_state.user_email = ""
       st.session_state.messages = []
+      st.session_state.kie_chat_messages = []
       st.session_state.chat_loaded_for = ""
       st.rerun()
 
@@ -1049,7 +1116,17 @@ if st.session_state.last_bill_banner:
 
 # ==================== CATEGORY 1: UNIFIED STUDIO ====================
 if ai_mode == t["categories"][0]:
-  st.markdown("### ⚡ KPSPOINT Unified Command Bar")
+  col_title, col_clear = st.columns([4, 1])
+  with col_title:
+    st.markdown(
+        f"### ⚡ KPSPOINT Unified Command Bar *(Memory: Last {CHAT_MEMORY_MESSAGES} msgs)*"
+    )
+  with col_clear:
+    if st.button("🧹 Clear Chat", key="clear_unified_chat"):
+      clear_user_chat_history(current_user)
+      st.session_state.messages = []
+      st.rerun()
+
   for idx, message in enumerate(st.session_state.messages):
     with st.chat_message(message["role"]):
       if message.get("image"):
@@ -1066,6 +1143,15 @@ if ai_mode == t["categories"][0]:
     else:
       with st.spinner("⏳ AI is thinking..."):
         try:
+          # Capture recent memory BEFORE appending the current user message
+          recent_history = list(
+              st.session_state.messages[-CHAT_MEMORY_MESSAGES:]
+          )
+
+          reply_text = generate_gemini_text(
+              raw_text, history=recent_history
+          )
+
           st.session_state.messages.append({
               "role": "user",
               "content": raw_text,
@@ -1074,7 +1160,7 @@ if ai_mode == t["categories"][0]:
               "autoplay": False,
           })
           save_chat_message(current_user, "user", raw_text)
-          reply_text = generate_gemini_text(raw_text)
+
           st.session_state.messages.append({
               "role": "assistant",
               "content": reply_text,
@@ -1083,6 +1169,7 @@ if ai_mode == t["categories"][0]:
               "autoplay": False,
           })
           save_chat_message(current_user, "assistant", reply_text)
+
           rem = deduct_credits(current_user, chat_cost)
           st.session_state.last_bill_banner = format_bill_summary(
               "Unified Chat", chat_cost, rem
@@ -1097,16 +1184,51 @@ elif ai_mode == t["categories"][1]:
   kie_tab = st.tabs(["💬 AI Chat", "🎨 Images", "🎬 Video", "🎵 Music"])
 
   with kie_tab[0]:
-    c_model_label = st.selectbox(
-        "Select Chat Model:", list(KIE_CHAT_MODELS.keys())
-    )
+    c_col1, c_col2 = st.columns([4, 1])
+    with c_col1:
+      c_model_label = st.selectbox(
+          "Select Chat Model:", list(KIE_CHAT_MODELS.keys())
+      )
+    with c_col2:
+      st.write("")
+      st.write("")
+      if st.button("🧹 Clear", key="clear_kie_chat"):
+        st.session_state.kie_chat_messages = []
+        st.rerun()
+
     c_cfg = KIE_CHAT_MODELS[c_model_label]
-    chat_q = st.text_area("Enter your prompt:")
+
+    for msg in st.session_state.kie_chat_messages:
+      with st.chat_message(msg["role"]):
+        st.markdown(msg["content"])
+
+    chat_q = st.text_area("Enter your prompt:", key="kie_chat_prompt")
     if st.button(f"Send ({c_cfg['cost']} Cr)"):
-      if chat_q:
-        ans = run_kie_chat(c_cfg["id"], chat_q)
-        rem = deduct_credits(current_user, c_cfg["cost"])
-        st.markdown(ans)
+      if chat_q and chat_q.strip():
+        if credits < c_cfg["cost"]:
+          st.error(f"❌ Need {c_cfg['cost']} Credits.")
+        else:
+          with st.spinner("⏳ Thinking..."):
+            try:
+              kie_history = list(
+                  st.session_state.kie_chat_messages[-CHAT_MEMORY_MESSAGES:]
+              )
+              ans = run_kie_chat(
+                  c_cfg["id"], chat_q.strip(), history=kie_history
+              )
+              st.session_state.kie_chat_messages.append(
+                  {"role": "user", "content": chat_q.strip()}
+              )
+              st.session_state.kie_chat_messages.append(
+                  {"role": "assistant", "content": ans}
+              )
+              rem = deduct_credits(current_user, c_cfg["cost"])
+              st.session_state.last_bill_banner = format_bill_summary(
+                  c_model_label, c_cfg["cost"], rem
+              )
+              st.rerun()
+            except Exception as e:
+              st.error(f"Error: {e}")
 
   with kie_tab[1]:
     img_model_label = st.selectbox(
