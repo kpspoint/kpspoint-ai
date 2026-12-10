@@ -1075,7 +1075,7 @@ with st.sidebar:
           unsafe_allow_html=True,
       )
 
-          st.markdown("---")
+      st.markdown("---")
       utr_val = st.text_input(
           t["enter_utr"],
           placeholder="e.g. 612345678901",
