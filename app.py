@@ -121,7 +121,9 @@ replicate_token = get_secret_value("REPLICATE_API_TOKEN")
 fal_key = get_secret_value("FAL_KEY")
 supabase_url = get_secret_value("SUPABASE_URL")
 supabase_key = get_secret_value("SUPABASE_KEY")
-upi_id_secret = get_secret_value("UPI_ID") or "kpyard@ybl"  # Default UPI ID
+upi_id_secret = (
+    get_secret_value("UPI_ID") or "kalathingalpalliyali@federal"
+)  # Updated UPI ID
 
 missing_keys = [
     name
@@ -265,10 +267,18 @@ def calculate_video_credits(
   }
 
 
-def format_bill_summary(item_label: str, credits_used: int, remaining_credits: int | None = None) -> str:
-  base = f"🧾 **Bill:** **{credits_used} Credits (₹{credits_used})** — *{item_label}*"
+def format_bill_summary(
+    item_label: str, credits_used: int, remaining_credits: int | None = None
+) -> str:
+  base = (
+      f"🧾 **Bill:** **{credits_used} Credits (₹{credits_used})** —"
+      f" *{item_label}*"
+  )
   if remaining_credits is not None:
-    base += f" | **Remaining:** {remaining_credits} Credits (₹{remaining_credits})"
+    base += (
+        f" | **Remaining:** {remaining_credits} Credits"
+        f" (₹{remaining_credits})"
+    )
   return base
 
 
@@ -631,12 +641,14 @@ with st.sidebar:
     st.subheader("💳 Recharge Credits")
 
     payment_gateway = st.radio(
-        "Select Payment Method:", ["UPI (India - QR / ID)", "PayPal (Global / USD)"]
+        "Select Payment Method:",
+        ["UPI (India - QR / ID)", "PayPal (Global / USD)"],
     )
 
     if payment_gateway == "UPI (India - QR / ID)":
       st.write(
-          "**Rate:** ₹1 = 1 Credit (Minimum ₹100)\n*Scan QR or Pay via GPay/PhonePe/Paytm*"
+          "**Rate:** ₹1 = 1 Credit (Minimum ₹100)\n*Scan QR or Pay via"
+          " GPay/PhonePe/Paytm*"
       )
       upi_amount = st.number_input(
           "Enter amount in INR (Min ₹100):",
@@ -650,7 +662,6 @@ with st.sidebar:
       st.markdown("### 📌 UPI Payment Details")
       st.markdown(f"**UPI ID:** `{upi_id_secret}`")
 
-      # Generating UPI deep link QR representation or standard text
       upi_link = f"upi://pay?pa={upi_id_secret}&pn=KPSPOINT%20AI&am={upi_amount}&cu=INR"
       st.markdown(
           f"👉 <a href='{upi_link}' target='_blank' style='color: #4F8BF9; font-size: 16px; font-weight: bold;'>Click here to pay via UPI App 🚀</a>",
@@ -658,7 +669,11 @@ with st.sidebar:
       )
 
       st.markdown("---")
-      st.write("✨ **Admin Verification:** Payment ചെയ്തതിനു ശേഷം അഡ്മിനെ ബന്ധപ്പെടുകയോ താഴെ കാണുന്ന നമ്പറിൽ സ്ക്രീൻഷോട്ട് അയക്കുകയോ ചെയ്താൽ നിങ്ങളുടെ അക്കൗണ്ടിലേക്ക് ക്രഡിറ്റുകൾ ആഡ് ചെയ്തു തരുന്നതാണ്.")
+      st.write(
+          "✨ **Admin Verification:** Payment ചെയ്തതിനു ശേഷം അഡ്മിനെ"
+          " ബന്ധപ്പെടുകയോ താഴെ കാണുന്ന നമ്പറിൽ സ്ക്രീൻഷോട്ട് അയക്കുകയോ ചെയ്താൽ"
+          " നിങ്ങളുടെ അക്കൗണ്ടിലേക്ക് ക്രഡിറ്റുകൾ ആഡ് ചെയ്തു തരുന്നതാണ്."
+      )
 
     else:
       st.write(
@@ -1084,15 +1099,29 @@ elif ai_mode == "🔥 KIE.ai All-in-One Studio":
 
   elif kie_tab == "🎥 Video":
     vid_label = st.selectbox("Video Model:", list(KIE_VIDEO_MODELS.keys()))
-    v_duration = st.slider("Duration (seconds):", min_value=5, max_value=10, value=5, step=5)
+    v_duration = st.slider(
+        "Duration (seconds):", min_value=5, max_value=10, value=5, step=5
+    )
     v_res = st.selectbox("Resolution:", ["480p", "720p", "1080p"], index=1)
     v_ratio = st.selectbox("Aspect Ratio:", ["16:9", "9:16", "1:1"])
-    ref_sec = st.number_input("Reference Video Duration (sec, if any):", min_value=0, max_value=30, value=0)
+    ref_sec = st.number_input(
+        "Reference Video Duration (sec, if any):",
+        min_value=0,
+        max_value=30,
+        value=0,
+    )
 
-    bill_info = calculate_video_credits(vid_label, v_duration, v_res, ref_sec)
-    st.info(f"💰 **Estimated Cost:** {bill_info['total_credits']} Credits (₹{bill_info['total_credits']})")
+    bill_info = calculate_video_credits(
+        vid_label, v_duration, v_res, ref_sec
+    )
+    st.info(
+        f"💰 **Estimated Cost:** {bill_info['total_credits']} Credits"
+        f" (₹{bill_info['total_credits']})"
+    )
 
-    vid_prompt = st.text_input("Video Prompt:", placeholder="e.g., Slow cinematic pan across green hills")
+    vid_prompt = st.text_input(
+        "Video Prompt:", placeholder="e.g., Slow cinematic pan across green hills"
+    )
 
     if st.button("Generate Video 🎬", key="kie_vid_btn"):
       if not vid_prompt.strip():
@@ -1100,7 +1129,9 @@ elif ai_mode == "🔥 KIE.ai All-in-One Studio":
       elif credits < bill_info["total_credits"]:
         st.error(f"❌ Need {bill_info['total_credits']} Credits!")
       else:
-        with st.spinner("⏳ Generating video via KIE.ai (may take 1–3 mins)..."):
+        with st.spinner(
+            "⏳ Generating video via KIE.ai (may take 1–3 mins)..."
+        ):
           try:
             vid_bytes = run_kie_task_and_download(
                 KIE_VIDEO_MODELS[vid_label]["id"],
@@ -1133,7 +1164,10 @@ elif ai_mode == "🔥 KIE.ai All-in-One Studio":
   elif kie_tab == "🎵 Music":
     mus_label = st.selectbox("Music Model:", list(KIE_MUSIC_MODELS.keys()))
     mus_cfg = KIE_MUSIC_MODELS[mus_label]
-    mus_prompt = st.text_area("Song / Music Style & Lyrics Prompt:", placeholder="e.g., Melodic Malayalam acoustic song about rain")
+    mus_prompt = st.text_area(
+        "Song / Music Style & Lyrics Prompt:",
+        placeholder="e.g., Melodic Malayalam acoustic song about rain",
+    )
 
     if st.button("Generate Music 🎶", key="kie_mus_btn"):
       if not mus_prompt.strip():
@@ -1171,8 +1205,12 @@ elif ai_mode == "🎨 fal.ai Image Studio":
   st.title("🎨 fal.ai Image Studio")
   fal_cost = 6
   st.info(f"💰 **Cost:** {fal_cost} Credits (₹{fal_cost}) per image")
-  fal_prompt = st.text_input("Image Prompt:", placeholder="e.g., Minimalist architectural interior")
-  fal_ratio = st.selectbox("Aspect Ratio:", ["1:1", "16:9", "9:16", "4:3"], key="fal_ratio_sel")
+  fal_prompt = st.text_input(
+      "Image Prompt:", placeholder="e.g., Minimalist architectural interior"
+  )
+  fal_ratio = st.selectbox(
+      "Aspect Ratio:", ["1:1", "16:9", "9:16", "4:3"], key="fal_ratio_sel"
+  )
 
   if st.button("Generate with fal.ai 🖼️", key="fal_gen_btn"):
     if not fal_prompt.strip():
@@ -1207,8 +1245,12 @@ elif ai_mode == "🚀 Replicate AI Studio":
   st.title("🚀 Replicate AI Studio")
   rep_cost = 8
   st.info(f"💰 **Cost:** {rep_cost} Credits (₹{rep_cost}) per run")
-  rep_model = st.text_input("Replicate Model Slug:", value="black-forest-labs/flux-schnell")
-  rep_prompt = st.text_input("Prompt:", placeholder="e.g., Futuristic electric car in rain")
+  rep_model = st.text_input(
+      "Replicate Model Slug:", value="black-forest-labs/flux-schnell"
+  )
+  rep_prompt = st.text_input(
+      "Prompt:", placeholder="e.g., Futuristic electric car in rain"
+  )
 
   if st.button("Run on Replicate ⚡", key="rep_run_btn"):
     if not rep_prompt.strip():
@@ -1218,7 +1260,9 @@ elif ai_mode == "🚀 Replicate AI Studio":
     else:
       with st.spinner("⏳ Running model on Replicate..."):
         try:
-          kind, val = run_replicate_media(rep_model.strip(), {"prompt": rep_prompt.strip()})
+          kind, val = run_replicate_media(
+              rep_model.strip(), {"prompt": rep_prompt.strip()}
+          )
           if kind == "media_bytes":
             st.session_state.rep_media_bytes = val
             st.session_state.rep_text_out = None
