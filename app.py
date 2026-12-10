@@ -176,25 +176,31 @@ KIE_IMAGE_MODELS = {
 
 KIE_VIDEO_MODELS = {
     "Grok Imagine 1.5 (480p - 5s) (18 Cr / ₹18)": {
-        "id": "grok-imagine-1.5",
+        "id": "grok-imagine/image-to-video",
         "base_credits": 18,
         "base_sec": 5,
         "default_res": "480p",
     },
     "Grok Imagine 1.5 (720p - 5s) (30 Cr / ₹30)": {
-        "id": "grok-imagine-1.5",
+        "id": "grok-imagine/image-to-video",
         "base_credits": 30,
         "base_sec": 5,
         "default_res": "720p",
     },
+    "Grok Imagine 1.5 (1080p - 5s) (45 Cr / ₹45)": {
+        "id": "grok-imagine/image-to-video",
+        "base_credits": 45,
+        "base_sec": 5,
+        "default_res": "1080p",
+    },
     "Google Veo 3.1 (Standard) (45 Cr / ₹45)": {
-        "id": "veo-3.1-standard",
+        "id": "veo-3-1",
         "base_credits": 45,
         "base_sec": 5,
         "default_res": "720p",
     },
     "Google Veo 3.1 Lite (1080p) (50 Cr / ₹50)": {
-        "id": "veo-3.1-lite",
+        "id": "veo/get-1080p-video",
         "base_credits": 50,
         "base_sec": 5,
         "default_res": "1080p",
@@ -212,6 +218,7 @@ KIE_VIDEO_MODELS = {
         "default_res": "1080p",
     },
 }
+
 
 KIE_MUSIC_MODELS = {
     "Suno V6 (Full Song) (18 Cr / ₹18)": {"id": "suno-v6", "cost": 18},
