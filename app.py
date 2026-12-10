@@ -1096,12 +1096,12 @@ with st.sidebar:
         )
         if ok:
           st.success(msg)
-          st.rerun()
-        else:
+          st.rerun()   
+       else:
           st.error(msg)
 
 
-         paypal_usd = st.number_input(
+    paypal_usd = st.number_input(
         "Enter amount in USD (Min $2):",
         min_value=2.0,
         step=1.0,
