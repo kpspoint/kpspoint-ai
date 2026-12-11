@@ -9,6 +9,7 @@ from google import genai as google_genai
 from google.genai import types as genai_types
 from gtts import gTTS
 import pandas as pd
+from PIL import Image
 import qrcode
 import replicate
 import requests
@@ -128,7 +129,6 @@ supabase_key = get_secret_value("SUPABASE_ANON_KEY") or get_secret_value(
     "SUPABASE_KEY"
 )
 
-# നിങ്ങളുടെ ഒറിജിനൽ UPI ID ഇവിടെ നൽകുക (സ്പേസ് ഒഴിവാക്കിയിട്ടുണ്ട്)
 upi_id_secret = get_secret_value("UPI_ID") or "kalathingalpalliyali@federal"
 upi_payee_name = "kpspoint-ai"
 
@@ -136,8 +136,7 @@ admin_emails_raw = get_secret_value("ADMIN_EMAILS")
 ADMIN_EMAILS = {
     e.strip().lower()
     for e in (
-        admin_emails_raw
-        or "cantact@kpspoint.com,admin@kpspoint.com"  # ഇവിടെ നിങ്ങളുടെ ആക്ടീവ് മെയിൽ നൽകാം
+        admin_emails_raw or "cantact@kpspoint.com,admin@kpspoint.com"
     ).split(",")
     if e.strip()
 }
@@ -328,78 +327,14 @@ KIE_CHAT_MODELS = {
 KIE_IMAGE_MODELS = {
     "Seedream 5.5 (5 Cr / ₹5)": {"id": "seedream/5-5-text-to-image", "cost": 5},
     "Nano Banana 2.1 (6 Cr / ₹6)": {"id": "nano-banana-2", "cost": 8},
-    "GPT Image 2 Economy T2I (8 Cr / ₹8)": {
-        "id": "gpt-image-2-text-to-image",
-        "cost": 6,
-    },
-    "GPT Image 2 Economy I2I (8 Cr / ₹8)": {
-        "id": "gpt-image-2-6/economy-image-to-image",
-        "cost": 8,
-    },
-    "GPT Image 2.6 Sunburst T2I (7 Cr / ₹7)": {
-        "id": "gpt-image-2-6/sunburst-text-to-image",
-        "cost": 7,
-    },
-    "GPT Image 2 (1K) (10 Cr / ₹10)": {
-        "id": "gpt-image-2-text-to-image",
-        "cost": 10,
-    },
 }
 
 KIE_VIDEO_MODELS = {
-    "Kling 4.0 Flash (720p, 3–20s)": {
-        "id": "kling-4.0/flash-keyframe-to-video",
-        "base_credits": 14,
-        "base_sec": 1,
-        "default_res": "720p",
-    },
     "Google Veo 3.1 Lite (720P)": {
         "id": "veo-3-1",
         "base_credits": 24,
         "base_sec": 1,
         "default_res": "720p",
-    },
-    "Google Veo 3.1 Lite (1080P)": {
-        "id": "veo-3-1",
-        "base_credits": 28,
-        "base_sec": 1,
-        "default_res": "1080p",
-    },
-    "Google Veo 3.1 Lite (4K)": {
-        "id": "veo-3-1",
-        "base_credits": 118,
-        "base_sec": 1,
-        "default_res": "1080p",
-    },
-    "Grok Imagine 1.5 (480p - 5s) (18 Cr / ₹18)": {
-        "id": "grok-imagine-video-1-5-preview",
-        "base_credits": 18,
-        "base_sec": 5,
-        "default_res": "480p",
-    },
-    "Grok Imagine 1.5 (720p - 5s) (30 Cr / ₹30)": {
-        "id": "grok-imagine-video-1-5-preview",
-        "base_credits": 30,
-        "base_sec": 5,
-        "default_res": "720p",
-    },
-    "Grok Imagine 1.5 (1080p - 5s) (45 Cr / ₹45)": {
-        "id": "grok-imagine-video-1-5-preview",
-        "base_credits": 45,
-        "base_sec": 5,
-        "default_res": "1080p",
-    },
-    "Wan 3.0 (5s with Audio) (110 Cr / ₹110)": {
-        "id": "happywan/video-prime",
-        "base_credits": 110,
-        "base_sec": 5,
-        "default_res": "720p",
-    },
-    "Kling 4.0 / Seedance 2.5 (5s) (115 Cr / ₹115)": {
-        "id": "kling-4.0",
-        "base_credits": 115,
-        "base_sec": 5,
-        "default_res": "1080p",
     },
 }
 
@@ -407,40 +342,12 @@ RES_FACTORS = {"480p": 0.75, "720p": 1.0, "1080p": 1.35, "4k": 2.5}
 
 RATE_CARD_ROWS = [
     {
-        "Feature & Model": "Chat / PDF: Gemini 4 Neon",
-        "Bill (Credits / INR)": "2 Credits (₹2) / message",
-    },
-    {
-        "Feature & Model": "Chat / PDF: Gemini 4 Hydrogen / Carbon",
-        "Bill (Credits / INR)": "1 Credit (₹1) / message",
-    },
-    {
-        "Feature & Model": "Voice: Gemini 3.8 Flash TTS",
-        "Bill (Credits / INR)": "2 Credits (₹2) / request",
+        "Feature & Model": "Chat / Voice / File Analysis: Gemini Flash Lite",
+        "Bill (Credits / INR)": "1-2 Credits / request",
     },
     {
         "Feature & Model": "Image: Seedream 5.5",
         "Bill (Credits / INR)": "5 Credits (₹5) / image",
-    },
-    {
-        "Feature & Model": "Image: Nano Banana 2.1",
-        "Bill (Credits / INR)": "6 Credits (₹6) / image",
-    },
-    {
-        "Feature & Model": "Image: GPT Image 2.6 Economy (T2I / I2I)",
-        "Bill (Credits / INR)": "8 Credits (₹8) / image",
-    },
-    {
-        "Feature & Model": "Image: GPT Image 2.6 Sunburst (T2I)",
-        "Bill (Credits / INR)": "~7 Credits (₹7) / image (@ ₹95/$)",
-    },
-    {
-        "Feature & Model": "Image: GPT Image 2 (1K)",
-        "Bill (Credits / INR)": "10 Credits (₹10) / image",
-    },
-    {
-        "Feature & Model": "Music: Suno V6 (Full Song)",
-        "Bill (Credits / INR)": "18 Credits (₹18) / song",
     },
 ]
 
@@ -518,33 +425,6 @@ def _format_openai_history(
   return formatted
 
 
-def _format_gemini_contents(
-    contents, history: list | None = None, limit: int = CHAT_MEMORY_MESSAGES
-):
-  if not isinstance(contents, str):
-    return contents
-  formatted = []
-  if history:
-    for msg in history[-limit:]:
-      role = msg.get("role")
-      text = (msg.get("content") or "").strip()
-      if role in ("user", "assistant") and text:
-        gemini_role = "model" if role == "assistant" else "user"
-        formatted.append(
-            genai_types.Content(
-                role=gemini_role,
-                parts=[genai_types.Part.from_text(text=text)],
-            )
-        )
-  formatted.append(
-      genai_types.Content(
-          role="user",
-          parts=[genai_types.Part.from_text(text=contents)],
-      )
-  )
-  return formatted
-
-
 def run_kie_chat(
     model_id: str,
     prompt_text: str,
@@ -580,38 +460,39 @@ def run_kie_chat(
   return data["choices"][0]["message"]["content"]
 
 
-def generate_gemini_text(
-    contents,
-    model_name: str = "gemini-4-hydrogen",
-    history: list | None = None,
-    reasoning_effort: str = "high",
-) -> str:
+def generate_gemini_text(contents, history: list | None = None) -> str:
   try:
-    if isinstance(contents, str):
-      return run_kie_chat(
-          model_name,
-          contents,
-          history=history,
-          reasoning_effort=reasoning_effort,
+    formatted_contents = []
+    if history:
+      for msg in history[-CHAT_MEMORY_MESSAGES:]:
+        role = "model" if msg.get("role") == "assistant" else "user"
+        text = msg.get("content", "")
+        if text:
+          formatted_contents.append(
+              genai_types.Content(
+                  role=role, parts=[genai_types.Part.from_text(text=text)]
+              )
+          )
+
+    if isinstance(contents, list):
+      formatted_contents.extend(contents)
+    else:
+      formatted_contents.append(
+          genai_types.Content(
+              role="user", parts=[genai_types.Part.from_text(text=contents)]
+          )
       )
+
     response = genai_client.models.generate_content(
         model="gemini-3.5-flash-lite",
-        contents=contents,
+        contents=formatted_contents,
         config=genai_types.GenerateContentConfig(
             system_instruction=SYSTEM_INSTRUCTION
         ),
     )
     return getattr(response, "text", "") or ""
-  except Exception:
-    gemini_contents = _format_gemini_contents(contents, history=history)
-    response = genai_client.models.generate_content(
-        model="gemini-3.5-flash-lite",
-        contents=gemini_contents,
-        config=genai_types.GenerateContentConfig(
-            system_instruction=SYSTEM_INSTRUCTION
-        ),
-    )
-    return getattr(response, "text", "") or ""
+  except Exception as e:
+    return f"AI Generation Error: {e}"
 
 
 def _extract_media_url(obj) -> str | None:
@@ -648,14 +529,7 @@ def run_kie_task_and_download(
   create_url = "https://api.kie.ai/api/v1/jobs/createTask"
   payload = {"model": model_id, "input": input_payload}
   res = requests.post(create_url, json=payload, headers=headers, timeout=30)
-
-  if res.status_code == 401:
-    raise RuntimeError(
-        "KIE API Key Error (401 Unauthorized): Please verify your KIE_API_KEY in"
-        " Streamlit Secrets."
-    )
-  if res.status_code != 200:
-    raise RuntimeError(f"KIE API Error ({res.status_code}): {res.text}")
+  res.raise_for_status()
 
   res_json = res.json()
   data_obj = res_json.get("data") or res_json
@@ -688,14 +562,8 @@ def run_kie_task_and_download(
       media_url = _extract_media_url(result_raw)
       if media_url:
         break
-
     elif state in ["fail", "failed", "error"]:
-      fail_msg = (
-          poll_data.get("failMsg")
-          or poll_data.get("error")
-          or "Task failed on KIE server."
-      )
-      raise RuntimeError(f"KIE Generation Failed: {fail_msg}")
+      raise RuntimeError("KIE Task Failed on server.")
 
   if not media_url:
     raise TimeoutError("KIE task timed out.")
@@ -909,16 +777,7 @@ def load_chat_history(email, limit: int = CHAT_HISTORY_LOAD_LIMIT):
         .execute()
     )
     rows = list(reversed(res.data or []))
-    return [
-        {
-            "role": row["role"],
-            "content": row["content"],
-            "image": None,
-            "audio": None,
-            "autoplay": False,
-        }
-        for row in rows
-    ]
+    return [{"role": row["role"], "content": row["content"]} for row in rows]
   except Exception:
     return []
 
@@ -987,6 +846,23 @@ with st.sidebar:
     st.success(f"{t['logged_in']} {user_email}")
     if credits is not None:
       st.metric(t["credits_metric"], credits)
+
+    st.markdown("---")
+    st.subheader("📎 Input & Media Options")
+
+    # File Uploader (Images, PDFs, Documents)
+    uploaded_file = st.file_uploader(
+        "📁 Upload Image, PDF or File", type=["png", "jpg", "jpeg", "pdf", "txt"]
+    )
+
+    # Camera On/Off Toggle
+    enable_camera = st.checkbox("📸 Enable Camera")
+    camera_pic = None
+    if enable_camera:
+      camera_pic = st.camera_input("Take a picture")
+
+    # Audio Voice Input
+    audio_value = st.audio_input("🎙️ Record Voice Note")
 
     st.markdown("---")
     st.subheader(t["recharge_title"])
@@ -1087,7 +963,6 @@ with st.sidebar:
       st.session_state.chat_loaded_for = ""
       st.rerun()
 
-  # --- Privacy Policy Section Added in Sidebar ---
   st.markdown("---")
   with st.expander("🔒 Privacy Policy"):
     st.markdown(
@@ -1147,12 +1022,112 @@ if ai_mode == t["categories"][0]:
       st.session_state.messages = []
       st.rerun()
 
-  for idx, message in enumerate(st.session_state.messages):
+  for message in st.session_state.messages:
     with st.chat_message(message["role"]):
-      if message.get("image"):
-        st.image(message["image"], width=250)
-      if message.get("content"):
-        st.markdown(message["content"])
+      st.markdown(message["content"])
+
+  # Handle File Upload (Image, PDF, Documents)
+  if "uploaded_file" in locals() and uploaded_file is not None:
+    if st.button("Analyze Uploaded File 🚀"):
+      with st.spinner("Analyzing file with AI..."):
+        try:
+          file_bytes = uploaded_file.getvalue()
+          mime_type = uploaded_file.type
+
+          if "image" in mime_type:
+            img = Image.open(io.BytesIO(file_bytes))
+            file_part = img
+          else:
+            file_part = genai_types.Part.from_bytes(
+                data=file_bytes, mime_type=mime_type
+            )
+
+          reply_text = generate_gemini_text([
+              file_part,
+              (
+                  "Analyze this uploaded file/document/image in detail and"
+                  " explain its contents clearly in user's language."
+              ),
+          ])
+
+          user_msg = f"📁 [Uploaded File: {uploaded_file.name}]"
+          st.session_state.messages.append({"role": "user", "content": user_msg})
+          st.session_state.messages.append(
+              {"role": "assistant", "content": reply_text}
+          )
+          save_chat_message(current_user, "user", user_msg)
+          save_chat_message(current_user, "assistant", reply_text)
+
+          rem = deduct_credits(current_user, CHAT_CREDIT_COST)
+          st.session_state.last_bill_banner = format_bill_summary(
+              "File Analysis", CHAT_CREDIT_COST, rem
+          )
+          st.rerun()
+        except Exception as e:
+          st.error(f"Error processing file: {e}")
+
+  # Handle Camera Photo Submission
+  if "camera_pic" in locals() and camera_pic is not None:
+    if st.button("Analyze Camera Photo 📸"):
+      with st.spinner("Analyzing photo..."):
+        try:
+          img = Image.open(camera_pic)
+          reply_text = generate_gemini_text([
+              img,
+              (
+                  "Analyze this camera photo and provide details in user's"
+                  " language."
+              ),
+          ])
+
+          user_msg = "📸 [Camera Photo Uploaded]"
+          st.session_state.messages.append({"role": "user", "content": user_msg})
+          st.session_state.messages.append(
+              {"role": "assistant", "content": reply_text}
+          )
+          save_chat_message(current_user, "user", user_msg)
+          save_chat_message(current_user, "assistant", reply_text)
+
+          rem = deduct_credits(current_user, CHAT_CREDIT_COST)
+          st.session_state.last_bill_banner = format_bill_summary(
+              "Camera Analysis", CHAT_CREDIT_COST, rem
+          )
+          st.rerun()
+        except Exception as e:
+          st.error(f"Error processing photo: {e}")
+
+  # Handle Voice Note Submission
+  if "audio_value" in locals() and audio_value is not None:
+    if st.button("Process Voice Note 🎙️"):
+      with st.spinner("Processing voice..."):
+        try:
+          audio_bytes = audio_value.getvalue()
+          audio_part = genai_types.Part.from_bytes(
+              data=audio_bytes, mime_type="audio/wav"
+          )
+          reply_text = generate_gemini_text([
+              audio_part,
+              (
+                  "Listen to this voice message, transcribe it, and reply"
+                  " appropriately."
+              ),
+          ])
+
+          user_msg = "🎙️ [Voice Note]"
+          st.session_state.messages.append({"role": "user", "content": user_msg})
+          st.session_state.messages.append(
+              {"role": "assistant", "content": reply_text}
+          )
+          save_chat_message(current_user, "user", user_msg)
+          save_chat_message(current_user, "assistant", reply_text)
+
+          rem = deduct_credits(current_user, VOICE_TTS_CREDIT_COST)
+          st.session_state.last_bill_banner = format_bill_summary(
+              "Voice Chat", VOICE_TTS_CREDIT_COST, rem
+          )
+          st.rerun()
+        except Exception as e:
+          st.error(f"Error processing voice: {e}")
 
   unified_prompt = st.chat_input("Ask anything in any language...")
   if unified_prompt and unified_prompt.strip():
@@ -1168,22 +1143,14 @@ if ai_mode == t["categories"][0]:
           )
           reply_text = generate_gemini_text(raw_text, history=recent_history)
 
-          st.session_state.messages.append({
-              "role": "user",
-              "content": raw_text,
-              "image": None,
-              "audio": None,
-              "autoplay": False,
-          })
+          st.session_state.messages.append(
+              {"role": "user", "content": raw_text}
+          )
           save_chat_message(current_user, "user", raw_text)
 
-          st.session_state.messages.append({
-              "role": "assistant",
-              "content": reply_text,
-              "image": None,
-              "audio": None,
-              "autoplay": False,
-          })
+          st.session_state.messages.append(
+              {"role": "assistant", "content": reply_text}
+          )
           save_chat_message(current_user, "assistant", reply_text)
 
           rem = deduct_credits(current_user, chat_cost)
