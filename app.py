@@ -1342,36 +1342,38 @@ elif ai_mode == t["categories"][1]:
     )
     vid_cfg = KIE_VIDEO_MODELS[vid_preset]
     vid_prompt = st.text_area("Video Prompt:")
-    vid_dur = st.selectbox("Duration (sec)", [4, 5, 6, 8], index=1)
+
+    # Customer can select duration (4, 6, 8 sec or 5 sec)
+    vid_dur = st.selectbox("Select Duration (Seconds):", [4, 6, 8, 5], index=0)
+
     v_bill = calculate_video_credits(vid_preset, int(vid_dur), "720p")
     if st.button(f"Generate Video ({v_bill['total_credits']} Cr)"):
       if vid_prompt:
-        vid_bytes = run_kie_task_and_download(
-            vid_cfg["id"],
-            {
-                "prompt": vid_prompt,
-                "duration": int(vid_dur),
-                "resolution": "720p",
-            },
-            max_wait=480,
-        )
+        if credits < v_bill["total_credits"]:
+          st.error(f"❌ Need {v_bill['total_credits']} Credits.")
+        else:
+          with st.spinner("⏳ Generating Video... (This may take a minute)"):
+            try:
+              vid_bytes = run_kie_task_and_download(
+                  vid_cfg["id"],
+                  {
+                      "prompt": vid_prompt,
+                      "duration": int(vid_dur),
+                      "resolution": "720p",
+                  },
+                  max_wait=480,
+              )
+              st.session_state.kie_vid_bytes = vid_bytes
+              rem = deduct_credits(current_user, v_bill["total_credits"])
+              st.session_state.last_bill_banner = format_bill_summary(
+                  f"{vid_preset} ({vid_dur}s)", v_bill["total_credits"], rem
+              )
+              st.rerun()
+            except Exception as e:
+              st.error(f"Error generating video: {e}")
 
-
-
-      if vid_prompt:
-        vid_bytes = run_kie_task_and_download(
-            vid_cfg["id"],
-            {
-                "prompt": vid_prompt,
-                "duration": int(vid_dur),
-                "resolution": "720p",
-            },
-            max_wait=480,
-        )
-        st.session_state.kie_vid_bytes = vid_bytes
-        rem = deduct_credits(current_user, v_bill["total_credits"])
-        st.video(vid_bytes)
-
+    if st.session_state.kie_vid_bytes:
+      st.video(st.session_state.kie_vid_bytes)
 
   with kie_tab[3]:
     m_prompt = st.text_area("Music Prompt:")
