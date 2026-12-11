@@ -815,14 +815,14 @@ def deduct_credits(email, amount):
 
 
 def submit_utr_for_verification(
-    email: str, amount_inr: int, utr: str, tx_ref: str = "", proof_name: str = ""
+    email: str, amount_inr: int, utr: str, tx_ref: str = "", proof_file=None
 ) -> tuple[bool, str]:
   clean_email = (email or "").strip().lower()
   clean_utr = (utr or "").strip().upper()
 
   if len(clean_utr) < 8:
     return False, "ശരിയായ UPI UTR / Transaction ID നൽകുക."
-  if not proof_name:
+  if not proof_file:
     return False, "പേയ്‌മെന്റ് സ്ക്രീൻഷോട്ട് അപ്‌ലോഡ് ചെയ്യുക."
 
   try:
@@ -838,12 +838,29 @@ def submit_utr_for_verification(
   except Exception as e:
     return False, f"UTR പരിശോധിക്കാൻ കഴിഞ്ഞില്ല: {e}"
 
+  # --- Supabase Storage-ലേക്ക് സ്ക്രീൻഷോട്ട് അപ്‌ലോഡ് ചെയ്യുക ---
+  proof_url = ""
+  try:
+    file_bytes = proof_file.getvalue()
+    file_name = f"{clean_utr}_{proof_file.name}"
+
+    # Supabase Bucket പേര് 'payment-proofs' എന്ന് നൽകുക
+    supabase.storage.from_("payment-proofs").upload(
+        file_name, file_bytes, {"file-options": {"contentType": proof_file.type}}
+    )
+
+    public_url_res = supabase.storage.from_("payment-proofs").get_public_url(file_name)
+    proof_url = public_url_res if isinstance(public_url_res, str) else public_url_res.get("publicURL", "")
+  except Exception as e:
+    return False, f"സ്ക്രീൻഷോട്ട് അപ്‌ലോഡ് പരാജയപ്പെട്ടു: {e}"
+
   log_row = {
       "email": clean_email,
       "utr": clean_utr,
-      "tx_ref": f"{tx_ref} | proof:{proof_name}".strip(" |"),
+      "tx_ref": tx_ref,
       "amount_inr": int(amount_inr),
       "status": "pending",
+      "proof_url": proof_url,  # സ്ക്രീൻഷോട്ട് ലിങ്ക് ഡാറ്റാബേസിൽ സേവ് ചെയ്യുന്നു
   }
 
   try:
@@ -852,7 +869,7 @@ def submit_utr_for_verification(
       return False, "ഡാറ്റാബേസിൽ സേവ് ചെയ്യാൻ കഴിഞ്ഞില്ല."
     return (
         True,
-        "UTR-ഉം സ്ക്രീൻഷോട്ടും ലഭിച്ചു. Verification-ന് ശേഷം credits ചേർക്കും.",
+        "UTR-ഉം സ്ക്രീൻഷോട്ടും വിജയകരമായി സമർപ്പിച്ചു. Verification-നു ശേഷം credits ലഭിക്കും.",
     )
   except Exception as e:
     if "duplicate" in str(e).lower() or "unique" in str(e).lower():
@@ -1028,17 +1045,13 @@ with st.sidebar:
       )
 
       if st.button(t["claim_utr"], key="sb_btn_claim_utr"):
-        if utr_val:
+        if utr_val and proof_file:
           ok, msg = submit_utr_for_verification(
               email=user_email,
               amount_inr=upi_credits,
               utr=utr_val,
               tx_ref=tx_ref_code,
-              proof_name=(
-                  proof_file.name
-                  if "proof_file" in locals() and proof_file
-                  else ""
-              ),
+              proof_file=proof_file,
           )
           if ok:
             st.success(msg)
@@ -1046,7 +1059,7 @@ with st.sidebar:
           else:
             st.error(msg)
         else:
-          st.warning("Please enter a valid UTR number.")
+          st.warning("ദയവായി UTR നമ്പറും പേയ്‌മെന്റ് സ്ക്രീൻഷോട്ടും നൽകുക.")
 
     paypal_usd = st.number_input(
         "Enter amount in USD (Min $2):",
