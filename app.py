@@ -17,7 +17,7 @@ from supabase import Client, create_client
 
 # --- Page Configuration & Styling ---
 st.set_page_config(
-    page_title="KPSPOINT AI Studio", page_icon="🚀", layout="centered"
+    page_title="KPSPOINT AI Studio", page_icon="logo.png", layout="centered"
 )
 
 st.markdown(
