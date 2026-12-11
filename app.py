@@ -718,10 +718,26 @@ def generate_fal_image_bytes(prompt_text: str, aspect_ratio: str) -> bytes:
   response = requests.post(endpoint, json=payload, headers=headers, timeout=300)
   response.raise_for_status()
   result = response.json()
+
   images = result.get("images") or []
-  image_response = requests.get(images[0]["url"], timeout=120)
+  if not images:
+    raise RuntimeError(f"No images returned in response: {result}")
+
+  first_item = images[0]
+  if isinstance(first_item, str):
+    img_url = first_item
+  elif isinstance(first_item, dict):
+    img_url = first_item.get("url") or first_item.get("image_url")
+  else:
+    img_url = None
+
+  if not img_url or not isinstance(img_url, str) or not img_url.startswith("http"):
+    raise RuntimeError(f"Invalid image URL in response: {result}")
+
+  image_response = requests.get(img_url, timeout=120)
   image_response.raise_for_status()
   return image_response.content
+
 
 
 def run_replicate_media(model_slug: str, input_dict: dict):
