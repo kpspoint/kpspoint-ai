@@ -129,7 +129,7 @@ supabase_key = get_secret_value("SUPABASE_ANON_KEY") or get_secret_value(
 )
 
 upi_id_secret = (
-    get_secret_value("UPI_ID") or "kalathingal palliyali@federal"
+    get_secret_value("UPI_ID") or "kalathingalpalliyali@federal"
 )
 upi_payee_name = "kpspoint-ai"
 
@@ -138,7 +138,7 @@ ADMIN_EMAILS = {
     e.strip().lower()
     for e in (
         admin_emails_raw
-        or "kalathingalpalliyali@gmail.com,admin@kpspoint.com"
+        or "cantact@kpspoint.com,admin@kpspoint.com"
     ).split(",")
     if e.strip()
 }
