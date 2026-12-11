@@ -1340,16 +1340,22 @@ elif ai_mode == t["categories"][1]:
     vid_preset = st.selectbox(
         "Select Video Model:", list(KIE_VIDEO_MODELS.keys())
     )
-    vid_cfg = KIE_VIDEO_MODELS[vid_preset]
+       vid_cfg = KIE_VIDEO_MODELS[vid_preset]
     vid_prompt = st.text_area("Video Prompt:")
-    v_bill = calculate_video_credits(vid_preset, 5, "720p")
+    vid_dur = st.selectbox("Duration (sec)", [4, 5, 6, 8], index=1)
+    v_bill = calculate_video_credits(vid_preset, int(vid_dur), "720p")
     if st.button(f"Generate Video ({v_bill['total_credits']} Cr)"):
- if vid_prompt:
-    vid_bytes = run_kie_task_and_download(
-      vid_cfg["id"],
-      {"prompt": vid_prompt, "duration": int(vid_dur), "resolution": "720p"},
-      max_wait=480,
-  )
+      if vid_prompt:
+        vid_bytes = run_kie_task_and_download(
+            vid_cfg["id"],
+            {
+                "prompt": vid_prompt,
+                "duration": int(vid_dur),
+                "resolution": "720p",
+            },
+            max_wait=480,
+        )
+
 
 
 vid_bytes = run_kie_task_and_download(
