@@ -128,7 +128,6 @@ supabase_key = get_secret_value("SUPABASE_ANON_KEY") or get_secret_value(
     "SUPABASE_KEY"
 )
 
-# Requested UPI ID and Payee Name
 upi_id_secret = (
     get_secret_value("UPI_ID") or "kalathingal palliyali@federal"
 )
@@ -163,7 +162,6 @@ if missing_keys:
   )
   st.stop()
 
-# --- Environment & Cached Clients Configuration ---
 os.environ["GEMINI_API_KEY"] = gemini_api_key
 if replicate_token:
   os.environ["REPLICATE_API_TOKEN"] = replicate_token
@@ -178,12 +176,9 @@ Rules:
 3. Remember the previous messages in this conversation to give context-aware answers.
 """
 
-# --- Chat Memory Settings ---
-# 20 messages = Last 10 User + 10 Assistant turns (Standard recommended memory)
 CHAT_MEMORY_MESSAGES = 20
 CHAT_HISTORY_LOAD_LIMIT = 50
 
-# --- Multilingual UI Dictionaries ---
 TRANSLATIONS = {
     "English": {
         "login_title": "🔐 Login / Sign Up",
@@ -307,7 +302,6 @@ TRANSLATIONS = {
     },
 }
 
-# --- Endpoints & Rate Constants (₹95 / USD, 1 Credit = ₹1) ---
 USD_TO_INR_RATE = 95.0
 DEFAULT_MARKUP_MULT = 1.65
 
@@ -410,16 +404,7 @@ KIE_VIDEO_MODELS = {
     },
 }
 
-KIE_MUSIC_MODELS = {
-    "Suno V6 (Full Song) (18 Cr / ₹18)": {"id": "suno-v6", "cost": 18},
-}
-
-RES_FACTORS = {
-    "480p": 0.75,
-    "720p": 1.0,
-    "1080p": 1.35,
-    "4k": 2.5,
-}
+RES_FACTORS = {"480p": 0.75, "720p": 1.0, "1080p": 1.35, "4k": 2.5}
 
 RATE_CARD_ROWS = [
     {
@@ -459,20 +444,6 @@ RATE_CARD_ROWS = [
         "Bill (Credits / INR)": "18 Credits (₹18) / song",
     },
 ]
-
-
-def _validate_https_image_url(image_url: str) -> str:
-  clean_url = (image_url or "").strip()
-  if not clean_url.startswith("https://"):
-    raise ValueError(
-        "Please provide a valid public HTTPS image URL (.png or .jpg)."
-    )
-  lower_url = clean_url.lower().split("?")[0]
-  if lower_url.endswith((".webp", ".heic", ".avif", ".svg")):
-    raise ValueError(
-        "Unsupported image format (.webp/.heic). Use a .png or .jpg HTTPS URL."
-    )
-  return clean_url
 
 
 def calculate_video_credits(
@@ -534,8 +505,9 @@ supabase = init_supabase(supabase_url, supabase_key)
 genai_client = init_genai_client(gemini_api_key)
 
 
-def _format_openai_history(history: list | None, limit: int = CHAT_MEMORY_MESSAGES) -> list:
-  """Format recent chat messages into OpenAI-compatible role/content pairs."""
+def _format_openai_history(
+    history: list | None, limit: int = CHAT_MEMORY_MESSAGES
+) -> list:
   formatted = []
   if not history:
     return formatted
@@ -547,8 +519,9 @@ def _format_openai_history(history: list | None, limit: int = CHAT_MEMORY_MESSAG
   return formatted
 
 
-def _format_gemini_contents(contents, history: list | None = None, limit: int = CHAT_MEMORY_MESSAGES):
-  """Format recent chat messages + current prompt for Google GenAI SDK."""
+def _format_gemini_contents(
+    contents, history: list | None = None, limit: int = CHAT_MEMORY_MESSAGES
+):
   if not isinstance(contents, str):
     return contents
   formatted = []
@@ -591,10 +564,7 @@ def run_kie_chat(
   messages_payload.extend(_format_openai_history(history))
   messages_payload.append({"role": "user", "content": prompt_text})
 
-  payload = {
-      "model": model_id,
-      "messages": messages_payload,
-  }
+  payload = {"model": model_id, "messages": messages_payload}
   resp = requests.post(
       "https://api.kie.ai/v1/chat/completions",
       json=payload,
@@ -774,28 +744,11 @@ def make_upi_qr_png(upi_uri: str) -> bytes:
   return buf.getvalue()
 
 
-def text_to_speech_bytes(text: str, lang: str = "ml"):
-  try:
-    clean_text = text.replace("*", "").replace("#", "").strip()
-    if not clean_text:
-      return None
-    tts = gTTS(text=clean_text, lang=lang, slow=False)
-    fp = io.BytesIO()
-    tts.write_to_fp(fp)
-    fp.seek(0)
-    return fp.getvalue()
-  except Exception:
-    return None
-
-
 def generate_fal_image_bytes(prompt_text: str, aspect_ratio: str) -> bytes:
   if not fal_key:
     raise ValueError("FAL_KEY is missing.")
   endpoint = "https://fal.run/fal-ai/nano-banana-2"
-  headers = {
-      "Authorization": f"Key {fal_key}",
-      "Content-Type": "application/json",
-  }
+  headers = {"Authorization": f"Key {fal_key}", "Content-Type": "application/json"}
   payload = {
       "prompt": prompt_text,
       "aspect_ratio": aspect_ratio,
@@ -803,9 +756,7 @@ def generate_fal_image_bytes(prompt_text: str, aspect_ratio: str) -> bytes:
       "output_format": "png",
       "resolution": "1K",
   }
-  response = requests.post(
-      endpoint, json=payload, headers=headers, timeout=300
-  )
+  response = requests.post(endpoint, json=payload, headers=headers, timeout=300)
   response.raise_for_status()
   result = response.json()
   images = result.get("images") or []
@@ -908,15 +859,6 @@ def submit_utr_for_verification(
       return False, f"ഈ UTR ({clean_utr}) ഇതിനകം ഉപയോഗിച്ചിട്ടുണ്ട്."
     return False, f"Database error: {e}"
 
-  try:
-    supabase.table("upi_transactions").insert(log_row).execute()
-  except Exception:
-    pass
-
-  added_cr = max(1, int(amount_inr))
-  new_bal = add_user_credits(email, added_cr)
-  return True, f"✅ {added_cr} Credits added! New Balance: {new_bal}"
-
 
 def save_chat_message(email, role, content):
   if not email or not content:
@@ -930,7 +872,6 @@ def save_chat_message(email, role, content):
 
 
 def load_chat_history(email, limit: int = CHAT_HISTORY_LOAD_LIMIT):
-  """Load the latest chat messages for the user in chronological order."""
   if not email:
     return []
   try:
@@ -989,7 +930,6 @@ for key, default in [
 
 # --- Sidebar UI with Language Selector ---
 with st.sidebar:
-  # Language Selector
   selected_lang = st.selectbox(
       "🌐 Choose Language / ഭാഷ / لغة / भाषा",
       ["English", "Malayalam", "Arabic", "Hindi"],
@@ -1086,43 +1026,46 @@ with st.sidebar:
           type=["png", "jpg", "jpeg"],
           key="sb_upi_proof_file",
       )
-     # UTR Submission Section
-if st.button(t["claim_utr"], key="sb_btn_claim_utr"):
-    if utr_val:  # UTR വെറുതെയാണോ എന്ന് പരിശോധിക്കാൻ
-        ok, msg = submit_utr_for_verification(
-            email=user_email,
-            amount_inr=upi_credits,
-            utr=utr_val,
-            tx_ref=tx_ref_code,
-            proof_name=proof_file.name if 'proof_file' in locals() and proof_file else "",
-        )
-        if ok:
+
+      if st.button(t["claim_utr"], key="sb_btn_claim_utr"):
+        if utr_val:
+          ok, msg = submit_utr_for_verification(
+              email=user_email,
+              amount_inr=upi_credits,
+              utr=utr_val,
+              tx_ref=tx_ref_code,
+              proof_name=(
+                  proof_file.name
+                  if "proof_file" in locals() and proof_file
+                  else ""
+              ),
+          )
+          if ok:
             st.success(msg)
-            st.rerun()   
-        else:
+            st.rerun()
+          else:
             st.error(msg)
-    else:
-        st.warning("Please enter a valid UTR number.")
+        else:
+          st.warning("Please enter a valid UTR number.")
 
-# PayPal Section
-paypal_usd = st.number_input(
-    "Enter amount in USD (Min $2):",
-    min_value=2.0,
-    step=1.0,
-    value=5.0,
-)
-paypal_credits = int(paypal_usd * 95)
-st.info(f"{t['you_will_get']} **{paypal_credits} Credits**")
-paypal_me_url = f"https://paypal.me/kpyard/{paypal_usd}"
-st.link_button(f"Pay ${paypal_usd} via PayPal 🌍", paypal_me_url)
+    paypal_usd = st.number_input(
+        "Enter amount in USD (Min $2):",
+        min_value=2.0,
+        step=1.0,
+        value=5.0,
+    )
+    paypal_credits = int(paypal_usd * 95)
+    st.info(f"{t['you_will_get']} **{paypal_credits} Credits**")
+    paypal_me_url = f"https://paypal.me/kpyard/{paypal_usd}"
+    st.link_button(f"Pay ${paypal_usd} via PayPal 🌍", paypal_me_url)
 
-# Sign Out Section
-if st.button(t["sign_out"]):
-    st.session_state.user_email = ""
-    st.session_state.messages = []
-    st.session_state.kie_chat_messages = []
-    st.session_state.chat_loaded_for = ""
-    st.rerun()
+    if st.button(t["sign_out"]):
+      st.session_state.user_email = ""
+      st.session_state.messages = []
+      st.session_state.kie_chat_messages = []
+      st.session_state.chat_loaded_for = ""
+      st.rerun()
+
 # --- Main App UI ---
 current_user = st.session_state.user_email
 t = TRANSLATIONS[st.session_state.selected_lang]
@@ -1160,7 +1103,8 @@ if ai_mode == t["categories"][0]:
   col_title, col_clear = st.columns([4, 1])
   with col_title:
     st.markdown(
-        f"### ⚡ KPSPOINT Unified Command Bar *(Memory: Last {CHAT_MEMORY_MESSAGES} msgs)*"
+        f"### ⚡ KPSPOINT Unified Command Bar *(Memory: Last"
+        f" {CHAT_MEMORY_MESSAGES} msgs)*"
     )
   with col_clear:
     if st.button("🧹 Clear Chat", key="clear_unified_chat"):
@@ -1184,14 +1128,10 @@ if ai_mode == t["categories"][0]:
     else:
       with st.spinner("⏳ AI is thinking..."):
         try:
-          # Capture recent memory BEFORE appending the current user message
           recent_history = list(
               st.session_state.messages[-CHAT_MEMORY_MESSAGES:]
           )
-
-          reply_text = generate_gemini_text(
-              raw_text, history=recent_history
-          )
+          reply_text = generate_gemini_text(raw_text, history=recent_history)
 
           st.session_state.messages.append({
               "role": "user",
@@ -1295,14 +1235,14 @@ elif ai_mode == t["categories"][1]:
     v_bill = calculate_video_credits(vid_preset, 5, "720p")
     if st.button(f"Generate Video ({v_bill['total_credits']} Cr)"):
       if vid_prompt:
-       vid_bytes = run_kie_task_and_download(
-    vid_cfg["id"],
-    {"prompt": vid_prompt, "duration": 5, "resolution": "720p"},
-    max_wait=480,  # ഇത് ഇവിടെ ചേർക്കുക
-    )
-    st.session_state.kie_vid_bytes = vid_bytes
-    rem = deduct_credits(current_user, v_bill["total_credits"])
-    st.video(vid_bytes)
+        vid_bytes = run_kie_task_and_download(
+            vid_cfg["id"],
+            {"prompt": vid_prompt, "duration": 5, "resolution": "720p"},
+            max_wait=480,
+        )
+        st.session_state.kie_vid_bytes = vid_bytes
+        rem = deduct_credits(current_user, v_bill["total_credits"])
+        st.video(vid_bytes)
 
   with kie_tab[3]:
     m_prompt = st.text_area("Music Prompt:")
