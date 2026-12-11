@@ -94,7 +94,7 @@ st.markdown(
 st.markdown(
     """
     <div class="kps-header">
-        <span class="kps-logo">logo.png KPSPOINT AI Studio</span>
+        <span class="logo.png"> KPSPOINT AI Studio</span>
     </div>
 """,
     unsafe_allow_html=True,
