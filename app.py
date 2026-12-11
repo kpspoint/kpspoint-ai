@@ -251,14 +251,14 @@ TRANSLATIONS = {
         "upi_option": "UPI (الهند - رمز الاستجابة السريعة / المعرف)",
         "paypal_option": "باي بال (عالمي / دولار أمريكي)",
         "upi_instructions": (
-            "**المعدل:** 1 روبية = 1 رصيد (الحد الأدنى 100 روبية)\n*امح مسح رمز"
+            "**المعدل:** 1 روبية = 1 رصيد (الحد الأدنى 100 روبية)\n*امسح رمز"
             " الاستجابة السريعة أو الدفع عبر GPay/PhonePe*"
         ),
         "upi_amount_label": "أدخل المبلغ بالروبية الهندية (الحد الأدنى 100):",
         "you_will_get": "🎁 سوف تحصل على:",
         "upi_details_header": "📌 تفاصيل دفع UPI ورمز الاستجابة السريعة",
         "download_qr": "📥 تنزيل رمز الاستجابة السريعة",
-        "pay_upi_app": "انقر هنا الدفع عبر تطبيق UPI 🚀",
+        "pay_upi_app": "انقر هنا للدفع عبر تطبيق UPI 🚀",
         "enter_utr": "أدخل رقم UTR أو مرجع الدفع بعد التحويل:",
         "claim_utr": "⚡ المطالبة بالرصيد باستخدام UTR",
         "sign_out": "تسجيل الخروج 🚪",
@@ -838,13 +838,11 @@ def submit_utr_for_verification(
   except Exception as e:
     return False, f"UTR പരിശോധിക്കാൻ കഴിഞ്ഞില്ല: {e}"
 
-  # --- Supabase Storage-ലേക്ക് സ്ക്രീൻഷോട്ട് അപ്‌ലോഡ് ചെയ്യുക ---
   proof_url = ""
   try:
     file_bytes = proof_file.getvalue()
     file_name = f"{clean_utr}_{proof_file.name}"
 
-    # Supabase upload-ൽ ഫയൽ ബൈറ്റ്സും കണ്ടന്റ് ടൈപ്പും കൃത്യമായി നൽകുന്നു
     supabase.storage.from_("payment-proofs").upload(
         path=file_name,
         file=file_bytes,
@@ -860,49 +858,6 @@ def submit_utr_for_verification(
 
   except Exception as e:
     return False, f"സ്ക്രീൻഷോട്ട് അപ്‌ലോഡ് പരാജയപ്പെട്ടു: {e}"
-
-  log_row = {
-      "email": clean_email,
-      "utr": clean_utr,
-      "tx_ref": tx_ref,
-      "amount_inr": int(amount_inr),
-      "status": "pending",
-      "proof_url": proof_url,  
-  }
-
-  try:
-    res = supabase.table("upi_transactions").insert(log_row).execute()
-    if not res.data:
-      return False, "ഡാറ്റാബേസിൽ സേവ് ചെയ്യാൻ കഴിഞ്ഞില്ല."
-    return (
-        True,
-        "UTR-ഉം സ്ക്രീൻഷോട്ടും വിജയകരമായി സമർപ്പിച്ചു. Verification-നു ശേഷം credits ലഭിക്കും.",
-    )
-  except Exception as e:
-    if "duplicate" in str(e).lower() or "unique" in str(e).lower():
-      return False, f"ഈ UTR ({clean_utr}) ഇതിനകം ഉപയോഗിച്ചിട്ടുണ്ട്."
-    return False, f"Database error: {e}"
-  log_row = {
-      "email": clean_email,
-      "utr": clean_utr,
-      "tx_ref": tx_ref,
-      "amount_inr": int(amount_inr),
-      "status": "pending",
-      "proof_url": proof_url,  
-  }
-
-  try:
-    res = supabase.table("upi_transactions").insert(log_row).execute()
-    if not res.data:
-      return False, "ഡാറ്റാബേസിൽ സേവ് ചെയ്യാൻ കഴിഞ്ഞില്ല."
-    return (
-        True,
-        "UTR-ഉം സ്ക്രീൻഷോട്ടും വിജയകരമായി സമർപ്പിച്ചു. Verification-നു ശേഷം credits ലഭിക്കും.",
-    )
-  except Exception as e:
-    if "duplicate" in str(e).lower() or "unique" in str(e).lower():
-      return False, f"ഈ UTR ({clean_utr}) ഇതിനകം ഉപയോഗിച്ചിട്ടുണ്ട്."
-    return False, f"Database error: {e}"
 
   log_row = {
       "email": clean_email,
