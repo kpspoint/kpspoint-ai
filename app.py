@@ -1086,40 +1086,43 @@ with st.sidebar:
           type=["png", "jpg", "jpeg"],
           key="sb_upi_proof_file",
       )
-      if st.button(t["claim_utr"], key="sb_btn_claim_utr"):
+     # UTR Submission Section
+if st.button(t["claim_utr"], key="sb_btn_claim_utr"):
+    if utr_val:  # UTR വെറുതെയാണോ എന്ന് പരിശോധിക്കാൻ
         ok, msg = submit_utr_for_verification(
             email=user_email,
             amount_inr=upi_credits,
             utr=utr_val,
             tx_ref=tx_ref_code,
-            proof_name=proof_file.name if proof_file else "",
+            proof_name=proof_file.name if 'proof_file' in locals() and proof_file else "",
         )
         if ok:
-          st.success(msg)
-          st.rerun()   
+            st.success(msg)
+            st.rerun()   
         else:
             st.error(msg)
+    else:
+        st.warning("Please enter a valid UTR number.")
 
+# PayPal Section
+paypal_usd = st.number_input(
+    "Enter amount in USD (Min $2):",
+    min_value=2.0,
+    step=1.0,
+    value=5.0,
+)
+paypal_credits = int(paypal_usd * 95)
+st.info(f"{t['you_will_get']} **{paypal_credits} Credits**")
+paypal_me_url = f"https://paypal.me/kpyard/{paypal_usd}"
+st.link_button(f"Pay ${paypal_usd} via PayPal 🌍", paypal_me_url)
 
-    paypal_usd = st.number_input(
-        "Enter amount in USD (Min $2):",
-        min_value=2.0,
-        step=1.0,
-        value=5.0,
-    )
-    paypal_credits = int(paypal_usd * 95)
-    st.info(f"{t['you_will_get']} **{paypal_credits} Credits**")
-    paypal_me_url = f"https://paypal.me/kpyard/{paypal_usd}"
-    st.link_button(f"Pay ${paypal_usd} via PayPal 🌍", paypal_me_url)
-
-
-    if st.button(t["sign_out"]):
-      st.session_state.user_email = ""
-      st.session_state.messages = []
-      st.session_state.kie_chat_messages = []
-      st.session_state.chat_loaded_for = ""
-      st.rerun()
-
+# Sign Out Section
+if st.button(t["sign_out"]):
+    st.session_state.user_email = ""
+    st.session_state.messages = []
+    st.session_state.kie_chat_messages = []
+    st.session_state.chat_loaded_for = ""
+    st.rerun()
 # --- Main App UI ---
 current_user = st.session_state.user_email
 t = TRANSLATIONS[st.session_state.selected_lang]
