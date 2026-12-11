@@ -326,6 +326,7 @@ TRANSLATIONS = {
 
 USD_TO_INR_RATE = 95.0
 DEFAULT_MARKUP_MULT = 1.65
+BONUS_TIER_MULTIPLIER = 1.10
 
 CHAT_CREDIT_COST = 1
 VOICE_TTS_CREDIT_COST = 2
@@ -350,22 +351,50 @@ KIE_CHAT_MODELS = {
 
 KIE_IMAGE_MODELS = {
     "Seedream 5.5 (5 Cr / ₹5)": {"id": "seedream/5-5-text-to-image", "cost": 5},
-    "Nano Banana 2.1 (6 Cr / ₹6)": {"id": "nano-banana-2", "cost": 8},
-    "GPT Image 2 Economy T2I (8 Cr / ₹8)": {
+    "Nano Banana 2 (1K) (8 Cr / ₹8)": {
+        "id": "nano-banana-2",
+        "cost": 8,
+        "resolution": "1K",
+    },
+    "Nano Banana 2 (2K) (12 Cr / ₹12)": {
+        "id": "nano-banana-2",
+        "cost": 12,
+        "resolution": "2K",
+    },
+    "Nano Banana 4K (14 Cr / ₹14)": {
+        "id": "nano-banana-4k",
+        "cost": 14,
+        "resolution": "4K",
+    },
+    "GPT Image 2 Economy T2I (1K) (6 Cr / ₹6)": {
         "id": "gpt-image-2-text-to-image",
         "cost": 6,
+        "resolution": "1K",
     },
-    "GPT Image 2 Economy I2I (8 Cr / ₹8)": {
-        "id": "gpt-image-2-6/economy-image-to-image",
-        "cost": 8,
-    },
-    "GPT Image 2.6 Sunburst T2I (7 Cr / ₹7)": {
-        "id": "gpt-image-2-6/sunburst-text-to-image",
-        "cost": 7,
-    },
-    "GPT Image 2 (1K) (10 Cr / ₹10)": {
+    "GPT Image 2 Economy T2I (2K) (9 Cr / ₹9)": {
         "id": "gpt-image-2-text-to-image",
-        "cost": 10,
+        "cost": 9,
+        "resolution": "2K",
+    },
+    "GPT Image 2 Economy T2I (4K) (15 Cr / ₹15)": {
+        "id": "gpt-image-2-text-to-image",
+        "cost": 15,
+        "resolution": "4K",
+    },
+    "GPT Image 2.6 Economy T2I (5 Cr / ₹6)": {
+        "id": "gpt-image-2-6/economy-text-to-image",
+        "cost": 6,
+        "resolution": "1K",
+    },
+    "GPT Image 2.6 Economy I2I (5 Cr / ₹6)": {
+        "id": "gpt-image-2-6/economy-image-to-image",
+        "cost": 6,
+        "resolution": "1K",
+    },
+    "GPT Image 2.6 Sunburst T2I (9 Cr / ₹9)": {
+        "id": "gpt-image-2-6/sunburst-text-to-image",
+        "cost": 9,
+        "resolution": "1K",
     },
 }
 
@@ -373,6 +402,24 @@ KIE_VIDEO_MODELS = {
     "Kling 4.0 Flash (720p, 3–20s)": {
         "id": "kling-4.0/flash-keyframe-to-video",
         "base_credits": 14,
+        "base_sec": 1,
+        "default_res": "720p",
+    },
+    "Kling 4.0 Flash Reference (720p, 3–20s)": {
+        "id": "kling-4.0/flash-reference-to-video",
+        "base_credits": 14,
+        "base_sec": 1,
+        "default_res": "720p",
+    },
+    "HappyWan Video Prime (720P /s)": {
+        "id": "happywan/video-prime",
+        "base_credits": 28,
+        "base_sec": 1,
+        "default_res": "720p",
+    },
+    "Seedance 2.0 (720p /s)": {
+        "id": "bytedance/seedance-2-0",
+        "base_credits": 5,
         "base_sec": 1,
         "default_res": "720p",
     },
@@ -412,12 +459,6 @@ KIE_VIDEO_MODELS = {
         "base_sec": 5,
         "default_res": "1080p",
     },
-    "Wan 3.0 (5s with Audio) (110 Cr / ₹110)": {
-        "id": "happywan/video-prime",
-        "base_credits": 110,
-        "base_sec": 5,
-        "default_res": "720p",
-    },
     "Kling 4.0 / Seedance 2.5 (5s) (115 Cr / ₹115)": {
         "id": "kling-4.0",
         "base_credits": 115,
@@ -446,20 +487,24 @@ RATE_CARD_ROWS = [
         "Bill (Credits / INR)": "5 Credits (₹5) / image",
     },
     {
-        "Feature & Model": "Image: Nano Banana 2.1",
-        "Bill (Credits / INR)": "6 Credits (₹6) / image",
+        "Feature & Model": "Image: Nano Banana 2 (1K / 2K) & 4K",
+        "Bill (Credits / INR)": "8 Cr / 12 Cr / 14 Cr",
     },
     {
-        "Feature & Model": "Image: GPT Image 2.6 Economy (T2I / I2I)",
-        "Bill (Credits / INR)": "8 Credits (₹8) / image",
+        "Feature & Model": "Image: GPT Image 2 (1K / 2K / 4K)",
+        "Bill (Credits / INR)": "6 Cr / 9 Cr / 15 Cr",
     },
     {
-        "Feature & Model": "Image: GPT Image 2.6 Sunburst (T2I)",
-        "Bill (Credits / INR)": "~7 Credits (₹7) / image (@ ₹95/$)",
+        "Feature & Model": "Image: GPT Image 2.6 Economy / Sunburst",
+        "Bill (Credits / INR)": "6 Cr / 9 Cr per image",
     },
     {
-        "Feature & Model": "Image: GPT Image 2 (1K)",
-        "Bill (Credits / INR)": "10 Credits (₹10) / image",
+        "Feature & Model": "Video: HappyWan Video Prime (720P)",
+        "Bill (Credits / INR)": "28 Cr/s (₹28/s) base (@ ₹95/$)",
+    },
+    {
+        "Feature & Model": "Video: Kling 4.0 Flash (720p, 3–20s)",
+        "Bill (Credits / INR)": "17 Cr/s (no vid) / 11.3 Cr/s (with vid)",
     },
     {
         "Feature & Model": "Music: Suno V6 (Full Song)",
@@ -468,12 +513,51 @@ RATE_CARD_ROWS = [
 ]
 
 
+def _validate_https_image_url(image_url: str) -> str:
+  clean_url = (image_url or "").strip()
+  if not clean_url.startswith("https://"):
+    raise ValueError(
+        "Please provide a valid public HTTPS image URL (.png or .jpg)."
+    )
+  return clean_url
+
+
+def calculate_kling_40_billable_seconds(
+    output_duration_sec: int,
+    has_video_input: bool = False,
+    input_video_durations_sec: list[float] | None = None,
+) -> float:
+  out_s = max(3, min(20, int(output_duration_sec)))
+  if not has_video_input:
+    return float(out_s)
+  total_in_s = sum(max(0.0, float(d)) for d in (input_video_durations_sec or []))
+  if total_in_s <= out_s:
+    return float(out_s * 2)
+  return float(total_in_s + out_s)
+
+
 def calculate_video_credits(
     preset_key: str,
     duration_sec: int,
     resolution: str,
     ref_video_sec: int = 0,
 ) -> dict:
+  if preset_key.startswith("Kling 4.0 Flash"):
+    has_vid = bool(ref_video_sec and ref_video_sec > 0)
+    billable_s = calculate_kling_40_billable_seconds(
+        output_duration_sec=duration_sec,
+        has_video_input=has_vid,
+        input_video_durations_sec=[float(ref_video_sec)] if has_vid else None,
+    )
+    rate_per_s = 11.3 if has_vid else 17.0
+    total_credits = max(1, int(math.ceil(billable_s * rate_per_s)))
+    return {
+        "total_credits": total_credits,
+        "gen_cost": round(billable_s * rate_per_s, 2),
+        "ref_cost": 0.0,
+        "billable_seconds": billable_s,
+    }
+
   cfg = KIE_VIDEO_MODELS.get(
       preset_key, {"base_credits": 20, "base_sec": 5, "default_res": "720p"}
   )
@@ -487,7 +571,7 @@ def calculate_video_credits(
   )
 
   gen_cost = base_credits * dur_factor * res_factor
-  ref_cost = max(0, int(ref_video_sec)) * 6.0
+  ref_cost = max(0, int(ref_video_sec)) * 6.0 if ref_video_sec > 0 else 0.0
   total_credits = max(1, math.ceil(gen_cost + ref_cost))
 
   return {
@@ -584,7 +668,12 @@ def run_kie_chat(
   }
   messages_payload = [{"role": "system", "content": SYSTEM_INSTRUCTION}]
   messages_payload.extend(_format_openai_history(history))
-  messages_payload.append({"role": "user", "content": prompt_text})
+  if (
+      not messages_payload
+      or messages_payload[-1].get("role") != "user"
+      or messages_payload[-1].get("content") != prompt_text
+  ):
+    messages_payload.append({"role": "user", "content": prompt_text})
 
   payload = {"model": model_id, "messages": messages_payload}
   resp = requests.post(
@@ -610,7 +699,7 @@ def generate_gemini_text(
     reasoning_effort: str = "high",
 ) -> str:
   try:
-    if isinstance(contents, str) and not isinstance(contents, list):
+    if isinstance(contents, str):
       return run_kie_chat(
           model_name,
           contents,
@@ -758,6 +847,20 @@ def make_upi_qr_png(upi_uri: str) -> bytes:
   return buf.getvalue()
 
 
+def text_to_speech_bytes(text: str, lang: str = "ml"):
+  try:
+    clean_text = text.replace("*", "").replace("#", "").strip()
+    if not clean_text:
+      return None
+    tts = gTTS(text=clean_text, lang=lang, slow=False)
+    fp = io.BytesIO()
+    tts.write_to_fp(fp)
+    fp.seek(0)
+    return fp.getvalue()
+  except Exception:
+    return None
+
+
 def generate_fal_image_bytes(prompt_text: str, aspect_ratio: str) -> bytes:
   if not fal_key:
     raise ValueError("FAL_KEY is missing.")
@@ -788,6 +891,8 @@ def run_replicate_media(model_slug: str, input_dict: dict):
     r = requests.get(url, timeout=120)
     r.raise_for_status()
     return ("media_bytes", r.content)
+  if hasattr(output, "read"):
+    return ("media_bytes", output.read())
   return ("text", str(output))
 
 
@@ -964,11 +1069,13 @@ for key, default in [
     ("used_upi_utrs", []),
     ("local_upi_logs", []),
     ("selected_lang", "English"),
+    ("usd_inr_custom", USD_TO_INR_RATE),
+    ("kps_bonus_tier", True),
 ]:
   if key not in st.session_state:
     st.session_state[key] = default
 
-# --- Sidebar UI with Language Selector & Extra Inputs ---
+# --- Sidebar UI ---
 with st.sidebar:
   selected_lang = st.selectbox(
       "🌐 Choose Language / ഭാഷ / لغة / भाषा",
@@ -998,6 +1105,12 @@ with st.sidebar:
 
   if st.session_state.user_email:
     user_email = st.session_state.user_email
+    if st.session_state.chat_loaded_for != user_email:
+      loaded_msgs = load_chat_history(user_email)
+      if loaded_msgs:
+        st.session_state.messages = loaded_msgs
+      st.session_state.chat_loaded_for = user_email
+
     credits = get_user_credits(user_email)
     st.success(f"{t['logged_in']} {user_email}")
     if credits is not None:
@@ -1006,19 +1119,16 @@ with st.sidebar:
     st.markdown("---")
     st.subheader("📎 Media & Upload Options")
 
-    # File uploader
     uploaded_file = st.file_uploader(
-        "Choose a file (Image/PDF)", type=["png", "jpg", "jpeg", "pdf", "txt"]
+        "Choose a file (Image/PDF/TXT)",
+        type=["png", "jpg", "jpeg", "pdf", "txt"],
     )
 
-    # --- Camera On/Off Toggle (Mobile Friendly) ---
     enable_camera = st.checkbox("📸 Enable Camera")
     camera_pic = None
     if enable_camera:
       camera_pic = st.camera_input("Take a picture")
-    # ---------------------------------------------
 
-    # Audio input
     audio_value = st.audio_input("Record your voice")
 
     st.markdown("---")
@@ -1067,388 +1177,297 @@ with st.sidebar:
           key="sb_dl_upi_qr",
       )
 
-      upi_link = f"upi://pay?pa={quote(upi_id_secret)}&pn={quote(upi_payee_name)}&am={upi_amount}&cu=INR&tr={tx_ref_code}"
+      upi_link = (
+          f"upi://pay?pa={quote(upi_id_secret)}&pn={quote(upi_payee_name)}"
+          f"&am={upi_amount:.2f}&cu=INR&tr={tx_ref_code}"
+      )
       st.markdown(
-          f"👉 <a href='{upi_link}' target='_blank' style='color: #4F8BF9; font-size: 16px; font-weight: bold;'>{t['pay_upi_app']}</a>",
+          f'👉 <a href="{upi_link}" target="_blank">{t["pay_upi_app"]}</a>',
           unsafe_allow_html=True,
       )
 
-      st.markdown("---")
-      utr_val = st.text_input(
-          t["enter_utr"],
-          placeholder="e.g. 612345678901",
-          key="sb_upi_utr_input",
-      )
-      proof_file = st.file_uploader(
-          "Upload Payment Screenshot (PNG / JPG)",
-          type=["png", "jpg", "jpeg"],
-          key="sb_upi_proof_file",
-      )
-
-      if st.button(t["claim_utr"], key="sb_btn_claim_utr"):
-        if utr_val and proof_file:
+      with st.form("utr_claim_form"):
+        utr_input = st.text_input(t["enter_utr"])
+        proof_upload = st.file_uploader(
+            "Payment Screenshot (PNG/JPG)",
+            type=["png", "jpg", "jpeg"],
+            key="utr_proof_uploader",
+        )
+        utr_submitted = st.form_submit_button(t["claim_utr"])
+        if utr_submitted:
           ok, msg = submit_utr_for_verification(
               email=user_email,
-              amount_inr=upi_credits,
-              utr=utr_val,
+              amount_inr=int(upi_amount),
+              utr=utr_input,
               tx_ref=tx_ref_code,
-              proof_file=proof_file,
+              proof_file=proof_upload,
           )
           if ok:
             st.success(msg)
-            st.rerun()
           else:
             st.error(msg)
-        else:
-          st.warning("ദയവായി UTR നമ്പറും പേയ്‌മെന്റ് സ്ക്രീൻഷോട്ടും നൽകുക.")
+    else:
+      st.info(
+          "PayPal top-ups are converted at ₹95 / USD (1 Credit = ₹1). Contact"
+          " support with your transaction ID for manual credit top-up."
+      )
 
-    paypal_usd = st.number_input(
-        "Enter amount in USD (Min $2):",
-        min_value=2.0,
-        step=1.0,
-        value=5.0,
-    )
-    paypal_credits = int(paypal_usd * 95)
-    st.info(f"{t['you_will_get']} **{paypal_credits} Credits**")
-    paypal_me_url = f"https://paypal.me/kpyard/{paypal_usd}"
-    st.link_button(f"Pay ${paypal_usd} via PayPal 🌍", paypal_me_url)
-
-    if st.button(t["sign_out"]):
+    st.markdown("---")
+    if st.button(t["sign_out"], key="btn_sign_out"):
       st.session_state.user_email = ""
-      st.session_state.messages = []
-      st.session_state.kie_chat_messages = []
       st.session_state.chat_loaded_for = ""
       st.rerun()
 
-  st.markdown("---")
-  with st.expander("🔒 Privacy Policy"):
-    st.markdown(
-        """
-        **KPSPOINT AI Studio Privacy Policy**  
-        1. **Data Collection:** We collect basic info like email and inputs strictly to provide AI services.  
-        2. **Security:** Your API keys and data are handled with standard security measures.  
-        3. **Third-Party Services:** We utilize external AI models and payment gateways.  
-
-        For queries, contact support.
-        """
-    )
-
-# --- Main App UI ---
-current_user = st.session_state.user_email
-t = TRANSLATIONS[st.session_state.selected_lang]
-
-if not current_user:
-  st.markdown(
-      "<h1 style='text-align: center; color: #4F8BF9;'>🚀 Welcome to"
-      " KPSPOINT AI Studio</h1>",
-      unsafe_allow_html=True,
-  )
-  st.markdown(
-      "<h3 style='text-align: center; color: gray;'>Please login from the"
-      " sidebar to start.</h3>",
-      unsafe_allow_html=True,
-  )
+# --- Main Studio UI ---
+if not st.session_state.user_email:
+  st.info("👈 Please login with your email in the sidebar to start using KPSPOINT AI Studio.")
   st.stop()
 
-if st.session_state.chat_loaded_for != current_user:
-  st.session_state.messages = load_chat_history(current_user)
-  st.session_state.chat_loaded_for = current_user
+active_user = st.session_state.user_email
+active_credits = get_user_credits(active_user)
 
-credits = get_user_credits(current_user)
-if credits <= 0:
-  st.error("❌ You have 0 credits left! Please recharge from the sidebar.")
-  st.stop()
+if st.session_state.last_bill_banner:
+  st.caption(st.session_state.last_bill_banner)
 
-ai_mode = st.radio("Choose Service Category:", t["categories"], horizontal=True)
+selected_tab = st.radio(
+    "Studio Mode",
+    t["categories"],
+    horizontal=True,
+    label_visibility="collapsed",
+)
 
-st.markdown("---")
-if st.session_state.last_banner_message := st.session_state.get(
- "last_bill_banner"
-):
-  st.success(st.session_state.last_bill_banner)
+# 1. Unified Command Studio (Chat with Conversation Memory)
+if selected_tab == t["categories"][0]:
+  st.subheader("⚡ Unified Command Studio (Full Conversation Memory)")
 
-# ==================== CATEGORY 1: UNIFIED STUDIO ====================
-if ai_mode == t["categories"][0]:
-  col_title, col_clear = st.columns([4, 1])
-  with col_title:
-    st.markdown(
-        f"### ⚡ KPSPOINT Unified Command Bar *(Memory: Last"
-        f" {CHAT_MEMORY_MESSAGES} msgs)*"
+  c_m1, c_m2 = st.columns([3, 1])
+  with c_m1:
+    chat_label = st.selectbox(
+        "Select Chat Model:",
+        list(KIE_CHAT_MODELS.keys()),
+        index=1,
+        key="uni_chat_model",
     )
-  with col_clear:
-    if st.button("🧹 Clear Chat", key="clear_unified_chat"):
-      clear_user_chat_history(current_user)
+  with c_m2:
+    if st.button("🗑️ Clear Chat", key="btn_clear_uni_chat"):
       st.session_state.messages = []
+      clear_user_chat_history(active_user)
       st.rerun()
 
-  for idx, message in enumerate(st.session_state.messages):
-    with st.chat_message(message["role"]):
-      if message.get("image"):
-        st.image(message["image"], width=250)
-      if message.get("content"):
-        st.markdown(message["content"])
+  for msg in st.session_state.messages:
+    with st.chat_message(msg.get("role", "user")):
+      st.markdown(msg.get("content", ""))
+      if msg.get("image"):
+        st.image(msg["image"])
+      if msg.get("audio"):
+        st.audio(msg["audio"], format="audio/mp3")
 
-  # Handle Sidebar Uploads (Image, Camera, Voice processing)
-  if "uploaded_file" in locals() and uploaded_file is not None:
-    if st.button("Analyze Uploaded File 🚀"):
-      with st.spinner("Analyzing file with AI..."):
-        try:
-          img = Image.open(uploaded_file)
-          response_text = generate_gemini_text(
-              [img, "Describe this image or document and answer queries."]
-          )
+  user_prompt = st.chat_input("Ask anything (remembers previous messages)...")
+  if user_prompt:
+    model_cfg = KIE_CHAT_MODELS[chat_label]
+    cost_cr = int(model_cfg["cost"])
 
-          st.session_state.messages.append({
-              "role": "user",
-              "content": f"Uploaded file: {uploaded_file.name}",
-              "image": uploaded_file,
-          })
-          st.session_state.messages.append(
-              {"role": "assistant", "content": response_text}
-          )
-          save_chat_message(
-              current_user, "user", f"Uploaded file: {uploaded_file.name}"
-          )
-          save_chat_message(current_user, "assistant", response_text)
-
-          rem = deduct_credits(current_user, CHAT_CREDIT_COST)
-          st.session_state.last_bill_banner = format_bill_summary(
-              "File Analysis", CHAT_CREDIT_COST, rem
-          )
-          st.rerun()
-        except Exception as e:
-          st.error(f"Error processing file: {e}")
-
-  if "camera_pic" in locals() and camera_pic is not None:
-    if st.button("Analyze Camera Photo 📸"):
-      with st.spinner("Analyzing photo..."):
-        try:
-          img = Image.open(camera_pic)
-          response_text = generate_gemini_text([
-              img,
-              (
-                  "Analyze this camera photo and provide details in user's"
-                  " language."
-              ),
-          ])
-
-          st.session_state.messages.append(
-              {"role": "user", "content": "Camera photo", "image": camera_pic}
-          )
-          st.session_state.messages.append(
-              {"role": "assistant", "content": response_text}
-          )
-          save_chat_message(current_user, "user", "Camera photo uploaded")
-          save_chat_message(current_user, "assistant", response_text)
-
-          rem = deduct_credits(current_user, CHAT_CREDIT_COST)
-          st.session_state.last_bill_banner = format_bill_summary(
-              "Camera Photo", CHAT_CREDIT_COST, rem
-          )
-          st.rerun()
-        except Exception as e:
-          st.error(f"Error processing photo: {e}")
-
-  if "audio_value" in locals() and audio_value is not None:
-    if st.button("Process Voice Note 🎙️"):
-      with st.spinner("Processing voice..."):
-        try:
-          audio_bytes = audio_value.getvalue()
-          audio_part = genai_types.Part.from_bytes(
-              data=audio_bytes, mime_type="audio/wav"
-          )
-          response_text = generate_gemini_text([
-              audio_part,
-              (
-                  "Listen to this voice message, transcribe it, and reply"
-                  " appropriately."
-              ),
-          ])
-
-          st.session_state.messages.append(
-              {"role": "user", "content": "🎤 Voice Note"}
-          )
-          st.session_state.messages.append(
-              {"role": "assistant", "content": response_text}
-          )
-          save_chat_message(current_user, "user", "Voice Note message")
-          save_chat_message(current_user, "assistant", response_text)
-
-          rem = deduct_credits(current_user, VOICE_TTS_CREDIT_COST)
-          st.session_state.last_bill_banner = format_bill_summary(
-              "Voice Chat", VOICE_TTS_CREDIT_COST, rem
-          )
-          st.rerun()
-        except Exception as e:
-          st.error(f"Error processing voice: {e}")
-
-  # Main Chat Input
-  unified_prompt = st.chat_input("Ask anything in any language...")
-  if unified_prompt and unified_prompt.strip():
-    raw_text = unified_prompt.strip()
-    chat_cost = CHAT_CREDIT_COST
-    if credits < chat_cost:
-      st.error(f"❌ Need {chat_cost} Credits.")
+    if active_credits is not None and active_credits < cost_cr:
+      st.error(f"❌ Insufficient credits ({active_credits} Cr). Need {cost_cr} Cr.")
     else:
-      with st.spinner("⏳ AI is thinking..."):
+      st.session_state.messages.append({
+          "role": "user",
+          "content": user_prompt,
+          "image": None,
+          "audio": None,
+          "autoplay": False,
+      })
+      save_chat_message(active_user, "user", user_prompt)
+
+      with st.chat_message("user"):
+        st.markdown(user_prompt)
+
+      with st.chat_message("assistant"):
+        with st.spinner("Thinking with conversation context..."):
+          try:
+            history_before_current = st.session_state.messages[:-1]
+            if uploaded_file is not None and uploaded_file.type.startswith("image/"):
+              img_bytes = uploaded_file.getvalue()
+              reply_text = generate_gemini_text(
+                  [
+                      genai_types.Part.from_bytes(
+                          data=img_bytes, mime_type=uploaded_file.type
+                      ),
+                      user_prompt,
+                  ],
+                  model_name=model_cfg["id"],
+                  history=history_before_current,
+              )
+            elif camera_pic is not None:
+              cam_bytes = camera_pic.getvalue()
+              reply_text = generate_gemini_text(
+                  [
+                      genai_types.Part.from_bytes(
+                          data=cam_bytes, mime_type="image/jpeg"
+                      ),
+                      user_prompt,
+                  ],
+                  model_name=model_cfg["id"],
+                  history=history_before_current,
+              )
+            else:
+              reply_text = run_kie_chat(
+                  model_id=model_cfg["id"],
+                  prompt_text=user_prompt,
+                  history=history_before_current,
+              )
+
+            st.markdown(reply_text)
+            rem_cr = deduct_credits(active_user, cost_cr)
+            st.session_state.last_bill_banner = format_bill_summary(
+                chat_label, cost_cr, rem_cr
+            )
+            st.session_state.messages.append({
+                "role": "assistant",
+                "content": reply_text,
+                "image": None,
+                "audio": None,
+                "autoplay": False,
+            })
+            save_chat_message(active_user, "assistant", reply_text)
+          except Exception as e:
+            st.error(f"Chat Error: {e}")
+
+# 2. KIE.ai All-in-One Studio (Image & Video)
+elif selected_tab == t["categories"][1]:
+  st.subheader("🔥 KIE.ai Image & Video Studio")
+  sub_mode = st.radio("Type", ["🖼️ Image Generation", "🎬 Video Generation"], horizontal=True)
+
+  if sub_mode == "🖼️ Image Generation":
+    img_label = st.selectbox("Image Model", list(KIE_IMAGE_MODELS.keys()))
+    img_prompt = st.text_area("Prompt", height=80)
+    img_ratio = st.selectbox("Aspect Ratio", ["1:1", "16:9", "9:16", "4:3", "3:4"])
+
+    if st.button("Generate Image 🚀", key="btn_kie_img"):
+      cfg = KIE_IMAGE_MODELS[img_label]
+      need = int(cfg["cost"])
+      if active_credits is not None and active_credits < need:
+        st.error(f"❌ Need {need} Credits.")
+      else:
+        with st.spinner("Generating image..."):
+          try:
+            payload = {"prompt": img_prompt, "aspect_ratio": img_ratio}
+            if "resolution" in cfg:
+              payload["resolution"] = cfg["resolution"]
+            img_data = run_kie_task_and_download(cfg["id"], payload)
+            st.session_state.kie_img_bytes = img_data
+            rem = deduct_credits(active_user, need)
+            st.session_state.last_bill_banner = format_bill_summary(img_label, need, rem)
+            st.image(img_data)
+            st.download_button("📥 Download Image", data=img_data, file_name="kie_image.png", mime="image/png")
+          except Exception as e:
+            st.error(f"Error: {e}")
+  else:
+    vid_label = st.selectbox("Video Model", list(KIE_VIDEO_MODELS.keys()))
+    vid_prompt = st.text_area("Video Prompt", height=80)
+    vc1, vc2, vc3 = st.columns(3)
+    with vc1:
+      vid_dur = st.number_input("Duration (sec)", min_value=3, max_value=20, value=5, step=1)
+    with vc2:
+      vid_res = st.selectbox("Resolution", ["480p", "720p", "1080p"], index=1)
+    with vc3:
+      vid_ref_sec = st.number_input("Input Ref Video (sec)", min_value=0, max_value=30, value=0, step=1)
+
+    bill_info = calculate_video_credits(vid_label, int(vid_dur), vid_res, int(vid_ref_sec))
+    st.info(f"🧾 **Estimated Bill:** {bill_info['total_credits']} Credits (₹{bill_info['total_credits']}) | Billable Sec: {bill_info['billable_seconds']}s")
+
+    if st.button("Generate Video 🚀", key="btn_kie_vid"):
+      need = int(bill_info["total_credits"])
+      if active_credits is not None and active_credits < need:
+        st.error(f"❌ Need {need} Credits.")
+      else:
+        with st.spinner("Generating video..."):
+          try:
+            v_cfg = KIE_VIDEO_MODELS[vid_label]
+            payload = {
+                "prompt": vid_prompt,
+                "duration": int(vid_dur),
+                "resolution": vid_res,
+            }
+            vid_bytes = run_kie_task_and_download(v_cfg["id"], payload, max_wait=420)
+            st.session_state.kie_vid_bytes = vid_bytes
+            rem = deduct_credits(active_user, need)
+            st.session_state.last_bill_banner = format_bill_summary(vid_label, need, rem)
+            st.video(vid_bytes)
+            st.download_button("📥 Download Video", data=vid_bytes, file_name="kie_video.mp4", mime="video/mp4")
+          except Exception as e:
+            st.error(f"Error: {e}")
+
+# 3. fal.ai Image Studio
+elif selected_tab == t["categories"][2]:
+  st.subheader("🎨 fal.ai Image Studio")
+  fal_prompt = st.text_area("Prompt", height=80, key="fal_prompt_box")
+  fal_ratio = st.selectbox("Aspect Ratio", ["1:1", "16:9", "9:16", "4:3", "3:4"], key="fal_ratio_sel")
+  if st.button("Generate fal Image 🚀", key="btn_fal_gen"):
+    need = 8
+    if active_credits is not None and active_credits < need:
+      st.error(f"❌ Need {need} Credits.")
+    else:
+      with st.spinner("Generating via fal.ai..."):
         try:
-          recent_history = list(
-              st.session_state.messages[-CHAT_MEMORY_MESSAGES:]
-          )
-          reply_text = generate_gemini_text(raw_text, history=recent_history)
-
-          st.session_state.messages.append({
-              "role": "user",
-              "content": raw_text,
-              "image": None,
-              "audio": None,
-              "autoplay": False,
-          })
-          save_chat_message(current_user, "user", raw_text)
-
-          st.session_state.messages.append({
-              "role": "assistant",
-              "content": reply_text,
-              "image": None,
-              "audio": None,
-              "autoplay": False,
-          })
-          save_chat_message(current_user, "assistant", reply_text)
-
-          rem = deduct_credits(current_user, chat_cost)
-          st.session_state.last_bill_banner = format_bill_summary(
-              "Unified Chat", chat_cost, rem
-          )
-          st.rerun()
+          f_bytes = generate_fal_image_bytes(fal_prompt, fal_ratio)
+          st.session_state.fal_img_bytes = f_bytes
+          rem = deduct_credits(active_user, need)
+          st.session_state.last_bill_banner = format_bill_summary("fal.ai Image", need, rem)
+          st.image(f_bytes)
+          st.download_button("📥 Download Image", data=f_bytes, file_name="fal_image.png", mime="image/png")
         except Exception as e:
           st.error(f"Error: {e}")
 
-# ==================== CATEGORY 2: KIE.AI STUDIO ====================
-elif ai_mode == t["categories"][1]:
-  st.markdown("### 🔥 KIE.ai All-in-One Studio")
-  kie_tab = st.tabs(["💬 AI Chat", "🎨 Images", "🎬 Video", "🎵 Music"])
+# 4. Replicate AI Studio
+elif selected_tab == t["categories"][3]:
+  st.subheader("🚀 Replicate AI Studio")
+  rep_model = st.text_input("Replicate Model Slug", value="black-forest-labs/flux-schnell")
+  rep_prompt = st.text_area("Prompt", height=80, key="rep_prompt_box")
+  if st.button("Run Replicate 🚀", key="btn_rep_run"):
+    need = 5
+    if active_credits is not None and active_credits < need:
+      st.error(f"❌ Need {need} Credits.")
+    else:
+      with st.spinner("Running Replicate model..."):
+        try:
+          kind, out_val = run_replicate_media(rep_model.strip(), {"prompt": rep_prompt})
+          rem = deduct_credits(active_user, need)
+          st.session_state.last_bill_banner = format_bill_summary("Replicate", need, rem)
+          if kind == "media_bytes":
+            st.session_state.rep_media_bytes = out_val
+            st.image(out_val)
+          else:
+            st.session_state.rep_text_out = out_val
+            st.write(out_val)
+        except Exception as e:
+          st.error(f"Error: {e}")
 
-  with kie_tab[0]:
-    c_col1, c_col2 = st.columns([4, 1])
-    with c_col1:
-      c_model_label = st.selectbox(
-          "Select Chat Model:", list(KIE_CHAT_MODELS.keys())
-      )
-    with c_col2:
-      st.write("")
-      st.write("")
-      if st.button("🧹 Clear", key="clear_kie_chat"):
-        st.session_state.kie_chat_messages = []
-        st.rerun()
-
-    c_cfg = KIE_CHAT_MODELS[c_model_label]
-
-    for msg in st.session_state.kie_chat_messages:
-      with st.chat_message(msg["role"]):
-        st.markdown(msg["content"])
-
-    chat_q = st.text_area("Enter your prompt:", key="kie_chat_prompt")
-    if st.button(f"Send ({c_cfg['cost']} Cr)"):
-      if chat_q and chat_q.strip():
-        if credits < c_cfg["cost"]:
-          st.error(f"❌ Need {c_cfg['cost']} Credits.")
-        else:
-          with st.spinner("⏳ Thinking..."):
-            try:
-              kie_history = list(
-                  st.session_state.kie_chat_messages[-CHAT_MEMORY_MESSAGES:]
-              )
-              ans = run_kie_chat(
-                  c_cfg["id"], chat_q.strip(), history=kie_history
-              )
-              st.session_state.kie_chat_messages.append(
-                  {"role": "user", "content": chat_q.strip()}
-              )
-              st.session_state.kie_chat_messages.append(
-                  {"role": "assistant", "content": ans}
-              )
-              rem = deduct_credits(current_user, c_cfg["cost"])
-              st.session_state.last_bill_banner = format_bill_summary(
-                  c_model_label, c_cfg["cost"], rem
-              )
-              st.rerun()
-            except Exception as e:
-              st.error(f"Error: {e}")
-
-  with kie_tab[1]:
-    img_model_label = st.selectbox(
-        "Select Image Model:", list(KIE_IMAGE_MODELS.keys())
-    )
-    img_cfg = KIE_IMAGE_MODELS[img_model_label]
-    img_prompt = st.text_area("Image Prompt:")
-    if st.button(f"Generate Image ({img_cfg['cost']} Cr)"):
-      if img_prompt:
-        img_bytes = run_kie_task_and_download(
-            img_cfg["id"], {"prompt": img_prompt, "aspect_ratio": "1:1"}
-        )
-        st.session_state.kie_img_bytes = img_bytes
-        rem = deduct_credits(current_user, img_cfg["cost"])
-        st.image(img_bytes)
-
-  with kie_tab[2]:
-    vid_preset = st.selectbox(
-        "Select Video Model:", list(KIE_VIDEO_MODELS.keys())
-    )
-    vid_cfg = KIE_VIDEO_MODELS[vid_preset]
-    vid_prompt = st.text_area("Video Prompt:")
-    v_bill = calculate_video_credits(vid_preset, 5, "720p")
-    if st.button(f"Generate Video ({v_bill['total_credits']} Cr)"):
-      if vid_prompt:
-        vid_bytes = run_kie_task_and_download(
-            vid_cfg["id"],
-            {"prompt": vid_prompt, "duration": 5, "resolution": "720p"},
-            max_wait=480,
-        )
-        st.session_state.kie_vid_bytes = vid_bytes
-        rem = deduct_credits(current_user, v_bill["total_credits"])
-        st.video(vid_bytes)
-
-  with kie_tab[3]:
-    m_prompt = st.text_area("Music Prompt:")
-    if st.button("Generate Music (18 Cr)"):
-      if m_prompt:
-        aud_bytes = run_kie_task_and_download(
-            "suno-v6", {"prompt": m_prompt}, max_wait=300
-        )
-        st.session_state.kie_music_bytes = aud_bytes
-        rem = deduct_credits(current_user, 18)
-        st.audio(aud_bytes)
-
-# ==================== CATEGORY 3: FAL.AI STUDIO ====================
-elif ai_mode == t["categories"][2]:
-  st.markdown("### 🎨 fal.ai Image Studio")
-  fal_prompt = st.text_area("Prompt:", key="fal_in")
-  if st.button("Generate Image (6 Cr)"):
-    if fal_prompt:
-      img_b = generate_fal_image_bytes(fal_prompt, "1:1")
-      st.session_state.fal_img_bytes = img_b
-      rem = deduct_credits(current_user, 6)
-      st.image(img_b)
-
-# ==================== CATEGORY 4: REPLICATE STUDIO ====================
-elif ai_mode == t["categories"][3]:
-  st.markdown("### 🚀 Replicate AI Studio")
-  rep_prompt = st.text_area("Prompt:", key="rep_in")
-  if st.button("Run Model (8 Cr)"):
-    if rep_prompt:
-      kind, val = run_replicate_media(
-          "black-forest-labs/flux-schnell",
-          {"prompt": rep_prompt, "aspect_ratio": "1:1"},
-      )
-      rem = deduct_credits(current_user, 8)
-      if kind == "media_bytes":
-        st.image(val)
-      else:
-        st.write(val)
-
-# ==================== CATEGORY 5: BILL & MODELS ====================
-elif ai_mode == t["categories"][4]:
-  st.markdown(
-      "### 🧾 Rate Card & Models (1 Credit = ₹1 | Rate: ₹95 / USD)"
-  )
+# 5. Bill & Models + ₹95/USD Margin Calculator
+else:
+  st.subheader("🧾 Rate Card & ₹95/USD Profit Calculator")
   st.dataframe(pd.DataFrame(RATE_CARD_ROWS), use_container_width=True)
+
+  st.markdown("---")
+  st.subheader("💹 Quick Profit Margin Calculator (1 Credit = ₹1)")
+  p1, p2, p3 = st.columns(3)
+  with p1:
+    fx_val = st.number_input("USD to INR (₹)", min_value=50.0, max_value=200.0, value=float(st.session_state.usd_inr_custom), step=0.5)
+    st.session_state.usd_inr_custom = float(fx_val)
+  with p2:
+    base_usd_cost = st.number_input("API Base Cost (USD)", min_value=0.0, max_value=100.0, value=0.04, step=0.01)
+  with p3:
+    sell_inr_val = st.number_input("Your Sell Price (₹ / Cr)", min_value=0.0, max_value=5000.0, value=8.0, step=0.5)
+
+  bonus_on = st.checkbox("+10% Bonus Top-Up (~9.09% lower effective USD cost)", value=bool(st.session_state.kps_bonus_tier))
+  st.session_state.kps_bonus_tier = bool(bonus_on)
+
+  eff_usd = (base_usd_cost / BONUS_TIER_MULTIPLIER) if bonus_on else base_usd_cost
+  cost_inr = eff_usd * fx_val
+  profit_inr = sell_inr_val - cost_inr
+  margin_pct = (profit_inr / sell_inr_val * 100.0) if sell_inr_val > 0 else 0.0
+
+  m1, m2, m3 = st.columns(3)
+  m1.metric("Effective Cost (₹)", f"₹{cost_inr:.2f}")
+  m2.metric("Profit (₹)", f"₹{profit_inr:.2f}")
+  m3.metric("Margin (%)", f"{margin_pct:.1f}%")
