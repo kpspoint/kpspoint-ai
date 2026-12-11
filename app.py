@@ -1162,7 +1162,7 @@ if credits <= 0:
 ai_mode = st.radio("Choose Service Category:", t["categories"], horizontal=True)
 
 st.markdown("---")
-  if st.session_state.last_banner_message := st.session_state.get(
+if st.session_state.last_banner_message := st.session_state.get(
  "last_bill_banner"
 ):
   st.success(st.session_state.last_bill_banner)
