@@ -584,23 +584,53 @@ def run_kie_chat(
   }
   messages_payload = [{"role": "system", "content": SYSTEM_INSTRUCTION}]
   messages_payload.extend(_format_openai_history(history))
-  messages_payload.append({"role": "user", "content": prompt_text})
+  if (
+      not messages_payload
+      or messages_payload[-1].get("role") != "user"
+      or messages_payload[-1].get("content") != prompt_text
+  ):
+    messages_payload.append({"role": "user", "content": prompt_text})
 
-  payload = {"model": model_id, "messages": messages_payload}
-  resp = requests.post(
-      "https://api.kie.ai/v1/chat/completions",
-      json=payload,
-      headers=headers,
-      timeout=120,
-  )
+  # KIE.ai model-specific OpenAI endpoint
+  url = f"https://api.kie.ai/{model_id}/v1/chat/completions"
+  payload = {
+      "model": model_id,
+      "messages": messages_payload,
+      "reasoning_effort": reasoning_effort,
+      "stream": False,
+  }
+
+  resp = requests.post(url, json=payload, headers=headers, timeout=120)
+
+  # Fallback to generic endpoint if model-specific path returns 404
+  if resp.status_code == 404:
+    resp = requests.post(
+        "https://api.kie.ai/v1/chat/completions",
+        json=payload,
+        headers=headers,
+        timeout=120,
+    )
+
   if resp.status_code == 401:
     raise RuntimeError(
         "KIE API Key Error (401 Unauthorized): Check KIE_API_KEY in Streamlit"
         " Secrets."
     )
   resp.raise_for_status()
+
   data = resp.json()
+
+  # Check if KIE returned an API error inside a 200 OK JSON response
+  if "choices" not in data or not data["choices"]:
+    err_msg = (
+        data.get("msg")
+        or (data.get("error") or {}).get("message")
+        or str(data)
+    )
+    raise RuntimeError(f"KIE API Response Error: {err_msg}")
+
   return data["choices"][0]["message"]["content"]
+
 
 
 def generate_gemini_text(
