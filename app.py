@@ -618,7 +618,7 @@ def generate_gemini_text(
           reasoning_effort=reasoning_effort,
       )
     response = genai_client.models.generate_content(
-        model="gemini-2.5-flash",
+        model="gemini-4-neon",
         contents=contents,
         config=genai_types.GenerateContentConfig(
             system_instruction=SYSTEM_INSTRUCTION
