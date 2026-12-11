@@ -128,9 +128,8 @@ supabase_key = get_secret_value("SUPABASE_ANON_KEY") or get_secret_value(
     "SUPABASE_KEY"
 )
 
-upi_id_secret = (
-    get_secret_value("UPI_ID") or "kalathingalpalliyali@federal"
-)
+# നിങ്ങളുടെ ഒറിജിനൽ UPI ID ഇവിടെ നൽകുക (സ്പേസ് ഒഴിവാക്കിയിട്ടുണ്ട്)
+upi_id_secret = get_secret_value("UPI_ID") or "kalathingalpalliyali@federal"
 upi_payee_name = "kpspoint-ai"
 
 admin_emails_raw = get_secret_value("ADMIN_EMAILS")
@@ -138,7 +137,7 @@ ADMIN_EMAILS = {
     e.strip().lower()
     for e in (
         admin_emails_raw
-        or "cantact@kpspoint.com,admin@kpspoint.com"
+        or "cantact@kpspoint.com,admin@kpspoint.com"  # ഇവിടെ നിങ്ങളുടെ ആക്ടീവ് മെയിൽ നൽകാം
     ).split(",")
     if e.strip()
 }
@@ -846,13 +845,17 @@ def submit_utr_for_verification(
     supabase.storage.from_("payment-proofs").upload(
         path=file_name,
         file=file_bytes,
-        file_options={"content-type": proof_file.type}
+        file_options={"content-type": proof_file.type},
     )
 
-    public_url_res = supabase.storage.from_("payment-proofs").get_public_url(file_name)
+    public_url_res = supabase.storage.from_("payment-proofs").get_public_url(
+        file_name
+    )
 
     if isinstance(public_url_res, dict):
-      proof_url = public_url_res.get("publicUrl") or public_url_res.get("publicURL", "")
+      proof_url = public_url_res.get("publicUrl") or public_url_res.get(
+          "publicURL", ""
+      )
     else:
       proof_url = str(public_url_res)
 
@@ -865,7 +868,7 @@ def submit_utr_for_verification(
       "tx_ref": tx_ref,
       "amount_inr": int(amount_inr),
       "status": "pending",
-      "proof_url": proof_url,  
+      "proof_url": proof_url,
   }
 
   try:
@@ -1083,6 +1086,20 @@ with st.sidebar:
       st.session_state.kie_chat_messages = []
       st.session_state.chat_loaded_for = ""
       st.rerun()
+
+  # --- Privacy Policy Section Added in Sidebar ---
+  st.markdown("---")
+  with st.expander("🔒 Privacy Policy"):
+    st.markdown(
+        """
+        **KPSPOINT AI Studio Privacy Policy**  
+        1. **Data Collection:** We collect basic info like email and inputs strictly to provide AI services.  
+        2. **Security:** Your API keys and data are handled with standard security measures.  
+        3. **Third-Party Services:** We utilize external AI models (Fal.ai, Replicate, etc.) and payment gateways.  
+
+        For queries, contact support.
+        """
+    )
 
 # --- Main App UI ---
 current_user = st.session_state.user_email
