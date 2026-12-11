@@ -1347,10 +1347,13 @@ elif ai_mode == t["categories"][1]:
       if vid_prompt:
         vid_bytes = run_kie_task_and_download(
             vid_cfg["id"],
-           vid_dur = st.selectbox("Duration (sec)", [4, 6, 8], index=0)
+          vid_dur = st.selectbox("Duration (sec)", [4, 6, 8], index=0)
+vid_bytes = run_kie_task_and_download(
+    vid_cfg["id"],
+    {"prompt": vid_prompt, "duration": int(vid_dur), "resolution": "720p"},
+    max_wait=480,
+)
 
-            max_wait=480,
-        )
         st.session_state.kie_vid_bytes = vid_bytes
         rem = deduct_credits(current_user, v_bill["total_credits"])
         st.video(vid_bytes)
