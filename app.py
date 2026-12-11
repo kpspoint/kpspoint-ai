@@ -327,14 +327,78 @@ KIE_CHAT_MODELS = {
 KIE_IMAGE_MODELS = {
     "Seedream 5.5 (5 Cr / ₹5)": {"id": "seedream/5-5-text-to-image", "cost": 5},
     "Nano Banana 2.1 (6 Cr / ₹6)": {"id": "nano-banana-2", "cost": 8},
+    "GPT Image 2 Economy T2I (8 Cr / ₹8)": {
+        "id": "gpt-image-2-text-to-image",
+        "cost": 6,
+    },
+    "GPT Image 2 Economy I2I (8 Cr / ₹8)": {
+        "id": "gpt-image-2-6/economy-image-to-image",
+        "cost": 8,
+    },
+    "GPT Image 2.6 Sunburst T2I (7 Cr / ₹7)": {
+        "id": "gpt-image-2-6/sunburst-text-to-image",
+        "cost": 7,
+    },
+    "GPT Image 2 (1K) (10 Cr / ₹10)": {
+        "id": "gpt-image-2-text-to-image",
+        "cost": 10,
+    },
 }
 
 KIE_VIDEO_MODELS = {
+    "Kling 4.0 Flash (720p, 3–20s)": {
+        "id": "kling-4.0/flash-keyframe-to-video",
+        "base_credits": 14,
+        "base_sec": 1,
+        "default_res": "720p",
+    },
     "Google Veo 3.1 Lite (720P)": {
         "id": "veo-3-1",
         "base_credits": 24,
         "base_sec": 1,
         "default_res": "720p",
+    },
+    "Google Veo 3.1 Lite (1080P)": {
+        "id": "veo-3-1",
+        "base_credits": 28,
+        "base_sec": 1,
+        "default_res": "1080p",
+    },
+    "Google Veo 3.1 Lite (4K)": {
+        "id": "veo-3-1",
+        "base_credits": 118,
+        "base_sec": 1,
+        "default_res": "1080p",
+    },
+    "Grok Imagine 1.5 (480p - 5s) (18 Cr / ₹18)": {
+        "id": "grok-imagine-video-1-5-preview",
+        "base_credits": 18,
+        "base_sec": 5,
+        "default_res": "480p",
+    },
+    "Grok Imagine 1.5 (720p - 5s) (30 Cr / ₹30)": {
+        "id": "grok-imagine-video-1-5-preview",
+        "base_credits": 30,
+        "base_sec": 5,
+        "default_res": "720p",
+    },
+    "Grok Imagine 1.5 (1080p - 5s) (45 Cr / ₹45)": {
+        "id": "grok-imagine-video-1-5-preview",
+        "base_credits": 45,
+        "base_sec": 5,
+        "default_res": "1080p",
+    },
+    "Wan 3.0 (5s with Audio) (110 Cr / ₹110)": {
+        "id": "happywan/video-prime",
+        "base_credits": 110,
+        "base_sec": 5,
+        "default_res": "720p",
+    },
+    "Kling 4.0 / Seedance 2.5 (5s) (115 Cr / ₹115)": {
+        "id": "kling-4.0",
+        "base_credits": 115,
+        "base_sec": 5,
+        "default_res": "1080p",
     },
 }
 
@@ -342,12 +406,40 @@ RES_FACTORS = {"480p": 0.75, "720p": 1.0, "1080p": 1.35, "4k": 2.5}
 
 RATE_CARD_ROWS = [
     {
-        "Feature & Model": "Chat / Voice / File Analysis: Gemini Flash Lite",
-        "Bill (Credits / INR)": "1-2 Credits / request",
+        "Feature & Model": "Chat / PDF: Gemini 4 Neon",
+        "Bill (Credits / INR)": "2 Credits (₹2) / message",
+    },
+    {
+        "Feature & Model": "Chat / PDF: Gemini 4 Hydrogen / Carbon",
+        "Bill (Credits / INR)": "1 Credit (₹1) / message",
+    },
+    {
+        "Feature & Model": "Voice: Gemini 3.8 Flash TTS",
+        "Bill (Credits / INR)": "2 Credits (₹2) / request",
     },
     {
         "Feature & Model": "Image: Seedream 5.5",
         "Bill (Credits / INR)": "5 Credits (₹5) / image",
+    },
+    {
+        "Feature & Model": "Image: Nano Banana 2.1",
+        "Bill (Credits / INR)": "6 Credits (₹6) / image",
+    },
+    {
+        "Feature & Model": "Image: GPT Image 2.6 Economy (T2I / I2I)",
+        "Bill (Credits / INR)": "8 Credits (₹8) / image",
+    },
+    {
+        "Feature & Model": "Image: GPT Image 2.6 Sunburst (T2I)",
+        "Bill (Credits / INR)": "~7 Credits (₹7) / image (@ ₹95/$)",
+    },
+    {
+        "Feature & Model": "Image: GPT Image 2 (1K)",
+        "Bill (Credits / INR)": "10 Credits (₹10) / image",
+    },
+    {
+        "Feature & Model": "Music: Suno V6 (Full Song)",
+        "Bill (Credits / INR)": "18 Credits (₹18) / song",
     },
 ]
 
