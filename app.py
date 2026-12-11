@@ -1340,7 +1340,7 @@ elif ai_mode == t["categories"][1]:
     vid_preset = st.selectbox(
         "Select Video Model:", list(KIE_VIDEO_MODELS.keys())
     )
-       vid_cfg = KIE_VIDEO_MODELS[vid_preset]
+    vid_cfg = KIE_VIDEO_MODELS[vid_preset]
     vid_prompt = st.text_area("Video Prompt:")
     vid_dur = st.selectbox("Duration (sec)", [4, 5, 6, 8], index=1)
     v_bill = calculate_video_credits(vid_preset, int(vid_dur), "720p")
