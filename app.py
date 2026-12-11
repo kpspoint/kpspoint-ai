@@ -1343,9 +1343,9 @@ elif ai_mode == t["categories"][1]:
     vid_cfg = KIE_VIDEO_MODELS[vid_preset]
     vid_prompt = st.text_area("Video Prompt:")
     v_bill = calculate_video_credits(vid_preset, 5, "720p")
-    if st.button(f"Generate Video ({v_bill['total_credits']} Cr)"):
-      if vid_prompt:
-      vid_bytes = run_kie_task_and_download(
+ if st.button(f"Generate Video ({v_bill['total_credits']} Cr)"):
+ if vid_prompt:
+    vid_bytes = run_kie_task_and_download(
       vid_cfg["id"],
       {"prompt": vid_prompt, "duration": int(vid_dur), "resolution": "720p"},
       max_wait=480,
