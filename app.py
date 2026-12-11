@@ -1347,7 +1347,8 @@ elif ai_mode == t["categories"][1]:
       if vid_prompt:
         vid_bytes = run_kie_task_and_download(
             vid_cfg["id"],
-            {"prompt": vid_prompt, "duration":", [4, 6, 8], "resolution": "720p"},
+           vid_dur = st.selectbox("Duration (sec)", [4, 6, 8], index=0)
+
             max_wait=480,
         )
         st.session_state.kie_vid_bytes = vid_bytes
