@@ -9,7 +9,6 @@ from google import genai as google_genai
 from google.genai import types as genai_types
 from gtts import gTTS
 import pandas as pd
-from PIL import Image
 import qrcode
 import replicate
 import requests
@@ -18,7 +17,7 @@ from supabase import Client, create_client
 
 # --- Page Configuration & Styling ---
 st.set_page_config(
-    page_title="KPSPOINT AI Studio", page_icon="logo.png", layout="centered"
+    page_title="KPSPOINT AI Studio", page_icon="🚀", layout="centered"
 )
 
 st.markdown(
@@ -31,27 +30,15 @@ st.markdown(
         #MainMenu {visibility: hidden;}
         footer {visibility: hidden;}
 
-        /* Sidebar toggle arrow bigger */
-        [data-testid="collapsedControl"] svg {
-            width: 30px !important;
-            height: 30px !important;
-        }
-        [data-testid="collapsedControl"] {
-            transform: scale(1.5);
-            transform-origin: top left;
-        }
-
         .kps-header {
             display: flex;
             align-items: center;
-            justify-content: center;
             padding: 10px 0px;
             border-bottom: 1px solid #30363d;
             margin-bottom: 8px;
-            gap: 12px;
         }
         .kps-logo {
-            font-size: 26px;
+            font-size: 24px;
             font-weight: bold;
             color: #4F8BF9;
             text-decoration: none;
@@ -87,6 +74,14 @@ st.markdown(
                 top: 2.5rem;
                 overflow-x: auto;
             }
+            div[data-testid="stPopover"] {
+                bottom: 10px !important;
+                right: 10px !important;
+            }
+            div[data-testid="stPopover"] > div > button {
+                padding: 4px 10px !important;
+                font-size: 16px !important;
+            }
             .main .block-container {
                 padding-bottom: 130px !important;
             }
@@ -96,34 +91,14 @@ st.markdown(
     unsafe_allow_html=True,
 )
 
-# --- Header with Logo and Icons ---
-try:
-  logo_img = Image.open("logo.png")
-  col_l1, col_l2 = st.columns([1, 8])
-  with col_l1:
-    st.image(logo_img, width=50)
-  with col_l2:
-    st.markdown(
-        """
-        <div class="kps-header" style="justify-content: flex-start;">
-            <span>🤖</span>
-            <span class="kps-logo">KPSPOINT AI Studio</span>
-            <span>✨</span>
-        </div>
-    """,
-        unsafe_allow_html=True,
-    )
-except Exception:
-  st.markdown(
-      """
-      <div class="kps-header">
-          <span>🤖</span>
-          <span class="kps-logo">KPSPOINT AI Studio</span>
-          <span>✨</span>
-      </div>
-  """,
-      unsafe_allow_html=True,
-  )
+st.markdown(
+    """
+    <div class="kps-header">
+        <span class="kps-logo">🚀 KPSPOINT AI Studio</span>
+    </div>
+""",
+    unsafe_allow_html=True,
+)
 
 
 def get_secret_value(key_name: str) -> str:
@@ -153,6 +128,7 @@ supabase_key = get_secret_value("SUPABASE_ANON_KEY") or get_secret_value(
     "SUPABASE_KEY"
 )
 
+# നിങ്ങളുടെ ഒറിജിനൽ UPI ID ഇവിടെ നൽകുക (സ്പേസ് ഒഴിവാക്കിയിട്ടുണ്ട്)
 upi_id_secret = get_secret_value("UPI_ID") or "kalathingalpalliyali@federal"
 upi_payee_name = "kpspoint-ai"
 
@@ -160,7 +136,8 @@ admin_emails_raw = get_secret_value("ADMIN_EMAILS")
 ADMIN_EMAILS = {
     e.strip().lower()
     for e in (
-        admin_emails_raw or "cantact@kpspoint.com,admin@kpspoint.com"
+        admin_emails_raw
+        or "cantact@kpspoint.com,admin@kpspoint.com"  # ഇവിടെ നിങ്ങളുടെ ആക്ടീവ് മെയിൽ നൽകാം
     ).split(",")
     if e.strip()
 }
@@ -584,53 +561,23 @@ def run_kie_chat(
   }
   messages_payload = [{"role": "system", "content": SYSTEM_INSTRUCTION}]
   messages_payload.extend(_format_openai_history(history))
-  if (
-      not messages_payload
-      or messages_payload[-1].get("role") != "user"
-      or messages_payload[-1].get("content") != prompt_text
-  ):
-    messages_payload.append({"role": "user", "content": prompt_text})
+  messages_payload.append({"role": "user", "content": prompt_text})
 
-  # KIE.ai model-specific OpenAI endpoint
-  url = f"https://api.kie.ai/{model_id}/v1/chat/completions"
-  payload = {
-      "model": model_id,
-      "messages": messages_payload,
-      "reasoning_effort": reasoning_effort,
-      "stream": False,
-  }
-
-  resp = requests.post(url, json=payload, headers=headers, timeout=120)
-
-  # Fallback to generic endpoint if model-specific path returns 404
-  if resp.status_code == 404:
-    resp = requests.post(
-        "https://api.kie.ai/v1/chat/completions",
-        json=payload,
-        headers=headers,
-        timeout=120,
-    )
-
+  payload = {"model": model_id, "messages": messages_payload}
+  resp = requests.post(
+      "https://api.kie.ai/v1/chat/completions",
+      json=payload,
+      headers=headers,
+      timeout=120,
+  )
   if resp.status_code == 401:
     raise RuntimeError(
         "KIE API Key Error (401 Unauthorized): Check KIE_API_KEY in Streamlit"
         " Secrets."
     )
   resp.raise_for_status()
-
   data = resp.json()
-
-  # Check if KIE returned an API error inside a 200 OK JSON response
-  if "choices" not in data or not data["choices"]:
-    err_msg = (
-        data.get("msg")
-        or (data.get("error") or {}).get("message")
-        or str(data)
-    )
-    raise RuntimeError(f"KIE API Response Error: {err_msg}")
-
   return data["choices"][0]["message"]["content"]
-
 
 
 def generate_gemini_text(
@@ -640,7 +587,7 @@ def generate_gemini_text(
     reasoning_effort: str = "high",
 ) -> str:
   try:
-    if isinstance(contents, str) and not isinstance(contents, list):
+    if isinstance(contents, str):
       return run_kie_chat(
           model_name,
           contents,
@@ -655,8 +602,16 @@ def generate_gemini_text(
         ),
     )
     return getattr(response, "text", "") or ""
-  except Exception as e:
-    return f"AI Generation Error: {e}"
+  except Exception:
+    gemini_contents = _format_gemini_contents(contents, history=history)
+    response = genai_client.models.generate_content(
+        model="gemini-3.5-flash-lite",
+        contents=gemini_contents,
+        config=genai_types.GenerateContentConfig(
+            system_instruction=SYSTEM_INSTRUCTION
+        ),
+    )
+    return getattr(response, "text", "") or ""
 
 
 def _extract_media_url(obj) -> str | None:
@@ -998,7 +953,7 @@ for key, default in [
   if key not in st.session_state:
     st.session_state[key] = default
 
-# --- Sidebar UI with Language Selector & Extra Inputs ---
+# --- Sidebar UI with Language Selector ---
 with st.sidebar:
   selected_lang = st.selectbox(
       "🌐 Choose Language / ഭാഷ / لغة / भाषा",
@@ -1032,24 +987,6 @@ with st.sidebar:
     st.success(f"{t['logged_in']} {user_email}")
     if credits is not None:
       st.metric(t["credits_metric"], credits)
-
-    st.markdown("---")
-    st.subheader("📎 Media & Upload Options")
-
-    # File uploader
-    uploaded_file = st.file_uploader(
-        "Choose a file (Image/PDF)", type=["png", "jpg", "jpeg", "pdf", "txt"]
-    )
-
-    # --- Camera On/Off Toggle (Mobile Friendly) ---
-    enable_camera = st.checkbox("📸 Enable Camera")
-    camera_pic = None
-    if enable_camera:
-      camera_pic = st.camera_input("Take a picture")
-    # ---------------------------------------------
-
-    # Audio input
-    audio_value = st.audio_input("Record your voice")
 
     st.markdown("---")
     st.subheader(t["recharge_title"])
@@ -1158,7 +1095,7 @@ with st.sidebar:
         **KPSPOINT AI Studio Privacy Policy**  
         1. **Data Collection:** We collect basic info like email and inputs strictly to provide AI services.  
         2. **Security:** Your API keys and data are handled with standard security measures.  
-        3. **Third-Party Services:** We utilize external AI models and payment gateways.  
+        3. **Third-Party Services:** We utilize external AI models (Fal.ai, Replicate, etc.) and payment gateways.  
 
         For queries, contact support.
         """
@@ -1216,100 +1153,6 @@ if ai_mode == t["categories"][0]:
         st.image(message["image"], width=250)
       if message.get("content"):
         st.markdown(message["content"])
-
-  # Handle Sidebar Uploads (Image, Camera, Voice processing)
-  if "uploaded_file" in locals() and uploaded_file is not None:
-    if st.button("Analyze Uploaded File 🚀"):
-      with st.spinner("Analyzing file with AI..."):
-        try:
-          img = Image.open(uploaded_file)
-          response_text = generate_gemini_text(
-              [img, "Describe this image or document and answer queries."]
-          )
-
-          st.session_state.messages.append({
-              "role": "user",
-              "content": f"Uploaded file: {uploaded_file.name}",
-              "image": uploaded_file,
-          })
-          st.session_state.messages.append(
-              {"role": "assistant", "content": response_text}
-          )
-          save_chat_message(
-              current_user, "user", f"Uploaded file: {uploaded_file.name}"
-          )
-          save_chat_message(current_user, "assistant", response_text)
-
-          rem = deduct_credits(current_user, CHAT_CREDIT_COST)
-          st.session_state.last_bill_banner = format_bill_summary(
-              "File Analysis", CHAT_CREDIT_COST, rem
-          )
-          st.rerun()
-        except Exception as e:
-          st.error(f"Error processing file: {e}")
-
-  if "camera_pic" in locals() and camera_pic is not None:
-    if st.button("Analyze Camera Photo 📸"):
-      with st.spinner("Analyzing photo..."):
-        try:
-          img = Image.open(camera_pic)
-          response_text = generate_gemini_text([
-              img,
-              (
-                  "Analyze this camera photo and provide details in user's"
-                  " language."
-              ),
-          ])
-
-          st.session_state.messages.append(
-              {"role": "user", "content": "Camera photo", "image": camera_pic}
-          )
-          st.session_state.messages.append(
-              {"role": "assistant", "content": response_text}
-          )
-          save_chat_message(current_user, "user", "Camera photo uploaded")
-          save_chat_message(current_user, "assistant", response_text)
-
-          rem = deduct_credits(current_user, CHAT_CREDIT_COST)
-          st.session_state.last_bill_banner = format_bill_summary(
-              "Camera Photo", CHAT_CREDIT_COST, rem
-          )
-          st.rerun()
-        except Exception as e:
-          st.error(f"Error processing photo: {e}")
-
-  if "audio_value" in locals() and audio_value is not None:
-    if st.button("Process Voice Note 🎙️"):
-      with st.spinner("Processing voice..."):
-        try:
-          audio_bytes = audio_value.getvalue()
-          audio_part = genai_types.Part.from_bytes(
-              data=audio_bytes, mime_type="audio/wav"
-          )
-          response_text = generate_gemini_text([
-              audio_part,
-              (
-                  "Listen to this voice message, transcribe it, and reply"
-                  " appropriately."
-              ),
-          ])
-
-          st.session_state.messages.append(
-              {"role": "user", "content": "🎤 Voice Note"}
-          )
-          st.session_state.messages.append(
-              {"role": "assistant", "content": response_text}
-          )
-          save_chat_message(current_user, "user", "Voice Note message")
-          save_chat_message(current_user, "assistant", response_text)
-
-          rem = deduct_credits(current_user, VOICE_TTS_CREDIT_COST)
-          st.session_state.last_bill_banner = format_bill_summary(
-              "Voice Chat", VOICE_TTS_CREDIT_COST, rem
-          )
-          st.rerun()
-        except Exception as e:
-          st.error(f"Error processing voice: {e}")
 
   unified_prompt = st.chat_input("Ask anything in any language...")
   if unified_prompt and unified_prompt.strip():
