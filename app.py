@@ -844,13 +844,17 @@ def submit_utr_for_verification(
     file_bytes = proof_file.getvalue()
     file_name = f"{clean_utr}_{proof_file.name}"
 
-    # Supabase Bucket പേര് 'payment-proofs' എന്ന് നൽകുക
     supabase.storage.from_("payment-proofs").upload(
         file_name, file_bytes, {"file-options": {"contentType": proof_file.type}}
     )
 
     public_url_res = supabase.storage.from_("payment-proofs").get_public_url(file_name)
-    proof_url = public_url_res if isinstance(public_url_res, str) else public_url_res.get("publicURL", "")
+
+    if isinstance(public_url_res, dict):
+      proof_url = public_url_res.get("publicUrl") or public_url_res.get("publicURL", "")
+    else:
+      proof_url = str(public_url_res)
+
   except Exception as e:
     return False, f"സ്ക്രീൻഷോട്ട് അപ്‌ലോഡ് പരാജയപ്പെട്ടു: {e}"
 
@@ -860,7 +864,7 @@ def submit_utr_for_verification(
       "tx_ref": tx_ref,
       "amount_inr": int(amount_inr),
       "status": "pending",
-      "proof_url": proof_url,  # സ്ക്രീൻഷോട്ട് ലിങ്ക് ഡാറ്റാബേസിൽ സേവ് ചെയ്യുന്നു
+      "proof_url": proof_url,  
   }
 
   try:
