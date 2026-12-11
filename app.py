@@ -610,7 +610,7 @@ def generate_gemini_text(
     reasoning_effort: str = "high",
 ) -> str:
   try:
-    if isinstance(contents, str):
+    if isinstance(contents, str) and not isinstance(contents, list):
       return run_kie_chat(
           model_name,
           contents,
@@ -618,23 +618,15 @@ def generate_gemini_text(
           reasoning_effort=reasoning_effort,
       )
     response = genai_client.models.generate_content(
-        model="gemini-3.5-flash-lite",
+        model="gemini-2.5-flash",
         contents=contents,
         config=genai_types.GenerateContentConfig(
             system_instruction=SYSTEM_INSTRUCTION
         ),
     )
     return getattr(response, "text", "") or ""
-  except Exception:
-    gemini_contents = _format_gemini_contents(contents, history=history)
-    response = genai_client.models.generate_content(
-        model="gemini-3.5-flash-lite",
-        contents=gemini_contents,
-        config=genai_types.GenerateContentConfig(
-            system_instruction=SYSTEM_INSTRUCTION
-        ),
-    )
-    return getattr(response, "text", "") or ""
+  except Exception as e:
+    return f"AI Generation Error: {e}"
 
 
 def _extract_media_url(obj) -> str | None:
@@ -1013,19 +1005,21 @@ with st.sidebar:
 
     st.markdown("---")
     st.subheader("📎 Media & Upload Options")
+
+    # File uploader
     uploaded_file = st.file_uploader(
-        "Choose a file", type=["png", "jpg", "pdf", "txt"]
+        "Choose a file (Image/PDF)", type=["png", "jpg", "jpeg", "pdf", "txt"]
     )
-    if uploaded_file is not None:
-      st.success("File uploaded successfully!")
 
-    camera_pic = st.camera_input("Take a picture")
-    if camera_pic:
-      st.image(camera_pic)
+    # --- Camera On/Off Toggle (Mobile Friendly) ---
+    enable_camera = st.checkbox("📸 Enable Camera")
+    camera_pic = None
+    if enable_camera:
+      camera_pic = st.camera_input("Take a picture")
+    # ---------------------------------------------
 
+    # Audio input
     audio_value = st.audio_input("Record your voice")
-    if audio_value:
-      st.audio(audio_value)
 
     st.markdown("---")
     st.subheader(t["recharge_title"])
@@ -1168,7 +1162,9 @@ if credits <= 0:
 ai_mode = st.radio("Choose Service Category:", t["categories"], horizontal=True)
 
 st.markdown("---")
-if st.session_state.last_bill_banner:
+if st.session_state.last_banner_message := st.session_state.get(
+    "last_bill_banner"
+):
   st.success(st.session_state.last_bill_banner)
 
 # ==================== CATEGORY 1: UNIFIED STUDIO ====================
@@ -1192,6 +1188,101 @@ if ai_mode == t["categories"][0]:
       if message.get("content"):
         st.markdown(message["content"])
 
+  # Handle Sidebar Uploads (Image, Camera, Voice processing)
+  if "uploaded_file" in locals() and uploaded_file is not None:
+    if st.button("Analyze Uploaded File 🚀"):
+      with st.spinner("Analyzing file with AI..."):
+        try:
+          img = Image.open(uploaded_file)
+          response_text = generate_gemini_text(
+              [img, "Describe this image or document and answer queries."]
+          )
+
+          st.session_state.messages.append({
+              "role": "user",
+              "content": f"Uploaded file: {uploaded_file.name}",
+              "image": uploaded_file,
+          })
+          st.session_state.messages.append(
+              {"role": "assistant", "content": response_text}
+          )
+          save_chat_message(
+              current_user, "user", f"Uploaded file: {uploaded_file.name}"
+          )
+          save_chat_message(current_user, "assistant", response_text)
+
+          rem = deduct_credits(current_user, CHAT_CREDIT_COST)
+          st.session_state.last_bill_banner = format_bill_summary(
+              "File Analysis", CHAT_CREDIT_COST, rem
+          )
+          st.rerun()
+        except Exception as e:
+          st.error(f"Error processing file: {e}")
+
+  if "camera_pic" in locals() and camera_pic is not None:
+    if st.button("Analyze Camera Photo 📸"):
+      with st.spinner("Analyzing photo..."):
+        try:
+          img = Image.open(camera_pic)
+          response_text = generate_gemini_text([
+              img,
+              (
+                  "Analyze this camera photo and provide details in user's"
+                  " language."
+              ),
+          ])
+
+          st.session_state.messages.append(
+              {"role": "user", "content": "Camera photo", "image": camera_pic}
+          )
+          st.session_state.messages.append(
+              {"role": "assistant", "content": response_text}
+          )
+          save_chat_message(current_user, "user", "Camera photo uploaded")
+          save_chat_message(current_user, "assistant", response_text)
+
+          rem = deduct_credits(current_user, CHAT_CREDIT_COST)
+          st.session_state.last_bill_banner = format_bill_summary(
+              "Camera Photo", CHAT_CREDIT_COST, rem
+          )
+          st.rerun()
+        except Exception as e:
+          st.error(f"Error processing photo: {e}")
+
+  if "audio_value" in locals() and audio_value is not None:
+    if st.button("Process Voice Note 🎙️"):
+      with st.spinner("Processing voice..."):
+        try:
+          audio_bytes = audio_value.getvalue()
+          audio_part = genai_types.Part.from_bytes(
+              data=audio_bytes, mime_type="audio/wav"
+          )
+          response_text = generate_gemini_text([
+              audio_part,
+              (
+                  "Listen to this voice message, transcribe it, and reply"
+                  " appropriately."
+              ),
+          ])
+
+          st.session_state.messages.append(
+              {"role": "user", "content": "🎤 Voice Note"}
+          )
+          st.session_state.messages.append(
+              {"role": "assistant", "content": response_text}
+          )
+          save_chat_message(current_user, "user", "Voice Note message")
+          save_chat_message(current_user, "assistant", response_text)
+
+          rem = deduct_credits(current_user, VOICE_TTS_CREDIT_COST)
+          st.session_state.last_bill_banner = format_bill_summary(
+              "Voice Chat", VOICE_TTS_CREDIT_COST, rem
+          )
+          st.rerun()
+        except Exception as e:
+          st.error(f"Error processing voice: {e}")
+
+  # Main Chat Input
   unified_prompt = st.chat_input("Ask anything in any language...")
   if unified_prompt and unified_prompt.strip():
     raw_text = unified_prompt.strip()
