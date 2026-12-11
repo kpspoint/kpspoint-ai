@@ -844,12 +844,10 @@ def submit_utr_for_verification(
     file_bytes = proof_file.getvalue()
     file_name = f"{clean_utr}_{proof_file.name}"
 
-    # Bytes-നെ io.BytesIO ആക്കി മാറ്റുന്നു (encode error ഒഴിവാക്കാൻ)
-    file_obj = io.BytesIO(file_bytes)
-
+    # Supabase upload-ൽ ഫയൽ ബൈറ്റ്സും കണ്ടന്റ് ടൈപ്പും കൃത്യമായി നൽകുന്നു
     supabase.storage.from_("payment-proofs").upload(
-        file_name, 
-        file_obj, 
+        path=file_name,
+        file=file_bytes,
         file_options={"content-type": proof_file.type}
     )
 
@@ -863,6 +861,27 @@ def submit_utr_for_verification(
   except Exception as e:
     return False, f"സ്ക്രീൻഷോട്ട് അപ്‌ലോഡ് പരാജയപ്പെട്ടു: {e}"
 
+  log_row = {
+      "email": clean_email,
+      "utr": clean_utr,
+      "tx_ref": tx_ref,
+      "amount_inr": int(amount_inr),
+      "status": "pending",
+      "proof_url": proof_url,  
+  }
+
+  try:
+    res = supabase.table("upi_transactions").insert(log_row).execute()
+    if not res.data:
+      return False, "ഡാറ്റാബേസിൽ സേവ് ചെയ്യാൻ കഴിഞ്ഞില്ല."
+    return (
+        True,
+        "UTR-ഉം സ്ക്രീൻഷോട്ടും വിജയകരമായി സമർപ്പിച്ചു. Verification-നു ശേഷം credits ലഭിക്കും.",
+    )
+  except Exception as e:
+    if "duplicate" in str(e).lower() or "unique" in str(e).lower():
+      return False, f"ഈ UTR ({clean_utr}) ഇതിനകം ഉപയോഗിച്ചിട്ടുണ്ട്."
+    return False, f"Database error: {e}"
   log_row = {
       "email": clean_email,
       "utr": clean_utr,
