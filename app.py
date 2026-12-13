@@ -389,7 +389,7 @@ KIE_VIDEO_MODELS = {
         "default_res": "1080p",
     },
     "Wan 3.0 (5s with Audio) (110 Cr / ₹110)": {
-        "id": "happywan/video-prime",
+        "id": "wan/3-0-video",
         "base_credits": 110,
         "base_sec": 5,
         "default_res": "720p",
