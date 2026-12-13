@@ -136,7 +136,7 @@ admin_emails_raw = get_secret_value("ADMIN_EMAILS")
 ADMIN_EMAILS = {
     e.strip().lower()
     for e in (
-        admin_emails_raw or "cantact@kpspoint.com,admin@kpspoint.com"
+        admin_emails_raw or "contact@kpspoint.com,admin@kpspoint.com"
     ).split(",")
     if e.strip()
 }
@@ -1076,7 +1076,9 @@ with st.sidebar:
         2. **Security:** Your API keys and data are handled with standard security measures.  
         3. **Third-Party Services:** We utilize external AI models (Fal.ai, Replicate, etc.) and payment gateways.  
 
-        For queries, contact support.
+        For queries and support, contact us:  
+        📧 **Email:** contact@kpspoint.com  
+        💬 **WhatsApp:** +91 8848703120
         """
     )
 
