@@ -4,7 +4,6 @@ import math
 import os
 import time
 from urllib.parse import quote
-
 from google import genai as google_genai
 from google.genai import types as genai_types
 from gtts import gTTS
