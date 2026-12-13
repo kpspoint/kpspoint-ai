@@ -4,6 +4,7 @@ import math
 import os
 import time
 from urllib.parse import quote
+
 from google import genai as google_genai
 from google.genai import types as genai_types
 from gtts import gTTS
@@ -388,7 +389,7 @@ KIE_VIDEO_MODELS = {
         "default_res": "1080p",
     },
     "Wan 3.0 (5s with Audio) (110 Cr / ₹110)": {
-        "id": "wan/3-0-video",
+        "id": "happywan/video-prime",
         "base_credits": 110,
         "base_sec": 5,
         "default_res": "720p",
@@ -738,7 +739,6 @@ def generate_fal_image_bytes(prompt_text: str, aspect_ratio: str) -> bytes:
   return image_response.content
 
 
-
 def run_replicate_media(model_slug: str, input_dict: dict):
   if not replicate_token:
     raise ValueError("REPLICATE_API_TOKEN is missing.")
@@ -957,18 +957,15 @@ with st.sidebar:
     st.markdown("---")
     st.subheader("📎 Input & Media Options")
 
-    # File Uploader (Images, PDFs, Documents)
     uploaded_file = st.file_uploader(
         "📁 Upload Image, PDF or File", type=["png", "jpg", "jpeg", "pdf", "txt"]
     )
 
-    # Camera On/Off Toggle
     enable_camera = st.checkbox("📸 Enable Camera")
     camera_pic = None
     if enable_camera:
       camera_pic = st.camera_input("Take a picture")
 
-    # Audio Voice Input
     audio_value = st.audio_input("🎙️ Record Voice Note")
 
     st.markdown("---")
@@ -1133,7 +1130,6 @@ if ai_mode == t["categories"][0]:
     with st.chat_message(message["role"]):
       st.markdown(message["content"])
 
-  # Handle File Upload (Image, PDF, Documents)
   if "uploaded_file" in locals() and uploaded_file is not None:
     if st.button("Analyze Uploaded File 🚀"):
       with st.spinner("Analyzing file with AI..."):
@@ -1173,7 +1169,6 @@ if ai_mode == t["categories"][0]:
         except Exception as e:
           st.error(f"Error processing file: {e}")
 
-  # Handle Camera Photo Submission
   if "camera_pic" in locals() and camera_pic is not None:
     if st.button("Analyze Camera Photo 📸"):
       with st.spinner("Analyzing photo..."):
@@ -1203,7 +1198,6 @@ if ai_mode == t["categories"][0]:
         except Exception as e:
           st.error(f"Error processing photo: {e}")
 
-  # Handle Voice Note Submission
   if "audio_value" in locals() and audio_value is not None:
     if st.button("Process Voice Note 🎙️"):
       with st.spinner("Processing voice..."):
@@ -1341,8 +1335,6 @@ elif ai_mode == t["categories"][1]:
     )
     vid_cfg = KIE_VIDEO_MODELS[vid_preset]
     vid_prompt = st.text_area("Video Prompt:")
-
-    # Customer can select duration (4, 6, 8 sec or 5 sec)
     vid_dur = st.selectbox("Select Duration (Seconds):", [4, 6, 8, 5], index=0)
 
     v_bill = calculate_video_credits(vid_preset, int(vid_dur), "720p")
