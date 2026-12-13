@@ -326,10 +326,10 @@ KIE_CHAT_MODELS = {
 
 KIE_IMAGE_MODELS = {
     "Seedream 5.5 (5 Cr / ₹5)": {"id": "seedream/5-5-text-to-image", "cost": 5},
-    "Nano Banana 2.1 (6 Cr / ₹6)": {"id": "nano-banana-2", "cost": 8},
+    "Nano Banana 2.1 (6 Cr / ₹6)": {"id": "nano-banana-2", "cost": 6},
     "GPT Image 2 Economy T2I (8 Cr / ₹8)": {
         "id": "gpt-image-2-text-to-image",
-        "cost": 6,
+        "cost": 8,
     },
     "GPT Image 2 Economy I2I (8 Cr / ₹8)": {
         "id": "gpt-image-2-6/economy-image-to-image",
@@ -402,6 +402,22 @@ KIE_VIDEO_MODELS = {
     },
 }
 
+LTX_PRO_RATES_INR = {
+    "720p": 14,
+    "1080p": 18,
+}
+
+LTX_PRO_MODELS = {
+    "Text to Video": "ltx/2-5-pro-text-to-video",
+    "Image to Video": "ltx/2-5-pro-image-to-video",
+}
+
+WAN3_RATES_INR = {
+    "480p": 8,
+    "720p": 13,
+    "1080p": 21,
+}
+
 RES_FACTORS = {"480p": 0.75, "720p": 1.0, "1080p": 1.35, "4k": 2.5}
 
 RATE_CARD_ROWS = [
@@ -438,6 +454,14 @@ RATE_CARD_ROWS = [
         "Bill (Credits / INR)": "10 Credits (₹10) / image",
     },
     {
+        "Feature & Model": "Video: LTX 2.5 Pro (T2V / I2V)",
+        "Bill (Credits / INR)": "720p: ₹14/sec | 1080p: ₹18/sec",
+    },
+    {
+        "Feature & Model": "Video: Wan 3.0 Multimodal",
+        "Bill (Credits / INR)": "480p: ₹8/sec | 720p: ₹13/sec | 1080p: ₹21/sec",
+    },
+    {
         "Feature & Model": "Music: Suno V6 (Full Song)",
         "Bill (Credits / INR)": "18 Credits (₹18) / song",
     },
@@ -472,6 +496,92 @@ def calculate_video_credits(
       "ref_cost": round(ref_cost, 2),
       "billable_seconds": float(max(1, int(duration_sec))),
   }
+
+
+def calculate_ltx_pro_credits(duration_sec: int, resolution: str) -> dict:
+  dur = int(duration_sec)
+  res = str(resolution).lower()
+  rate_per_sec = LTX_PRO_RATES_INR.get(res, 14)
+  total_inr = dur * rate_per_sec
+  total_credits = int(round(total_inr))
+  return {
+      "duration": dur,
+      "resolution": res,
+      "rate_per_sec_inr": rate_per_sec,
+      "total_inr": total_inr,
+      "total_credits": total_credits,
+  }
+
+
+def build_ltx_pro_payload(
+    mode: str,
+    prompt: str,
+    duration_sec: int,
+    resolution: str,
+    aspect_ratio: str = "16:9",
+    fps: int = 24,
+    image_url: str = "",
+) -> dict:
+  payload = {
+      "prompt": prompt.strip(),
+      "resolution": str(resolution).lower(),
+      "duration": int(duration_sec),
+      "fps": int(fps),
+      "aspect_ratio": aspect_ratio,
+  }
+  if mode == "Image to Video" and image_url.strip():
+    payload["image_url"] = image_url.strip()
+  return payload
+
+
+def calculate_wan3_credits(duration_sec: int, resolution: str) -> dict:
+  dur = int(duration_sec)
+  res = str(resolution).lower()
+  rate_per_sec = WAN3_RATES_INR.get(res, 13)
+  total_inr = dur * rate_per_sec
+  total_credits = int(round(total_inr))
+  return {
+      "duration": dur,
+      "resolution": res,
+      "rate_per_sec_inr": rate_per_sec,
+      "total_inr": total_inr,
+      "total_credits": total_credits,
+  }
+
+
+def build_wan3_payload(
+    prompt: str,
+    duration_sec: int,
+    resolution: str,
+    mode: str = "Text to Video",
+    ref_image_url: str = "",
+    start_frame_url: str = "",
+    end_frame_url: str = "",
+    ref_video_url: str = "",
+    audio_url: str = "",
+) -> dict:
+  payload = {
+      "prompt": prompt.strip(),
+      "duration": int(duration_sec),
+      "resolution": str(resolution).lower(),
+  }
+
+  if mode == "Reference to Video" and ref_image_url.strip():
+    payload["reference_image_url"] = ref_image_url.strip()
+  elif mode == "Keyframe to Video":
+    if start_frame_url.strip():
+      payload["image_url"] = start_frame_url.strip()
+    if end_frame_url.strip():
+      payload["end_image_url"] = end_frame_url.strip()
+  elif mode == "Image to Video" and start_frame_url.strip():
+    payload["image_url"] = start_frame_url.strip()
+
+  if ref_video_url.strip():
+    payload["video_url"] = ref_video_url.strip()
+  if audio_url.strip():
+    payload["audio_url"] = audio_url.strip()
+
+  return payload
 
 
 def format_bill_summary(
@@ -907,6 +1017,8 @@ for key, default in [
     ("chat_loaded_for", ""),
     ("kie_img_bytes", None),
     ("kie_vid_bytes", None),
+    ("ltx_pro_vid_bytes", None),
+    ("wan3_vid_bytes", None),
     ("kie_music_bytes", None),
     ("fal_img_bytes", None),
     ("rep_media_bytes", None),
@@ -1048,17 +1160,17 @@ with st.sidebar:
             st.error(msg)
         else:
           st.warning("ദയവായി UTR നമ്പറും പേയ്‌മെന്റ് സ്ക്രീൻഷോട്ടും നൽകുക.")
-
-    paypal_usd = st.number_input(
-        "Enter amount in USD (Min $2):",
-        min_value=2.0,
-        step=1.0,
-        value=5.0,
-    )
-    paypal_credits = int(paypal_usd * 95)
-    st.info(f"{t['you_will_get']} **{paypal_credits} Credits**")
-    paypal_me_url = f"https://paypal.me/kpyard/{paypal_usd}"
-    st.link_button(f"Pay ${paypal_usd} via PayPal 🌍", paypal_me_url)
+    else:
+      paypal_usd = st.number_input(
+          "Enter amount in USD (Min $2):",
+          min_value=2.0,
+          step=1.0,
+          value=5.0,
+      )
+      paypal_credits = int(paypal_usd * 95)
+      st.info(f"{t['you_will_get']} **{paypal_credits} Credits**")
+      paypal_me_url = f"https://paypal.me/kpyard/{paypal_usd}"
+      st.link_button(f"Pay ${paypal_usd} via PayPal 🌍", paypal_me_url)
 
     if st.button(t["sign_out"]):
       st.session_state.user_email = ""
@@ -1269,6 +1381,7 @@ elif ai_mode == t["categories"][1]:
   st.markdown("### 🔥 KIE.ai All-in-One Studio")
   kie_tab = st.tabs(["💬 AI Chat", "🎨 Images", "🎬 Video", "🎵 Music"])
 
+  # --- KIE Chat ---
   with kie_tab[0]:
     c_col1, c_col2 = st.columns([4, 1])
     with c_col1:
@@ -1316,6 +1429,7 @@ elif ai_mode == t["categories"][1]:
             except Exception as e:
               st.error(f"Error: {e}")
 
+  # --- KIE Images ---
   with kie_tab[1]:
     img_model_label = st.selectbox(
         "Select Image Model:", list(KIE_IMAGE_MODELS.keys())
@@ -1323,26 +1437,56 @@ elif ai_mode == t["categories"][1]:
     img_cfg = KIE_IMAGE_MODELS[img_model_label]
     img_prompt = st.text_area("Image Prompt:")
     if st.button(f"Generate Image ({img_cfg['cost']} Cr)"):
-      if img_prompt:
-        img_bytes = run_kie_task_and_download(
-            img_cfg["id"], {"prompt": img_prompt, "aspect_ratio": "1:1"}
-        )
-        st.session_state.kie_img_bytes = img_bytes
-        rem = deduct_credits(current_user, img_cfg["cost"])
-        st.image(img_bytes)
+      if img_prompt and img_prompt.strip():
+        if credits < img_cfg["cost"]:
+          st.error(f"❌ Need {img_cfg['cost']} Credits.")
+        else:
+          with st.spinner("⏳ Generating Image..."):
+            try:
+              img_bytes = run_kie_task_and_download(
+                  img_cfg["id"], {"prompt": img_prompt.strip(), "aspect_ratio": "1:1"}
+              )
+              st.session_state.kie_img_bytes = img_bytes
+              rem = deduct_credits(current_user, img_cfg["cost"])
+              st.session_state.last_bill_banner = format_bill_summary(
+                  img_model_label, img_cfg["cost"], rem
+              )
+              st.rerun()
+            except Exception as e:
+              st.error(f"Error generating image: {e}")
+    if st.session_state.kie_img_bytes:
+      st.image(st.session_state.kie_img_bytes)
 
+  # --- KIE Video (Standard + LTX 2.5 Pro + Wan 3.0) ---
   with kie_tab[2]:
-    vid_preset = st.selectbox(
-        "Select Video Model:", list(KIE_VIDEO_MODELS.keys())
+    vid_engine = st.selectbox(
+        "Choose Video Studio:",
+        [
+            "🎬 Standard Models (Kling / Veo / Grok)",
+            "🎥 LTX 2.5 Pro Video Generator",
+            "✨ Wan 3.0 Multimodal Video Generator",
+        ],
+        key="kie_vid_engine_select",
     )
-    vid_cfg = KIE_VIDEO_MODELS[vid_preset]
-    vid_prompt = st.text_area("Video Prompt:")
-    vid_dur = st.selectbox("Select Duration (Seconds):", [4, 6, 8, 5], index=0)
 
-    v_bill = calculate_video_credits(vid_preset, int(vid_dur), "720p")
-    if st.button(f"Generate Video ({v_bill['total_credits']} Cr)"):
-      if vid_prompt:
-        if credits < v_bill["total_credits"]:
+    st.markdown("---")
+
+    # 1) Standard KIE Video Models
+    if vid_engine == "🎬 Standard Models (Kling / Veo / Grok)":
+      vid_preset = st.selectbox(
+          "Select Video Model:", list(KIE_VIDEO_MODELS.keys())
+      )
+      vid_cfg = KIE_VIDEO_MODELS[vid_preset]
+      vid_prompt = st.text_area("Video Prompt:", key="std_vid_prompt")
+      vid_dur = st.selectbox(
+          "Select Duration (Seconds):", [4, 5, 6, 8], index=0, key="std_vid_dur"
+      )
+
+      v_bill = calculate_video_credits(vid_preset, int(vid_dur), "720p")
+      if st.button(f"Generate Video ({v_bill['total_credits']} Cr)", key="btn_std_vid"):
+        if not vid_prompt or not vid_prompt.strip():
+          st.warning("Please enter a video prompt.")
+        elif credits < v_bill["total_credits"]:
           st.error(f"❌ Need {v_bill['total_credits']} Credits.")
         else:
           with st.spinner("⏳ Generating Video... (This may take a minute)"):
@@ -1350,7 +1494,7 @@ elif ai_mode == t["categories"][1]:
               vid_bytes = run_kie_task_and_download(
                   vid_cfg["id"],
                   {
-                      "prompt": vid_prompt,
+                      "prompt": vid_prompt.strip(),
                       "duration": int(vid_dur),
                       "resolution": "720p",
                   },
@@ -1365,46 +1509,305 @@ elif ai_mode == t["categories"][1]:
             except Exception as e:
               st.error(f"Error generating video: {e}")
 
-    if st.session_state.kie_vid_bytes:
-      st.video(st.session_state.kie_vid_bytes)
+      if st.session_state.kie_vid_bytes:
+        st.video(st.session_state.kie_vid_bytes)
 
+    # 2) LTX 2.5 Pro Video Generator
+    elif vid_engine == "🎥 LTX 2.5 Pro Video Generator":
+      st.subheader("LTX 2.5 Pro Video Generator")
+
+      ltx_mode = st.selectbox(
+          "Mode",
+          ["Text to Video", "Image to Video"],
+          key="ltx_pro_mode",
+      )
+      col_l1, col_l2 = st.columns(2)
+      with col_l1:
+        ltx_res = st.selectbox(
+            "Resolution",
+            ["720p", "1080p"],
+            index=0,
+            key="ltx_pro_res",
+        )
+        ltx_aspect = st.selectbox(
+            "Aspect Ratio",
+            ["16:9", "9:16", "1:1"],
+            index=0,
+            key="ltx_pro_aspect",
+        )
+      with col_l2:
+        ltx_dur = st.selectbox(
+            "Duration (sec)",
+            [4, 5, 6, 8, 10],
+            index=1,
+            key="ltx_pro_dur",
+        )
+        ltx_fps = st.selectbox(
+            "FPS",
+            [24, 30],
+            index=0,
+            key="ltx_pro_fps",
+        )
+
+      ltx_prompt = st.text_area(
+          "Video Prompt:",
+          placeholder="Describe the scene, subject motion, and camera movement...",
+          key="ltx_pro_prompt",
+      )
+
+      ltx_img_url = ""
+      if ltx_mode == "Image to Video":
+        ltx_img_url = st.text_input(
+            "Source Image URL:",
+            placeholder="https://example.com/image.jpg",
+            key="ltx_pro_img_url",
+        )
+
+      ltx_bill = calculate_ltx_pro_credits(ltx_dur, ltx_res)
+      st.info(
+          f"Rate: ₹{ltx_bill['rate_per_sec_inr']}/sec × {ltx_bill['duration']}s ({ltx_bill['resolution']}) "
+          f"= **₹{ltx_bill['total_inr']}** (**{ltx_bill['total_credits']} Credits**)"
+      )
+
+      if st.button(
+          f"Generate LTX Video ({ltx_bill['total_credits']} Cr)",
+          key="btn_ltx_pro_gen",
+      ):
+        if not ltx_prompt.strip():
+          st.warning("ദയവായി ഒരു Video Prompt നൽകുക.")
+        elif ltx_mode == "Image to Video" and not ltx_img_url.strip():
+          st.warning("Image to Video മോഡലിന് ഒരു Source Image URL നൽകുക.")
+        elif credits < ltx_bill["total_credits"]:
+          st.error(f"❌ Need {ltx_bill['total_credits']} Credits.")
+        else:
+          model_id = LTX_PRO_MODELS[ltx_mode]
+          ltx_payload = build_ltx_pro_payload(
+              mode=ltx_mode,
+              prompt=ltx_prompt,
+              duration_sec=ltx_dur,
+              resolution=ltx_res,
+              aspect_ratio=ltx_aspect,
+              fps=ltx_fps,
+              image_url=ltx_img_url,
+          )
+          with st.spinner(f"Generating via {model_id}..."):
+            try:
+              vid_bytes = run_kie_task_and_download(
+                  model_id,
+                  ltx_payload,
+                  max_wait=480,
+              )
+              if vid_bytes:
+                st.session_state["ltx_pro_vid_bytes"] = vid_bytes
+                rem = deduct_credits(current_user, ltx_bill["total_credits"])
+                st.session_state.last_bill_banner = format_bill_summary(
+                    f"LTX 2.5 Pro {ltx_mode} ({ltx_dur}s, {ltx_res})",
+                    ltx_bill["total_credits"],
+                    rem,
+                )
+                st.rerun()
+              else:
+                st.error("വീഡിയോ ഡൗൺലോഡ് ചെയ്യാനായില്ല; ക്രെഡിറ്റുകൾ കുറച്ചിട്ടില്ല.")
+            except Exception as e:
+              st.error(f"Error generating LTX video: {e}")
+
+      if st.session_state.get("ltx_pro_vid_bytes"):
+        st.video(st.session_state["ltx_pro_vid_bytes"])
+
+    # 3) Wan 3.0 Multimodal Video Generator
+    elif vid_engine == "✨ Wan 3.0 Multimodal Video Generator":
+      st.subheader("Wan 3.0 Video Generator")
+
+      wan_mode = st.selectbox(
+          "Generation Mode",
+          [
+              "Text to Video",
+              "Image to Video",
+              "Reference to Video",
+              "Keyframe to Video",
+          ],
+          key="wan3_mode",
+      )
+      col_w1, col_w2 = st.columns(2)
+      with col_w1:
+        wan_res = st.selectbox(
+            "Resolution",
+            ["480p", "720p", "1080p"],
+            index=1,
+            key="wan3_res",
+        )
+      with col_w2:
+        wan_dur = st.selectbox(
+            "Duration (seconds)",
+            [4, 5, 6, 8],
+            index=1,
+            key="wan3_dur",
+        )
+
+      wan_prompt = st.text_area(
+          "Video Prompt",
+          placeholder="Describe motion, camera angle, lighting, and scene details...",
+          key="wan3_prompt",
+      )
+
+      ref_img_url = ""
+      start_img_url = ""
+      end_img_url = ""
+      ref_vid_url = ""
+      aud_url = ""
+
+      if wan_mode == "Reference to Video":
+        ref_img_url = st.text_input("Reference Image URL", key="wan3_ref_img")
+      elif wan_mode == "Image to Video":
+        start_img_url = st.text_input("Input Image URL", key="wan3_i2v_img")
+      elif wan_mode == "Keyframe to Video":
+        col_k1, col_k2 = st.columns(2)
+        with col_k1:
+          start_img_url = st.text_input(
+              "Start Keyframe Image URL", key="wan3_start_img"
+          )
+        with col_k2:
+          end_img_url = st.text_input(
+              "End Keyframe Image URL (Optional)", key="wan3_end_img"
+          )
+
+      with st.expander("Optional Multimodal Inputs (Video / Audio Reference)"):
+        ref_vid_url = st.text_input(
+            "Reference Video URL (Optional)", key="wan3_ref_vid"
+        )
+        aud_url = st.text_input(
+            "Audio Guide URL (Optional)", key="wan3_aud_url"
+        )
+
+      wan_bill = calculate_wan3_credits(wan_dur, wan_res)
+      st.info(
+          f"Rate: ₹{wan_bill['rate_per_sec_inr']}/sec × {wan_bill['duration']}s ({wan_bill['resolution']}) "
+          f"= **₹{wan_bill['total_inr']}** (**{wan_bill['total_credits']} Credits**)"
+      )
+
+      if st.button(
+          f"Generate Wan 3.0 Video ({wan_bill['total_credits']} Cr)",
+          key="btn_wan3_gen",
+      ):
+        if not wan_prompt.strip():
+          st.warning("ദയവായി ഒരു Video Prompt നൽകുക.")
+        elif credits < wan_bill["total_credits"]:
+          st.error(f"❌ Need {wan_bill['total_credits']} Credits.")
+        else:
+          wan_payload = build_wan3_payload(
+              prompt=wan_prompt,
+              duration_sec=wan_dur,
+              resolution=wan_res,
+              mode=wan_mode,
+              ref_image_url=ref_img_url,
+              start_frame_url=start_img_url,
+              end_frame_url=end_img_url,
+              ref_video_url=ref_vid_url,
+              audio_url=aud_url,
+          )
+          with st.spinner("Generating Wan 3.0 video via KIE.ai..."):
+            try:
+              vid_bytes = run_kie_task_and_download(
+                  "wan/3-0-video",
+                  wan_payload,
+                  max_wait=480,
+              )
+              if vid_bytes:
+                st.session_state["wan3_vid_bytes"] = vid_bytes
+                rem = deduct_credits(current_user, wan_bill["total_credits"])
+                st.session_state.last_bill_banner = format_bill_summary(
+                    f"Wan 3.0 {wan_mode} ({wan_dur}s, {wan_res})",
+                    wan_bill["total_credits"],
+                    rem,
+                )
+                st.rerun()
+              else:
+                st.error("വീഡിയോ ഡൗൺലോഡ് ചെയ്യാനായില്ല; ക്രെഡിറ്റുകൾ കുറച്ചിട്ടില്ല.")
+            except Exception as e:
+              st.error(f"Error generating Wan 3.0 video: {e}")
+
+      if st.session_state.get("wan3_vid_bytes"):
+        st.video(st.session_state["wan3_vid_bytes"])
+
+  # --- KIE Music ---
   with kie_tab[3]:
     m_prompt = st.text_area("Music Prompt:")
     if st.button("Generate Music (18 Cr)"):
-      if m_prompt:
-        aud_bytes = run_kie_task_and_download(
-            "suno-v6", {"prompt": m_prompt}, max_wait=300
-        )
-        st.session_state.kie_music_bytes = aud_bytes
-        rem = deduct_credits(current_user, 18)
-        st.audio(aud_bytes)
+      if m_prompt and m_prompt.strip():
+        if credits < 18:
+          st.error("❌ Need 18 Credits.")
+        else:
+          with st.spinner("⏳ Generating Music..."):
+            try:
+              aud_bytes = run_kie_task_and_download(
+                  "suno-v6", {"prompt": m_prompt.strip()}, max_wait=300
+              )
+              st.session_state.kie_music_bytes = aud_bytes
+              rem = deduct_credits(current_user, 18)
+              st.session_state.last_bill_banner = format_bill_summary(
+                  "Suno V6 Music", 18, rem
+              )
+              st.rerun()
+            except Exception as e:
+              st.error(f"Error generating music: {e}")
+    if st.session_state.kie_music_bytes:
+      st.audio(st.session_state.kie_music_bytes)
 
 # ==================== CATEGORY 3: FAL.AI STUDIO ====================
 elif ai_mode == t["categories"][2]:
   st.markdown("### 🎨 fal.ai Image Studio")
   fal_prompt = st.text_area("Prompt:", key="fal_in")
   if st.button("Generate Image (6 Cr)"):
-    if fal_prompt:
-      img_b = generate_fal_image_bytes(fal_prompt, "1:1")
-      st.session_state.fal_img_bytes = img_b
-      rem = deduct_credits(current_user, 6)
-      st.image(img_b)
+    if fal_prompt and fal_prompt.strip():
+      if credits < 6:
+        st.error("❌ Need 6 Credits.")
+      else:
+        with st.spinner("⏳ Generating Image..."):
+          try:
+            img_b = generate_fal_image_bytes(fal_prompt.strip(), "1:1")
+            st.session_state.fal_img_bytes = img_b
+            rem = deduct_credits(current_user, 6)
+            st.session_state.last_bill_banner = format_bill_summary(
+                "fal.ai Image", 6, rem
+            )
+            st.rerun()
+          except Exception as e:
+            st.error(f"Error generating image: {e}")
+  if st.session_state.fal_img_bytes:
+    st.image(st.session_state.fal_img_bytes)
 
 # ==================== CATEGORY 4: REPLICATE STUDIO ====================
 elif ai_mode == t["categories"][3]:
   st.markdown("### 🚀 Replicate AI Studio")
   rep_prompt = st.text_area("Prompt:", key="rep_in")
   if st.button("Run Model (8 Cr)"):
-    if rep_prompt:
-      kind, val = run_replicate_media(
-          "black-forest-labs/flux-schnell",
-          {"prompt": rep_prompt, "aspect_ratio": "1:1"},
-      )
-      rem = deduct_credits(current_user, 8)
-      if kind == "media_bytes":
-        st.image(val)
+    if rep_prompt and rep_prompt.strip():
+      if credits < 8:
+        st.error("❌ Need 8 Credits.")
       else:
-        st.write(val)
+        with st.spinner("⏳ Running Replicate model..."):
+          try:
+            kind, val = run_replicate_media(
+                "black-forest-labs/flux-schnell",
+                {"prompt": rep_prompt.strip(), "aspect_ratio": "1:1"},
+            )
+            rem = deduct_credits(current_user, 8)
+            st.session_state.last_bill_banner = format_bill_summary(
+                "Replicate FLUX Schnell", 8, rem
+            )
+            if kind == "media_bytes":
+              st.session_state.rep_media_bytes = val
+              st.session_state.rep_text_out = None
+            else:
+              st.session_state.rep_text_out = val
+              st.session_state.rep_media_bytes = None
+            st.rerun()
+          except Exception as e:
+            st.error(f"Error running Replicate: {e}")
+  if st.session_state.rep_media_bytes:
+    st.image(st.session_state.rep_media_bytes)
+  elif st.session_state.rep_text_out:
+    st.write(st.session_state.rep_text_out)
 
 # ==================== CATEGORY 5: BILL & MODELS ====================
 elif ai_mode == t["categories"][4]:
