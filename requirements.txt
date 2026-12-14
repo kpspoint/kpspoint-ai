@@ -12,3 +12,4 @@ gTTS
 fal-client
 generativeai
 email-validator
+python-multipart
