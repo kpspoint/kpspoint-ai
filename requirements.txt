@@ -13,3 +13,10 @@ fal-client
 generativeai
 email-validator
 python-multipart
+uvicorn[standard]
+python-multipart
+pydantic[email]
+pydantic-settings
+qrcode[pil]
+httpx
+python-dotenv
