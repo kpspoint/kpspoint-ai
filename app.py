@@ -5,7 +5,7 @@ from typing import Optional
 
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
-import google.generativeai as genai
+from google import genai
 from PIL import Image
 from pydantic import BaseModel, EmailStr
 import qrcode
@@ -14,30 +14,24 @@ from supabase import Client, create_client
 
 app = FastAPI(title="kpspoint AI API", version="1.0.0")
 
-# Frontend-ൽ നിന്ന് API വിളിക്കാൻ CORS അനുവദിക്കുന്നു
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],  # പ്രൊഡക്ഷനിൽ നിങ്ങളുടെ വെബ്‌സൈറ്റ് ഡൊമെയ്ൻ മാത്രം നൽകാം
+    allow_origins=["*"],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )
 
-# --- Environment Variables ---
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY")
 REPLICATE_API_TOKEN = os.getenv("REPLICATE_API_TOKEN")
 SUPABASE_URL = os.getenv("SUPABASE_URL")
 SUPABASE_KEY = os.getenv("SUPABASE_KEY")
 GEMINI_MODEL_NAME = os.getenv("GEMINI_MODEL_NAME", "gemini-2.5-flash")
 
-if GEMINI_API_KEY:
-    genai.configure(api_key=GEMINI_API_KEY)
-
 if REPLICATE_API_TOKEN:
     os.environ["REPLICATE_API_TOKEN"] = REPLICATE_API_TOKEN
 
 
-# --- Request Models ---
 class CreditRequest(BaseModel):
     email: EmailStr
 
@@ -52,7 +46,12 @@ class VideoGenerateRequest(BaseModel):
     prompt: str
 
 
-# --- Helper Functions ---
+def get_gemini_client() -> genai.Client:
+    if not GEMINI_API_KEY:
+        raise HTTPException(status_code=500, detail="GEMINI_API_KEY is missing")
+    return genai.Client(api_key=GEMINI_API_KEY)
+
+
 def get_supabase() -> Client:
     if not SUPABASE_URL or not SUPABASE_KEY:
         raise HTTPException(
@@ -109,7 +108,6 @@ def generate_upi_qr_base64() -> str:
     return base64.b64encode(buffer.read()).decode("utf-8")
 
 
-# --- Endpoints ---
 @app.get("/")
 def health_check():
     return {"status": "ok", "service": "kpspoint-ai-api"}
@@ -138,8 +136,7 @@ async def chat_endpoint(
     email: Optional[str] = Form(None),
     file: Optional[UploadFile] = File(None),
 ):
-    if not GEMINI_API_KEY:
-        raise HTTPException(status_code=500, detail="GEMINI_API_KEY is missing")
+    client = get_gemini_client()
 
     if email:
         current = get_user_credits(email)
@@ -147,14 +144,16 @@ async def chat_endpoint(
             raise HTTPException(status_code=402, detail="No credits left")
 
     try:
-        model = genai.GenerativeModel(GEMINI_MODEL_NAME)
-        content = [prompt]
+        contents = [prompt]
         if file:
             raw_bytes = await file.read()
             img = Image.open(io.BytesIO(raw_bytes))
-            content.insert(0, img)
+            contents.insert(0, img)
 
-        response = model.generate_content(content)
+        response = client.models.generate_content(
+            model=GEMINI_MODEL_NAME,
+            contents=contents,
+        )
         remaining = deduct_credits(email, 1) if email else None
         return {"reply": response.text, "remaining_credits": remaining}
     except HTTPException:
