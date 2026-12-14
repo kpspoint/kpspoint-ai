@@ -1,7 +1,7 @@
 fastapi
 uvicorn[standard]
 requests
-google-genai
+google-generativeai
 Pillow
 replicate
 supabase
