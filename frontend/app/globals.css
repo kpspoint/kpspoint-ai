@@ -1,0 +1,129 @@
+
+@import "tailwindcss";
+
+/* =================================
+   KPS POINT AI STUDIO
+   Premium Dark Theme
+================================= */
+
+:root {
+  --background: #080b14;
+  --foreground: #f8fafc;
+  --primary: #7c3aed;
+  --secondary: #2563eb;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  margin: 0;
+  padding: 0;
+  background: var(--background);
+  color: var(--foreground);
+  font-family: Arial, Helvetica, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+button,
+input,
+textarea,
+select {
+  font: inherit;
+}
+
+button {
+  cursor: pointer;
+}
+
+button:disabled {
+  cursor: not-allowed;
+}
+
+textarea {
+  resize: vertical;
+}
+
+::selection {
+  background: #7c3aed;
+  color: #ffffff;
+}
+
+/* Scrollbar */
+
+::-webkit-scrollbar {
+  width: 7px;
+}
+
+::-webkit-scrollbar-track {
+  background: #080b14;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #34304d;
+  border-radius: 10px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #7c3aed;
+}
+
+/* Glass Effect */
+
+.glass {
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+}
+
+/* Gradient Text */
+
+.gradient-text {
+  background: linear-gradient(
+    90deg,
+    #a78bfa,
+    #38bdf8
+  );
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+/* Gradient Button */
+
+.gradient-button {
+  background: linear-gradient(
+    90deg,
+    #7c3aed,
+    #2563eb
+  );
+  color: #ffffff;
+  transition: all 0.2s ease;
+}
+
+.gradient-button:hover {
+  opacity: 0.88;
+  transform: translateY(-1px);
+}
+
+/* Focus */
+
+input:focus,
+textarea:focus,
+select:focus {
+  outline: none;
+}
+
+/* Mobile */
+
+@media (max-width: 640px) {
+  body {
+    font-size: 14px;
+  }
+}
