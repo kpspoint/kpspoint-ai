@@ -1,31 +1,32 @@
+
 "use client";
+
 import { useEffect, useState } from "react";
+import Image from "next/image";
 import {
   MessageSquare, Image as ImageIcon, Video, Music,
   LayoutDashboard, Settings, Menu, X, Sparkles,
-  Paperclip, Mic, Zap, Coins, History, HelpCircle,
-  Crown, ArrowUpRight, WandSparkles, LogOut,
+  Coins, History, HelpCircle, Crown, ArrowUpRight,
+  WandSparkles, LogOut, Zap, ShieldCheck,
 } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 
 const tools = [
-  { name: "AI Chat", icon: MessageSquare, description: "Chat with powerful AI models" },
-  { name: "Image Studio", icon: ImageIcon, description: "Create stunning AI images" },
-  { name: "Video Studio", icon: Video, description: "Turn ideas into videos" },
-  { name: "Music Studio", icon: Music, description: "Generate original music" },
+  { name: "AI Chat", icon: MessageSquare, description: "Chat with AI and explore ideas." },
+  { name: "Image Studio", icon: ImageIcon, description: "Create beautiful AI images." },
+  { name: "Video Studio", icon: Video, description: "Bring your ideas to life." },
+  { name: "Music Studio", icon: Music, description: "Explore AI music creation." },
 ];
 
 export default function Home() {
   const [user, setUser] = useState<any>(null);
   const [checkingSession, setCheckingSession] = useState(true);
-
   const [email, setEmail] = useState("");
   const [otp, setOtp] = useState("");
   const [otpSent, setOtpSent] = useState(false);
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
-
   const [activeTool, setActiveTool] = useState("AI Chat");
   const [prompt, setPrompt] = useState("");
   const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -58,14 +59,10 @@ export default function Home() {
     }
 
     setLoading(true);
-
     const { error } = await supabase.auth.signInWithOtp({
       email: cleanEmail,
-      options: {
-        shouldCreateUser: true,
-      },
+      options: { shouldCreateUser: true },
     });
-
     setLoading(false);
 
     if (error) {
@@ -75,7 +72,7 @@ export default function Home() {
 
     setEmail(cleanEmail);
     setOtpSent(true);
-    setMessage("OTP sent successfully. Please check your email inbox.");
+    setMessage("OTP sent. Please check your email.");
   }
 
   async function verifyOtp(e: React.FormEvent) {
@@ -89,13 +86,11 @@ export default function Home() {
     }
 
     setLoading(true);
-
     const { data, error } = await supabase.auth.verifyOtp({
       email: email.trim().toLowerCase(),
       token: otp.trim(),
       type: "email",
     });
-
     setLoading(false);
 
     if (error) {
@@ -127,72 +122,67 @@ export default function Home() {
   const active = tools.find((tool) => tool.name === activeTool);
   const ActiveIcon = active?.icon || Sparkles;
 
-  function handleCreate() {
-    if (!prompt.trim()) return;
-    alert("AI service connection will be added in the next step.");
-  }
-
   if (checkingSession) {
     return (
-      <main className="flex min-h-screen items-center justify-center bg-[#080b14] text-white">
+      <main className="flex min-h-screen items-center justify-center bg-[#080b12] text-white">
         <div className="text-center">
-          <Sparkles className="mx-auto mb-4 animate-pulse text-violet-400" size={36} />
+          <div className="mx-auto mb-5 h-10 w-10 animate-spin rounded-full border-2 border-white/10 border-t-blue-400" />
           <p className="text-sm text-slate-400">Loading KPS POINT AI Studio...</p>
         </div>
       </main>
     );
   }
 
-  // EMAIL OTP LOGIN
   if (!user) {
     return (
-      <main className="flex min-h-screen items-center justify-center bg-[#080b14] px-5 text-white">
-        <div className="w-full max-w-md rounded-3xl border border-white/10 bg-[#0c1020] p-7 shadow-2xl md:p-9">
+      <main className="relative flex min-h-screen items-center justify-center overflow-hidden bg-[#080b12] px-4 py-10 text-white">
+        <div className="pointer-events-none absolute -left-32 top-10 h-80 w-80 rounded-full bg-blue-500/10 blur-[110px]" />
+        <div className="pointer-events-none absolute -right-32 bottom-0 h-80 w-80 rounded-full bg-violet-500/10 blur-[110px]" />
+
+        <section className="animate-[fadeIn_.6s_ease-out] relative w-full max-w-md rounded-3xl border border-white/[0.09] bg-[#101722]/90 p-7 shadow-2xl shadow-black/40 backdrop-blur-xl sm:p-10">
+          <div className="mb-8 flex justify-center">
+            <Image
+              src="/kpspoint-logo.png"
+              alt="KPS POINT"
+              width={190}
+              height={110}
+              priority
+              className="h-auto max-h-24 w-auto object-contain"
+            />
+          </div>
+
           <div className="mb-8 text-center">
-            <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-gradient-to-br from-violet-500 to-blue-600">
-              <Sparkles size={28} />
-            </div>
-            <h1 className="text-2xl font-bold">KPS POINT</h1>
-            <p className="mt-1 text-xs tracking-[4px] text-violet-400">AI STUDIO</p>
-            <h2 className="mt-8 text-xl font-semibold">Welcome back</h2>
+            <p className="text-xs font-semibold tracking-[4px] text-blue-400">AI STUDIO</p>
+            <h1 className="mt-5 text-2xl font-bold">Welcome back</h1>
             <p className="mt-2 text-sm text-slate-400">
-              Sign in securely using your email OTP.
+              Sign in securely with your email verification code.
             </p>
           </div>
 
           {!otpSent ? (
-            <form onSubmit={sendOtp}>
-              <label className="mb-2 block text-sm text-slate-300">
-                Email address
-              </label>
+            <form onSubmit={sendOtp} className="space-y-4">
+              <label className="block text-sm text-slate-300">Email address</label>
               <input
                 type="email"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                placeholder="Enter your email address"
+                placeholder="Enter your email"
                 required
-                className="mb-5 w-full rounded-xl border border-white/10 bg-black/30 px-4 py-3.5 text-sm text-white outline-none placeholder:text-slate-600 focus:border-violet-500"
+                className="w-full rounded-xl border border-white/10 bg-[#080e18] px-4 py-3.5 text-sm outline-none transition focus:border-blue-400/60 focus:ring-2 focus:ring-blue-400/10"
               />
-
               <button
                 type="submit"
                 disabled={loading}
-                className="w-full rounded-xl bg-gradient-to-r from-violet-600 to-blue-600 py-3.5 text-sm font-semibold transition hover:opacity-90 disabled:opacity-50"
+                className="w-full rounded-xl bg-blue-600 py-3.5 text-sm font-semibold transition duration-300 hover:bg-blue-500 hover:shadow-lg hover:shadow-blue-500/20 disabled:opacity-50"
               >
-                {loading ? "Sending OTP..." : "Send OTP"}
+                {loading ? "Sending OTP..." : "Send verification code"}
               </button>
             </form>
           ) : (
-            <form onSubmit={verifyOtp}>
-              <p className="mb-4 text-sm text-slate-300">
-                Enter the 8-digit code sent to:
-                <br />
-                <span className="font-semibold text-violet-300">{email}</span>
+            <form onSubmit={verifyOtp} className="space-y-4">
+              <p className="text-sm text-slate-400">
+                Enter the 8-digit code sent to <span className="text-blue-300">{email}</span>
               </p>
-
-              <label className="mb-2 block text-sm text-slate-300">
-                8-digit OTP
-              </label>
               <input
                 type="text"
                 inputMode="numeric"
@@ -200,19 +190,17 @@ export default function Home() {
                 maxLength={8}
                 value={otp}
                 onChange={(e) => setOtp(e.target.value.replace(/\D/g, ""))}
-                placeholder="Enter OTP"
+                placeholder="00000000"
                 required
-                className="mb-5 w-full rounded-xl border border-white/10 bg-black/30 px-4 py-4 text-center text-2xl tracking-[10px] text-white outline-none placeholder:text-slate-600 focus:border-violet-500"
+                className="w-full rounded-xl border border-white/10 bg-[#080e18] px-4 py-4 text-center text-2xl tracking-[9px] outline-none focus:border-blue-400/60"
               />
-
               <button
                 type="submit"
                 disabled={loading || otp.length !== 8}
-                className="w-full rounded-xl bg-gradient-to-r from-violet-600 to-blue-600 py-3.5 text-sm font-semibold transition hover:opacity-90 disabled:opacity-50"
+                className="w-full rounded-xl bg-blue-600 py-3.5 text-sm font-semibold transition hover:bg-blue-500 disabled:opacity-50"
               >
                 {loading ? "Verifying..." : "Verify OTP & Login"}
               </button>
-
               <button
                 type="button"
                 onClick={() => {
@@ -221,80 +209,61 @@ export default function Home() {
                   setError("");
                   setMessage("");
                 }}
-                className="mt-4 w-full text-sm text-slate-400 hover:text-white"
+                className="w-full text-sm text-slate-400 hover:text-white"
               >
                 Change email address
               </button>
             </form>
           )}
 
-          {message && (
-            <p className="mt-5 rounded-xl border border-green-500/20 bg-green-500/10 p-3 text-center text-sm text-green-400">
-              {message}
-            </p>
-          )}
+          {message && <p className="mt-5 rounded-xl bg-emerald-500/10 p-3 text-center text-sm text-emerald-400">{message}</p>}
+          {error && <p className="mt-5 rounded-xl bg-red-500/10 p-3 text-center text-sm text-red-400">{error}</p>}
 
-          {error && (
-            <p className="mt-5 rounded-xl border border-red-500/20 bg-red-500/10 p-3 text-center text-sm text-red-400">
-              {error}
-            </p>
-          )}
-
-          <p className="mt-8 text-center text-xs text-slate-600">
-            © 2026 KPS POINT AI Studio. All rights reserved.
-          </p>
-        </div>
+          <div className="mt-8 flex items-center justify-center gap-2 text-xs text-slate-500">
+            <ShieldCheck size={14} />
+            Secure email authentication
+          </div>
+          <p className="mt-5 text-center text-xs text-slate-600">© 2026 KPS POINT AI Studio</p>
+        </section>
       </main>
     );
   }
 
-  // LOGGED-IN DASHBOARD
   return (
-    <main className="min-h-screen bg-[#080b14] text-white">
+    <main className="min-h-screen bg-[#080b12] text-white">
       <div className="flex min-h-screen">
-
         {sidebarOpen && (
-          <div
-            className="fixed inset-0 z-40 bg-black/70 lg:hidden"
+          <button
+            aria-label="Close menu overlay"
             onClick={() => setSidebarOpen(false)}
+            className="fixed inset-0 z-40 bg-black/70 backdrop-blur-sm lg:hidden"
           />
         )}
 
-        <aside
-          className={`fixed inset-y-0 left-0 z-50 flex w-[260px] flex-col border-r border-white/10 bg-[#0c1020] transition-transform lg:static lg:translate-x-0 ${
-            sidebarOpen ? "translate-x-0" : "-translate-x-full"
-          }`}
-        >
-          <div className="flex h-[76px] items-center justify-between border-b border-white/10 px-6">
-            <div className="flex items-center gap-3">
-              <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-violet-500 to-blue-600">
-                <Sparkles size={22} />
-              </div>
-              <div>
-                <h1 className="text-lg font-bold tracking-wide">KPS POINT</h1>
-                <p className="text-[10px] tracking-[3px] text-violet-400">AI STUDIO</p>
-              </div>
-            </div>
-            <button onClick={() => setSidebarOpen(false)} className="lg:hidden" aria-label="Close menu">
+        <aside className={`fixed inset-y-0 left-0 z-50 flex w-[270px] flex-col border-r border-white/[0.07] bg-[#0d131d] transition-transform duration-300 lg:static lg:translate-x-0 ${sidebarOpen ? "translate-x-0" : "-translate-x-full"}`}>
+          <div className="flex h-20 items-center justify-between border-b border-white/[0.07] px-5">
+            <Image
+              src="/kpspoint-logo.png"
+              alt="KPS POINT"
+              width={150}
+              height={80}
+              className="h-auto max-h-14 w-auto object-contain"
+            />
+            <button onClick={() => setSidebarOpen(false)} className="rounded-lg p-2 text-slate-400 hover:bg-white/5 lg:hidden" aria-label="Close menu">
               <X size={20} />
             </button>
           </div>
 
           <div className="px-4 pt-7">
-            <p className="mb-3 px-3 text-[10px] font-semibold uppercase tracking-[2px] text-slate-500">
-              Workspace
-            </p>
+            <p className="mb-3 px-3 text-[10px] font-semibold uppercase tracking-[2px] text-slate-500">Workspace</p>
             <button
-              onClick={() => setActiveTool("AI Chat")}
-              className="mb-2 flex w-full items-center gap-3 rounded-xl bg-violet-500/15 px-3 py-3 text-sm text-violet-300"
+              onClick={() => { setActiveTool("AI Chat"); setSidebarOpen(false); }}
+              className="mb-2 flex w-full items-center gap-3 rounded-xl bg-blue-500/10 px-3 py-3 text-sm text-blue-300 transition hover:bg-blue-500/15"
             >
               <LayoutDashboard size={18} /> Dashboard
             </button>
 
-            <p className="mb-3 mt-7 px-3 text-[10px] font-semibold uppercase tracking-[2px] text-slate-500">
-              AI Tools
-            </p>
-
+            <p className="mb-3 mt-7 px-3 text-[10px] font-semibold uppercase tracking-[2px] text-slate-500">AI Tools</p>
             <nav className="space-y-1">
               {tools.map((tool) => {
                 const Icon = tool.icon;
@@ -302,19 +271,12 @@ export default function Home() {
                 return (
                   <button
                     key={tool.name}
-                    onClick={() => {
-                      setActiveTool(tool.name);
-                      setSidebarOpen(false);
-                    }}
-                    className={`flex w-full items-center gap-3 rounded-xl px-3 py-3 text-sm transition ${
-                      selected
-                        ? "bg-gradient-to-r from-violet-600/20 to-blue-600/10 text-white"
-                        : "text-slate-400 hover:bg-white/5 hover:text-white"
-                    }`}
+                    onClick={() => { setActiveTool(tool.name); setSidebarOpen(false); }}
+                    className={`group flex w-full items-center gap-3 rounded-xl px-3 py-3 text-sm transition duration-200 ${selected ? "bg-white/[0.07] text-white" : "text-slate-400 hover:bg-white/[0.04] hover:text-white"}`}
                   >
-                    <Icon size={18} className={selected ? "text-violet-400" : ""} />
+                    <Icon size={18} className={selected ? "text-blue-400" : "text-slate-500 group-hover:text-blue-300"} />
                     {tool.name}
-                    {selected && <span className="ml-auto h-2 w-2 rounded-full bg-violet-400" />}
+                    {selected && <span className="ml-auto h-1.5 w-1.5 rounded-full bg-blue-400" />}
                   </button>
                 );
               })}
@@ -322,32 +284,29 @@ export default function Home() {
           </div>
 
           <div className="mt-auto p-4">
-            <div className="rounded-2xl border border-violet-500/20 bg-gradient-to-br from-violet-600/15 to-blue-600/10 p-4">
-              <div className="mb-3 flex items-center gap-2 text-violet-300">
-                <Crown size={18} />
-                <span className="text-sm font-semibold">Upgrade Plan</span>
+            <div className="rounded-2xl border border-white/[0.08] bg-white/[0.025] p-4">
+              <div className="mb-3 flex items-center gap-2 text-slate-200">
+                <Crown size={17} className="text-blue-400" />
+                <span className="text-sm font-semibold">Your AI workspace</span>
               </div>
-              <p className="mb-4 text-xs leading-5 text-slate-400">
-                Unlock more AI tools and create without limits.
-              </p>
-              <button className="w-full rounded-lg bg-violet-600 py-2.5 text-xs font-semibold hover:bg-violet-500">
-                Explore Plans
-              </button>
+              <p className="mb-4 text-xs leading-5 text-slate-500">Create, explore and bring your ideas to life.</p>
+              <div className="flex items-center gap-2 text-xs text-blue-300">
+                <Sparkles size={14} /> KPS POINT AI Studio
+              </div>
             </div>
-
-            <button className="mt-4 flex w-full items-center gap-3 px-3 py-2 text-sm text-slate-400 hover:text-white">
+            <button className="mt-4 flex w-full items-center gap-3 rounded-lg px-3 py-2 text-sm text-slate-400 transition hover:bg-white/5 hover:text-white">
               <Settings size={17} /> Settings
             </button>
-            <button className="flex w-full items-center gap-3 px-3 py-2 text-sm text-slate-400 hover:text-white">
+            <button className="flex w-full items-center gap-3 rounded-lg px-3 py-2 text-sm text-slate-400 transition hover:bg-white/5 hover:text-white">
               <HelpCircle size={17} /> Help Center
             </button>
           </div>
         </aside>
 
         <section className="min-w-0 flex-1">
-          <header className="flex min-h-[76px] items-center justify-between gap-3 border-b border-white/10 px-5 md:px-8">
-            <div className="flex items-center gap-4">
-              <button onClick={() => setSidebarOpen(true)} className="text-slate-300 lg:hidden" aria-label="Open menu">
+          <header className="sticky top-0 z-30 flex min-h-[76px] items-center justify-between gap-3 border-b border-white/[0.07] bg-[#080b12]/90 px-4 backdrop-blur-xl sm:px-6 lg:px-9">
+            <div className="flex items-center gap-3">
+              <button onClick={() => setSidebarOpen(true)} className="rounded-lg p-2 text-slate-300 transition hover:bg-white/5 lg:hidden" aria-label="Open menu">
                 <Menu size={22} />
               </button>
               <div>
@@ -356,142 +315,109 @@ export default function Home() {
               </div>
             </div>
 
-            <div className="flex items-center gap-3">
-              <div className="hidden items-center gap-2 rounded-full border border-white/10 bg-white/5 px-4 py-2 sm:flex">
-                <Coins size={15} className="text-yellow-400" />
-                <span className="text-xs font-semibold">Credits</span>
-                <span className="text-xs text-violet-300">--</span>
+            <div className="flex items-center gap-2 sm:gap-4">
+              <div className="hidden items-center gap-2 rounded-full border border-white/[0.08] bg-white/[0.03] px-3 py-2 sm:flex">
+                <Coins size={15} className="text-blue-400" />
+                <span className="text-xs text-slate-300">Credits</span>
+                <span className="text-xs font-semibold text-white">--</span>
               </div>
-              <span className="hidden max-w-[170px] truncate text-xs text-slate-400 md:block">
-                {user.email}
-              </span>
-              <button
-                onClick={logout}
-                disabled={loading}
-                title="Logout"
-                className="flex h-9 items-center gap-2 rounded-full bg-white/10 px-3 text-xs hover:bg-white/20 disabled:opacity-50"
-              >
-                <LogOut size={15} /> Logout
+              <span className="hidden max-w-[160px] truncate text-xs text-slate-400 md:block">{user.email}</span>
+              <button onClick={logout} disabled={loading} className="flex items-center gap-2 rounded-full border border-white/10 px-3 py-2 text-xs text-slate-300 transition hover:bg-white/10 disabled:opacity-50">
+                <LogOut size={15} /><span className="hidden sm:inline">Logout</span>
               </button>
             </div>
           </header>
 
-          <div className="mx-auto max-w-6xl px-5 py-10 md:px-10">
-            <div className="mb-10">
-              <div className="mb-3 inline-flex items-center gap-2 rounded-full border border-violet-500/20 bg-violet-500/10 px-3 py-1.5 text-xs text-violet-300">
+          <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6 sm:py-10 lg:px-10">
+            <section className="animate-[fadeIn_.6s_ease-out] mb-9 sm:mb-12">
+              <div className="mb-4 inline-flex items-center gap-2 rounded-full border border-blue-400/15 bg-blue-400/[0.06] px-3 py-1.5 text-xs text-blue-300">
                 <Sparkles size={13} /> Welcome to KPS POINT AI
               </div>
-
-              <h2 className="text-3xl font-bold leading-tight md:text-5xl">
-                Create something
+              <h1 className="text-3xl font-bold leading-tight tracking-tight sm:text-4xl lg:text-5xl">
+                Your ideas.
                 <br />
-                <span className="bg-gradient-to-r from-violet-400 to-cyan-400 bg-clip-text text-transparent">
-                  extraordinary.
-                </span>
-              </h2>
-
-              <p className="mt-4 max-w-xl text-sm leading-7 text-slate-400">
-                Your all-in-one AI Studio. Chat, generate images, create videos
-                and discover the power of artificial intelligence.
+                <span className="text-blue-400">Powered by AI.</span>
+              </h1>
+              <p className="mt-4 max-w-xl text-sm leading-7 text-slate-400 sm:text-base">
+                One creative workspace for chatting, images, videos and music.
+                Make something amazing with KPS POINT AI Studio.
               </p>
-            </div>
+            </section>
 
-            <div className="mb-10 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-              {tools.map((tool) => {
+            <section className="mb-9 grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+              {tools.map((tool, index) => {
                 const Icon = tool.icon;
                 const selected = activeTool === tool.name;
                 return (
                   <button
                     key={tool.name}
                     onClick={() => setActiveTool(tool.name)}
-                    className={`group rounded-2xl border p-5 text-left transition hover:-translate-y-1 ${
-                      selected
-                        ? "border-violet-500/50 bg-violet-500/10"
-                        : "border-white/10 bg-white/[0.03] hover:border-violet-500/30 hover:bg-white/[0.06]"
-                    }`}
+                    style={{ animationDelay: `${index * 70}ms` }}
+                    className={`animate-[fadeIn_.5s_ease-out_both] group rounded-2xl border p-5 text-left transition duration-300 hover:-translate-y-1 ${selected ? "border-blue-400/30 bg-blue-400/[0.07] shadow-lg shadow-blue-950/20" : "border-white/[0.08] bg-white/[0.025] hover:border-white/20 hover:bg-white/[0.045]"}`}
                   >
                     <div className="mb-5 flex items-center justify-between">
-                      <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-gradient-to-br from-violet-600/30 to-blue-600/30 text-violet-300">
+                      <div className={`flex h-11 w-11 items-center justify-center rounded-xl transition ${selected ? "bg-blue-400/15 text-blue-300" : "bg-white/[0.06] text-slate-400 group-hover:text-blue-300"}`}>
                         <Icon size={21} />
                       </div>
-                      <ArrowUpRight size={17} className="text-slate-600 transition group-hover:text-violet-300" />
+                      <ArrowUpRight size={17} className="text-slate-600 transition group-hover:-translate-y-0.5 group-hover:translate-x-0.5 group-hover:text-blue-300" />
                     </div>
                     <h3 className="mb-2 text-sm font-semibold">{tool.name}</h3>
-                    <p className="text-xs text-slate-500">{tool.description}</p>
+                    <p className="text-xs leading-5 text-slate-500">{tool.description}</p>
                   </button>
                 );
               })}
-            </div>
+            </section>
 
-            <div className="overflow-hidden rounded-3xl border border-white/10 bg-gradient-to-br from-[#11172b] to-[#0d1220]">
-              <div className="border-b border-white/10 p-5 md:p-7">
-                <div className="flex items-center gap-3">
-                  <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-violet-500/15 text-violet-300">
-                    <ActiveIcon size={20} />
-                  </div>
-                  <div>
-                    <h3 className="font-semibold">{activeTool}</h3>
-                    <p className="text-xs text-slate-500">{active?.description}</p>
-                  </div>
+            <section className="overflow-hidden rounded-2xl border border-white/[0.08] bg-[#0e1520] shadow-2xl shadow-black/10">
+              <div className="flex items-center gap-3 border-b border-white/[0.07] px-5 py-5 sm:px-7">
+                <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-blue-400/10 text-blue-300">
+                  <ActiveIcon size={20} />
+                </div>
+                <div>
+                  <h2 className="text-sm font-semibold">{activeTool}</h2>
+                  <p className="text-xs text-slate-500">{active?.description}</p>
                 </div>
               </div>
 
-              <div className="p-5 md:p-7">
-                <label className="mb-3 block text-sm font-medium text-slate-300">
-                  What would you like to create?
-                </label>
-
+              <div className="p-4 sm:p-7">
+                <label className="mb-3 block text-sm font-medium text-slate-300">What would you like to create?</label>
                 <textarea
                   value={prompt}
                   onChange={(e) => setPrompt(e.target.value)}
                   placeholder={activeTool === "AI Chat" ? "Ask anything... Let AI help you." : `Describe your ${activeTool.toLowerCase()} idea...`}
-                  className="min-h-[150px] w-full resize-y rounded-2xl border border-white/10 bg-black/20 p-5 text-sm text-white outline-none placeholder:text-slate-600 focus:border-violet-500/60"
+                  className="min-h-[150px] w-full resize-y rounded-xl border border-white/[0.08] bg-[#080e17] p-4 text-sm leading-6 text-white outline-none transition placeholder:text-slate-600 focus:border-blue-400/40 focus:ring-2 focus:ring-blue-400/[0.06] sm:p-5"
                 />
-
-                <div className="mt-4 flex flex-wrap items-center justify-between gap-4">
-                  <div className="flex items-center gap-2">
-                    <button className="flex items-center gap-2 rounded-lg border border-white/10 px-3 py-2 text-xs text-slate-400 hover:bg-white/5">
-                      <Paperclip size={15} /> Attach
-                    </button>
-                    <button className="flex items-center gap-2 rounded-lg border border-white/10 px-3 py-2 text-xs text-slate-400 hover:bg-white/5">
-                      <Mic size={15} /> Voice
-                    </button>
-                  </div>
-
+                <div className="mt-4 flex flex-col-reverse items-stretch justify-between gap-3 sm:flex-row sm:items-center">
+                  <p className="text-xs text-slate-500">Your creative space starts here.</p>
                   <button
-                    onClick={handleCreate}
+                    onClick={() => alert("AI service connection will be added in the next step.")}
                     disabled={!prompt.trim()}
-                    className="flex items-center gap-2 rounded-xl bg-gradient-to-r from-violet-600 to-blue-600 px-6 py-3 text-sm font-semibold shadow-lg shadow-violet-900/20 transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40"
+                    className="flex items-center justify-center gap-2 rounded-xl bg-blue-600 px-6 py-3 text-sm font-semibold transition duration-300 hover:bg-blue-500 hover:shadow-lg hover:shadow-blue-500/15 disabled:cursor-not-allowed disabled:opacity-40"
                   >
                     <WandSparkles size={17} /> Create
                   </button>
                 </div>
               </div>
-            </div>
+            </section>
 
-            <div className="mt-8 grid grid-cols-1 gap-4 md:grid-cols-2">
-              <div className="flex items-center gap-4 rounded-2xl border border-white/10 bg-white/[0.03] p-5">
-                <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-blue-500/10 text-blue-400">
-                  <History size={20} />
-                </div>
+            <section className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div className="flex items-center gap-4 rounded-2xl border border-white/[0.08] bg-white/[0.025] p-5">
+                <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-blue-400/10 text-blue-300"><History size={20} /></div>
                 <div>
-                  <h4 className="text-sm font-semibold">Recent Activity</h4>
+                  <h3 className="text-sm font-semibold">Recent Activity</h3>
                   <p className="mt-1 text-xs text-slate-500">Your creation history will appear here.</p>
                 </div>
               </div>
-
-              <div className="flex items-center gap-4 rounded-2xl border border-white/10 bg-white/[0.03] p-5">
-                <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-yellow-500/10 text-yellow-400">
-                  <Zap size={20} />
-                </div>
+              <div className="flex items-center gap-4 rounded-2xl border border-white/[0.08] bg-white/[0.025] p-5">
+                <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-white/[0.06] text-slate-300"><Zap size={20} /></div>
                 <div>
-                  <h4 className="text-sm font-semibold">AI Power</h4>
-                  <p className="mt-1 text-xs text-slate-500">Multiple AI models in one workspace.</p>
+                  <h3 className="text-sm font-semibold">AI Workspace</h3>
+                  <p className="mt-1 text-xs text-slate-500">Your tools, all in one place.</p>
                 </div>
               </div>
-            </div>
+            </section>
 
-            <footer className="mt-12 border-t border-white/10 pt-6 text-center text-xs text-slate-600">
+            <footer className="mt-10 border-t border-white/[0.07] pt-6 text-center text-xs text-slate-600">
               © 2026 KPS POINT AI Studio. All rights reserved.
             </footer>
           </div>
@@ -500,4 +426,3 @@ export default function Home() {
     </main>
   );
 }
- 
