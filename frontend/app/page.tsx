@@ -67,9 +67,11 @@ export default function Home() {
   const [prompt, setPrompt] = useState("");
   const [sidebarOpen, setSidebarOpen] = useState(false);
 
-  // IMAGE GENERATION STATES
+  // IMAGE GENERATION
   const [generatedImage, setGeneratedImage] = useState("");
   const [creating, setCreating] = useState(false);
+
+  // AI CHAT
   const [chatReply, setChatReply] = useState("");
   const [chatLoading, setChatLoading] = useState(false);
 
@@ -125,7 +127,7 @@ export default function Home() {
         if (!cancelled && typeof data.credits === "number") {
           setCredits(data.credits);
         }
-      } catch (err) {
+      } catch {
         if (!cancelled) {
           setCredits(null);
         }
@@ -155,23 +157,28 @@ export default function Home() {
 
     setLoading(true);
 
-    const { error } = await supabase.auth.signInWithOtp({
-      email: cleanEmail,
-      options: {
-        shouldCreateUser: true,
-      },
-    });
+    try {
+      const { error } = await supabase.auth.signInWithOtp({
+        email: cleanEmail,
+        options: {
+          shouldCreateUser: true,
+        },
+      });
 
-    setLoading(false);
+      if (error) {
+        throw error;
+      }
 
-    if (error) {
-      setError(error.message);
-      return;
+      setEmail(cleanEmail);
+      setOtpSent(true);
+      setMessage("OTP sent. Please check your email.");
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Unable to send OTP."
+      );
+    } finally {
+      setLoading(false);
     }
-
-    setEmail(cleanEmail);
-    setOtpSent(true);
-    setMessage("OTP sent. Please check your email.");
   }
 
   // VERIFY OTP
@@ -188,21 +195,26 @@ export default function Home() {
 
     setLoading(true);
 
-    const { data, error } = await supabase.auth.verifyOtp({
-      email: email.trim().toLowerCase(),
-      token: otp.trim(),
-      type: "email",
-    });
+    try {
+      const { data, error } = await supabase.auth.verifyOtp({
+        email: email.trim().toLowerCase(),
+        token: otp.trim(),
+        type: "email",
+      });
 
-    setLoading(false);
+      if (error) {
+        throw error;
+      }
 
-    if (error) {
-      setError(error.message);
-      return;
+      setUser(data.user);
+      setMessage("Login successful!");
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "OTP verification failed."
+      );
+    } finally {
+      setLoading(false);
     }
-
-    setUser(data.user);
-    setMessage("Login successful!");
   }
 
   // LOGOUT
@@ -222,6 +234,7 @@ export default function Home() {
       setOtpSent(false);
       setPrompt("");
       setGeneratedImage("");
+      setChatReply("");
       setCredits(null);
       setMessage("");
       setError("");
@@ -238,17 +251,16 @@ export default function Home() {
     setError("");
     setMessage("");
     setGeneratedImage("");
+    setChatReply("");
 
     try {
       const response = await fetch(
         `${API_URL}/generate-image-kie`,
         {
           method: "POST",
-
           headers: {
             "Content-Type": "application/json",
           },
-
           body: JSON.stringify({
             email: user.email,
             prompt: prompt.trim(),
@@ -278,57 +290,66 @@ export default function Home() {
       }
 
       setMessage("Image generated successfully!");
-
     } catch (err) {
       setError(
         err instanceof Error
           ? err.message
-          : "Something went wrong."
+          : "Image generation failed."
       );
     } finally {
       setCreating(false);
     }
   }
-  
-async function sendChat() {
-  if (!prompt.trim() || !user?.email) return;
 
-  setChatLoading(true);
-  setError("");
-  setMessage("");
-  setChatReply("");
-
-  try {
-    const formData = new FormData();
-    formData.append("prompt", prompt.trim());
-    formData.append("email", user.email);
-
-    const response = await fetch(`${API_URL}/chat`, {
-      method: "POST",
-      body: formData,
-    });
-
-    const data = await response.json();
-
-    if (!response.ok) {
-      throw new Error(data.detail || "AI Chat failed.");
+  // GEMINI AI CHAT
+  async function sendChat() {
+    if (!prompt.trim() || !user?.email) {
+      return;
     }
 
-    setChatReply(data.reply || "No response received.");
+    setChatLoading(true);
+    setError("");
+    setMessage("");
+    setChatReply("");
+    setGeneratedImage("");
 
-    if (typeof data.remaining_credits === "number") {
-      setCredits(data.remaining_credits);
+    try {
+      const formData = new FormData();
+
+      formData.append("prompt", prompt.trim());
+      formData.append("email", user.email);
+
+      const response = await fetch(`${API_URL}/chat`, {
+        method: "POST",
+        body: formData,
+      });
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(data.detail || "AI Chat failed.");
+      }
+
+      if (!data.reply) {
+        throw new Error("No response received from Gemini.");
+      }
+
+      setChatReply(data.reply);
+
+      if (typeof data.remaining_credits === "number") {
+        setCredits(data.remaining_credits);
+      }
+
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Chat failed."
+      );
+    } finally {
+      setChatLoading(false);
     }
-
-  } catch (err) {
-    setError(
-      err instanceof Error ? err.message : "Chat failed."
-    );
-  } finally {
-    setChatLoading(false);
   }
-}
-
 
   // ACTIVE TOOL
   const active = tools.find(
@@ -341,17 +362,12 @@ async function sendChat() {
   if (checkingSession) {
     return (
       <main className="flex min-h-screen items-center justify-center bg-[#080b12] text-white">
-
         <div className="text-center">
-
           <div className="mx-auto mb-5 h-10 w-10 animate-spin rounded-full border-2 border-white/10 border-t-blue-400" />
-
           <p className="text-sm text-slate-400">
             Loading KPS POINT AI Studio...
           </p>
-
         </div>
-
       </main>
     );
   }
@@ -368,7 +384,6 @@ async function sendChat() {
         <section className="relative w-full max-w-md rounded-3xl border border-white/[0.09] bg-[#101722]/90 p-7 shadow-2xl shadow-black/40 backdrop-blur-xl sm:p-10">
 
           <div className="mb-8 flex justify-center">
-
             <Image
               src="/kpspoint-logo.png"
               alt="KPS POINT"
@@ -377,11 +392,9 @@ async function sendChat() {
               priority
               className="h-auto max-h-24 w-auto object-contain"
             />
-
           </div>
 
           <div className="mb-8 text-center">
-
             <p className="text-xs font-semibold tracking-[4px] text-blue-400">
               AI STUDIO
             </p>
@@ -393,11 +406,9 @@ async function sendChat() {
             <p className="mt-2 text-sm text-slate-400">
               Sign in securely with your email verification code.
             </p>
-
           </div>
 
           {!otpSent ? (
-
             <form onSubmit={sendOtp} className="space-y-4">
 
               <label className="block text-sm text-slate-300">
@@ -422,19 +433,14 @@ async function sendChat() {
               </button>
 
             </form>
-
           ) : (
-
             <form onSubmit={verifyOtp} className="space-y-4">
 
               <p className="text-sm text-slate-400">
-
                 Enter the 8-digit code sent to{" "}
-
                 <span className="text-blue-300">
                   {email}
                 </span>
-
               </p>
 
               <input
@@ -473,7 +479,6 @@ async function sendChat() {
               </button>
 
             </form>
-
           )}
 
           {message && (
@@ -489,11 +494,8 @@ async function sendChat() {
           )}
 
           <div className="mt-8 flex items-center justify-center gap-2 text-xs text-slate-500">
-
             <ShieldCheck size={14} />
-
             Secure email authentication
-
           </div>
 
           <p className="mt-5 text-center text-xs text-slate-600">
@@ -501,7 +503,6 @@ async function sendChat() {
           </p>
 
         </section>
-
       </main>
     );
   }
@@ -513,19 +514,15 @@ async function sendChat() {
       <div className="flex min-h-screen">
 
         {/* MOBILE MENU OVERLAY */}
-
         {sidebarOpen && (
-
           <button
             aria-label="Close menu overlay"
             onClick={() => setSidebarOpen(false)}
             className="fixed inset-0 z-40 bg-black/70 backdrop-blur-sm lg:hidden"
           />
-
         )}
 
         {/* SIDEBAR */}
-
         <aside
           className={`fixed inset-y-0 left-0 z-50 flex w-[270px] flex-col border-r border-white/[0.07] bg-[#0d131d] transition-transform duration-300 lg:static lg:translate-x-0 ${
             sidebarOpen ? "translate-x-0" : "-translate-x-full"
@@ -563,14 +560,14 @@ async function sendChat() {
                 setActiveTool("AI Chat");
                 setSidebarOpen(false);
                 setGeneratedImage("");
+                setChatReply("");
+                setMessage("");
+                setError("");
               }}
               className="mb-2 flex w-full items-center gap-3 rounded-xl bg-blue-500/10 px-3 py-3 text-sm text-blue-300 transition hover:bg-blue-500/15"
             >
-
               <LayoutDashboard size={18} />
-
               Dashboard
-
             </button>
 
             <p className="mb-3 mt-7 px-3 text-[10px] font-semibold uppercase tracking-[2px] text-slate-500">
@@ -580,19 +577,17 @@ async function sendChat() {
             <nav className="space-y-1">
 
               {tools.map((tool) => {
-
                 const Icon = tool.icon;
-
                 const selected = activeTool === tool.name;
 
                 return (
-
                   <button
                     key={tool.name}
                     onClick={() => {
                       setActiveTool(tool.name);
                       setSidebarOpen(false);
                       setGeneratedImage("");
+                      setChatReply("");
                       setMessage("");
                       setError("");
                     }}
@@ -602,7 +597,6 @@ async function sendChat() {
                         : "text-slate-400 hover:bg-white/[0.04] hover:text-white"
                     }`}
                   >
-
                     <Icon
                       size={18}
                       className={
@@ -617,31 +611,23 @@ async function sendChat() {
                     {selected && (
                       <span className="ml-auto h-1.5 w-1.5 rounded-full bg-blue-400" />
                     )}
-
                   </button>
-
                 );
-
               })}
 
             </nav>
-
           </div>
 
           {/* SIDEBAR BOTTOM */}
-
           <div className="mt-auto p-4">
 
             <div className="rounded-2xl border border-white/[0.08] bg-white/[0.025] p-4">
 
               <div className="mb-3 flex items-center gap-2 text-slate-200">
-
                 <Crown size={17} className="text-blue-400" />
-
                 <span className="text-sm font-semibold">
                   Your AI workspace
                 </span>
-
               </div>
 
               <p className="mb-4 text-xs leading-5 text-slate-500">
@@ -649,11 +635,8 @@ async function sendChat() {
               </p>
 
               <div className="flex items-center gap-2 text-xs text-blue-300">
-
                 <Sparkles size={14} />
-
                 KPS POINT AI Studio
-
               </div>
 
             </div>
@@ -665,11 +648,8 @@ async function sendChat() {
               }
               className="mt-4 flex w-full items-center gap-3 rounded-lg px-3 py-2 text-sm text-slate-400 transition hover:bg-white/5 hover:text-white"
             >
-
               <Settings size={17} />
-
               Settings
-
             </button>
 
             <button
@@ -679,23 +659,17 @@ async function sendChat() {
               }
               className="flex w-full items-center gap-3 rounded-lg px-3 py-2 text-sm text-slate-400 transition hover:bg-white/5 hover:text-white"
             >
-
               <HelpCircle size={17} />
-
               Help Center
-
             </button>
 
           </div>
-
         </aside>
 
         {/* MAIN CONTENT */}
-
         <section className="min-w-0 flex-1">
 
           {/* HEADER */}
-
           <header className="sticky top-0 z-30 flex min-h-[76px] items-center justify-between gap-3 border-b border-white/[0.07] bg-[#080b12]/90 px-4 backdrop-blur-xl sm:px-6 lg:px-9">
 
             <div className="flex items-center gap-3">
@@ -709,7 +683,6 @@ async function sendChat() {
               </button>
 
               <div>
-
                 <p className="text-sm font-semibold">
                   {activeTool}
                 </p>
@@ -717,7 +690,6 @@ async function sendChat() {
                 <p className="hidden text-xs text-slate-500 sm:block">
                   Your creative AI workspace
                 </p>
-
               </div>
 
             </div>
@@ -725,9 +697,7 @@ async function sendChat() {
             <div className="flex items-center gap-2 sm:gap-4">
 
               {/* CREDITS */}
-
               <div className="flex items-center gap-2 rounded-full border border-white/[0.08] bg-white/[0.03] px-3 py-2">
-
                 <Coins size={15} className="text-blue-400" />
 
                 <span className="text-xs text-slate-300">
@@ -737,7 +707,6 @@ async function sendChat() {
                 <span className="text-xs font-semibold text-white">
                   {credits === null ? "--" : credits}
                 </span>
-
               </div>
 
               <span className="hidden max-w-[160px] truncate text-xs text-slate-400 md:block">
@@ -749,74 +718,55 @@ async function sendChat() {
                 disabled={loading}
                 className="flex items-center gap-2 rounded-full border border-white/10 px-3 py-2 text-xs text-slate-300 transition hover:bg-white/10 disabled:opacity-50"
               >
-
                 <LogOut size={15} />
-
                 <span className="hidden sm:inline">
                   Logout
                 </span>
-
               </button>
 
             </div>
-
           </header>
 
           {/* PAGE CONTENT */}
-
           <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6 sm:py-10 lg:px-10">
 
             {/* WELCOME */}
-
             <section className="mb-9 sm:mb-12">
 
               <div className="mb-4 inline-flex items-center gap-2 rounded-full border border-blue-400/15 bg-blue-400/[0.06] px-3 py-1.5 text-xs text-blue-300">
-
                 <Sparkles size={13} />
-
                 Welcome to KPS POINT AI
-
               </div>
 
               <h1 className="text-3xl font-bold leading-tight tracking-tight sm:text-4xl lg:text-5xl">
-
                 Your ideas.
-
                 <br />
-
                 <span className="text-blue-400">
                   Powered by AI.
                 </span>
-
               </h1>
 
               <p className="mt-4 max-w-xl text-sm leading-7 text-slate-400 sm:text-base">
-
                 One creative workspace for chatting, images, videos and music.
-
                 Make something amazing with KPS POINT AI Studio.
-
               </p>
 
             </section>
 
             {/* AI TOOL CARDS */}
-
             <section className="mb-9 grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
 
               {tools.map((tool, index) => {
-
                 const Icon = tool.icon;
-
                 const selected = activeTool === tool.name;
 
                 return (
-
                   <button
                     key={tool.name}
                     onClick={() => {
                       setActiveTool(tool.name);
                       setGeneratedImage("");
+                      setChatReply("");
                       setMessage("");
                       setError("");
                     }}
@@ -839,9 +789,7 @@ async function sendChat() {
                             : "bg-white/[0.06] text-slate-400 group-hover:text-blue-300"
                         }`}
                       >
-
                         <Icon size={21} />
-
                       </div>
 
                       <ArrowUpRight
@@ -860,27 +808,21 @@ async function sendChat() {
                     </p>
 
                   </button>
-
                 );
-
               })}
 
             </section>
 
             {/* AI WORKSPACE */}
-
             <section className="overflow-hidden rounded-2xl border border-white/[0.08] bg-[#0e1520] shadow-2xl shadow-black/10">
 
               <div className="flex items-center gap-3 border-b border-white/[0.07] px-5 py-5 sm:px-7">
 
                 <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-blue-400/10 text-blue-300">
-
                   <ActiveIcon size={20} />
-
                 </div>
 
                 <div>
-
                   <h2 className="text-sm font-semibold">
                     {activeTool}
                   </h2>
@@ -888,7 +830,6 @@ async function sendChat() {
                   <p className="text-xs text-slate-500">
                     {active?.description}
                   </p>
-
                 </div>
 
               </div>
@@ -896,9 +837,9 @@ async function sendChat() {
               <div className="p-4 sm:p-7">
 
                 <label className="mb-3 block text-sm font-medium text-slate-300">
-
-                  What would you like to create?
-
+                  {activeTool === "AI Chat"
+                    ? "What would you like to ask?"
+                    : "What would you like to create?"}
                 </label>
 
                 <textarea
@@ -906,20 +847,21 @@ async function sendChat() {
                   onChange={(e) => setPrompt(e.target.value)}
                   placeholder={
                     activeTool === "AI Chat"
-                      ? "Ask anything... Let AI help you."
+                      ? "Ask anything... Malayalam or English..."
                       : `Describe your ${activeTool.toLowerCase()} idea...`
                   }
                   className="min-h-[150px] w-full resize-y rounded-xl border border-white/[0.08] bg-[#080e17] p-4 text-sm leading-6 text-white outline-none transition placeholder:text-slate-600 focus:border-blue-400/40 focus:ring-2 focus:ring-blue-400/[0.06] sm:p-5"
                 />
 
                 {/* CREATE BUTTON */}
-
                 <div className="mt-4 flex flex-col-reverse items-stretch justify-between gap-3 sm:flex-row sm:items-center">
 
                   <p className="text-xs text-slate-500">
                     {activeTool === "Image Studio"
                       ? "Powered by Nano Banana 3"
-                      : "Your creative space starts here."}
+                      : activeTool === "AI Chat"
+                        ? "Powered by Google Gemini"
+                        : "Your creative space starts here."}
                   </p>
 
                   <button
@@ -927,6 +869,8 @@ async function sendChat() {
                     onClick={() => {
                       if (activeTool === "Image Studio") {
                         generateImage();
+                      } else if (activeTool === "AI Chat") {
+                        sendChat();
                       } else {
                         setMessage(
                           `${activeTool} connection will be added in the next step.`
@@ -934,62 +878,83 @@ async function sendChat() {
                         setError("");
                       }
                     }}
-                    disabled={!prompt.trim() || creating}
+                    disabled={
+                      !prompt.trim() ||
+                      creating ||
+                      chatLoading
+                    }
                     className="flex items-center justify-center gap-2 rounded-xl bg-blue-600 px-6 py-3 text-sm font-semibold transition duration-300 hover:bg-blue-500 hover:shadow-lg hover:shadow-blue-500/15 disabled:cursor-not-allowed disabled:opacity-40"
                   >
-
                     <WandSparkles size={17} />
 
-                    {creating ? "Generating Image..." : "Create"}
-
+                    {creating
+                      ? "Generating Image..."
+                      : chatLoading
+                        ? "AI is thinking..."
+                        : activeTool === "AI Chat"
+                          ? "Send Message"
+                          : "Create"}
                   </button>
 
                 </div>
 
                 {/* SUCCESS MESSAGE */}
-
                 {message && (
-
                   <p className="mt-4 rounded-xl bg-emerald-500/10 p-3 text-sm text-emerald-400">
-
                     {message}
-
                   </p>
-
                 )}
 
                 {/* ERROR MESSAGE */}
-
                 {error && (
-
                   <p className="mt-4 rounded-xl bg-red-500/10 p-3 text-sm text-red-400">
-
                     {error}
-
                   </p>
-
                 )}
 
-                {/* GENERATING INDICATOR */}
-
-                {creating && (
-
+                {/* CHAT LOADING */}
+                {chatLoading && (
                   <div className="mt-6 flex items-center gap-3 rounded-xl border border-blue-400/10 bg-blue-400/[0.04] p-4">
+                    <div className="h-5 w-5 animate-spin rounded-full border-2 border-blue-400/20 border-t-blue-400" />
 
+                    <p className="text-sm text-blue-300">
+                      Gemini is thinking...
+                    </p>
+                  </div>
+                )}
+
+                {/* GEMINI CHAT RESPONSE */}
+                {activeTool === "AI Chat" && chatReply && (
+                  <div className="mt-6 rounded-xl border border-white/10 bg-[#080e17] p-5">
+
+                    <div className="mb-3 flex items-center gap-2">
+                      <Sparkles size={17} className="text-blue-400" />
+
+                      <h3 className="text-sm font-semibold text-white">
+                        Gemini AI Response
+                      </h3>
+                    </div>
+
+                    <div className="whitespace-pre-wrap text-sm leading-7 text-slate-200">
+                      {chatReply}
+                    </div>
+
+                  </div>
+                )}
+
+                {/* IMAGE LOADING */}
+                {creating && (
+                  <div className="mt-6 flex items-center gap-3 rounded-xl border border-blue-400/10 bg-blue-400/[0.04] p-4">
                     <div className="h-5 w-5 animate-spin rounded-full border-2 border-blue-400/20 border-t-blue-400" />
 
                     <p className="text-sm text-blue-300">
                       Nano Banana 3 is creating your image...
                     </p>
-
                   </div>
-
                 )}
 
                 {/* GENERATED IMAGE */}
-
-                {generatedImage && (
-
+                {activeTool === "Image Studio" && generatedImage && (
                   <div className="mt-6">
 
                     <h3 className="mb-3 text-sm font-semibold text-white">
@@ -1012,27 +977,21 @@ async function sendChat() {
                     </a>
 
                   </div>
-
                 )}
 
               </div>
-
             </section>
 
             {/* BOTTOM INFORMATION */}
-
             <section className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-2">
 
               <div className="flex items-center gap-4 rounded-2xl border border-white/[0.08] bg-white/[0.025] p-5">
 
                 <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-blue-400/10 text-blue-300">
-
                   <History size={20} />
-
                 </div>
 
                 <div>
-
                   <h3 className="text-sm font-semibold">
                     Recent Activity
                   </h3>
@@ -1040,7 +999,6 @@ async function sendChat() {
                   <p className="mt-1 text-xs text-slate-500">
                     Your creation history will appear here.
                   </p>
-
                 </div>
 
               </div>
@@ -1048,13 +1006,10 @@ async function sendChat() {
               <div className="flex items-center gap-4 rounded-2xl border border-white/[0.08] bg-white/[0.025] p-5">
 
                 <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-white/[0.06] text-slate-300">
-
                   <Zap size={20} />
-
                 </div>
 
                 <div>
-
                   <h3 className="text-sm font-semibold">
                     AI Workspace
                   </h3>
@@ -1062,7 +1017,6 @@ async function sendChat() {
                   <p className="mt-1 text-xs text-slate-500">
                     Your tools, all in one place.
                   </p>
-
                 </div>
 
               </div>
@@ -1070,19 +1024,13 @@ async function sendChat() {
             </section>
 
             {/* FOOTER */}
-
             <footer className="mt-10 border-t border-white/[0.07] pt-6 text-center text-xs text-slate-600">
-
               © 2026 KPS POINT AI Studio. All rights reserved.
-
             </footer>
 
           </div>
-
         </section>
-
       </div>
-
     </main>
   );
 }
