@@ -70,6 +70,7 @@ export default function Home() {
   // IMAGE GENERATION STATES
   const [generatedImage, setGeneratedImage] = useState("");
   const [creating, setCreating] = useState(false);
+  const [chatReply, setChatReply] = useState("");
 
   // USER CREDITS
   const [credits, setCredits] = useState<number | null>(null);
