@@ -1162,23 +1162,48 @@ useEffect(() => {
                 )}
 
                 {/* GEMINI CHAT RESPONSE */}
-                {activeTool === "AI Chat" && chatReply && (
-                  <div className="mt-6 rounded-xl border border-white/10 bg-[#080e17] p-5">
+               
+{/* CHAT CONVERSATION WINDOW */}
 
-                    <div className="mb-3 flex items-center gap-2">
-                      <Sparkles size={17} className="text-blue-400" />
+{activeTool === "AI Chat" && (
+  <div className="mt-6 space-y-4">
 
-                      <h3 className="text-sm font-semibold text-white">
-                        Gemini AI Response
-                      </h3>
-                    </div>
+    {chatMessages.map((chat: any, index: number) => (
+      <div
+        key={chat.id || index}
+        className={`flex ${
+          chat.role === "user"
+            ? "justify-end"
+            : "justify-start"
+        }`}
+      >
+        <div
+          className={`max-w-[90%] rounded-2xl p-4 sm:max-w-[80%] ${
+            chat.role === "user"
+              ? "bg-blue-600 text-white"
+              : "border border-white/10 bg-[#080e17] text-slate-200"
+          }`}
+        >
+          <p className="mb-2 text-xs font-semibold opacity-70">
+            {chat.role === "user" ? "You" : "KPS POINT AI"}
+          </p>
 
-                    <div className="whitespace-pre-wrap text-sm leading-7 text-slate-200">
-                      {chatReply}
-                    </div>
+          <div className="whitespace-pre-wrap text-sm leading-7">
+            {chat.content}
+          </div>
+        </div>
+      </div>
+    ))}
 
-                  </div>
-                )}
+    {chatMessages.length === 0 && !chatLoading && (
+      <p className="rounded-xl border border-white/10 bg-[#080e17] p-5 text-center text-sm text-slate-500">
+        Start a conversation with KPS POINT AI.
+      </p>
+    )}
+
+  </div>
+)}
+
 
                 {/* IMAGE LOADING */}
                 {creating && (
