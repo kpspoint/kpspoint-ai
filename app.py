@@ -752,12 +752,13 @@ Current user message:
             "model": selected_model
         }).execute()
         
-# AUTOMATIC LONG TERM MEMORY UPDATE
 
-memory_updated = False
+        # AUTOMATIC LONG TERM MEMORY UPDATE
 
-try:
-    memory_prompt = f"""
+        memory_updated = False
+
+        try:
+            memory_prompt = f"""
 You are the memory manager for KPS POINT AI.
 
 Review the existing memory and the latest conversation.
@@ -788,28 +789,29 @@ Rules:
 - If there is nothing useful to remember, return NO_UPDATE.
 """
 
-    memory_result = client.models.generate_content(
-        model=selected_model,
-        contents=memory_prompt
-    )
+            memory_result = client.models.generate_content(
+                model=selected_model,
+                contents=memory_prompt
+            )
 
-    updated_memory = (memory_result.text or "").strip()
+            updated_memory = (memory_result.text or "").strip()
 
-    if updated_memory and updated_memory != "NO_UPDATE":
+            if updated_memory and updated_memory != "NO_UPDATE":
 
-        if len(updated_memory) > 3000:
-            updated_memory = updated_memory[:3000]
+                if len(updated_memory) > 3000:
+                    updated_memory = updated_memory[:3000]
 
-        db.table("user_memories").upsert({
-            "user_email": email,
-            "memory_text": updated_memory,
-            "updated_at": datetime.now(timezone.utc).isoformat()
-        }).execute()
+                db.table("user_memories").upsert({
+                    "user_email": email,
+                    "memory_text": updated_memory,
+                    "updated_at": datetime.now(timezone.utc).isoformat()
+                }).execute()
 
-        memory_updated = True
+                memory_updated = True
 
-except Exception as memory_error:
-    print(f"Memory update skipped: {memory_error}")
+        except Exception as memory_error:
+            print(f"Memory update skipped: {memory_error}")
+
 
 
         # UPDATE CONVERSATION TIME
