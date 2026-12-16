@@ -831,7 +831,7 @@ useEffect(() => {
 
   <div className="mb-3 flex items-center justify-between">
     <p className="px-3 text-[10px] font-semibold uppercase tracking-[2px] text-slate-500">
-      Chat History
+      {t.history}
     </p>
 
     <button
