@@ -55,6 +55,7 @@ if REPLICATE_API_TOKEN:
     os.environ["REPLICATE_API_TOKEN"] = REPLICATE_API_TOKEN
 
 
+
 # REQUEST MODELS
 
 class CreditRequest(BaseModel):
@@ -77,7 +78,9 @@ class NanoBananaRequest(BaseModel):
     resolution: str = "1K"
     aspect_ratio: str = "1:1"
     background: str = "auto"
-    class ConversationCreateRequest(BaseModel):
+
+
+class ConversationCreateRequest(BaseModel):
     email: EmailStr
     title: Optional[str] = "New Chat"
 
@@ -85,7 +88,9 @@ class NanoBananaRequest(BaseModel):
 class MemoryUpdateRequest(BaseModel):
     email: EmailStr
     memory_text: str
-    class ChatMessageSaveRequest(BaseModel):
+
+
+class ChatMessageSaveRequest(BaseModel):
     email: EmailStr
     role: str
     content: str
