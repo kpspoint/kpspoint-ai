@@ -310,11 +310,13 @@ async def generate_image_kie(req: NanoBananaRequest):
                         "image_url": image_urls[0],
                         "remaining_credits": remaining
                     }
-if state == "fail":
-    raise HTTPException(
-        status_code=502,
-        detail=f"Image generation failed: {task_data}"
-    )
+
+                if state == "fail":
+                    raise HTTPException(
+                        status_code=502,
+                        detail=f"Image generation failed: {task_data}"
+                    )
+
 
             raise HTTPException(
                 status_code=504,
