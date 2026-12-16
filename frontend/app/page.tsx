@@ -318,54 +318,69 @@ const [attachedFile, setAttachedFile] = useState<File | null>(null);
   }
 
   // GEMINI AI CHAT
-  async function sendChat() {
-    if (!prompt.trim() || !user?.email) {
-      return;
+ 
+async function sendChat() {
+  if (!prompt.trim() || !user?.email) return;
+
+  setChatLoading(true);
+  setError("");
+  setMessage("");
+  setChatReply("");
+
+  try {
+    const formData = new FormData();
+
+    formData.append("prompt", prompt.trim());
+    formData.append("email", user.email);
+    formData.append("language", language);
+    formData.append("model", selectedModel);
+
+    if (conversationId) {
+      formData.append("conversation_id", conversationId);
     }
 
-    setChatLoading(true);
-    setError("");
-    setMessage("");
-    setChatReply("");
-    setGeneratedImage("");
-
-    try {
-      const formData = new FormData();
-
-      formData.append("prompt", prompt.trim());
-      formData.append("email", user.email);
-
-      const response = await fetch(`${API_URL}/chat`, {
-        method: "POST",
-        body: formData,
-      });
-
-      const data = await response.json();
-
-      if (!response.ok) {
-        throw new Error(data.detail || "AI Chat failed.");
-      }
-
-      if (!data.reply) {
-        throw new Error("No response received from Gemini.");
-      }
-
-      setChatReply(data.reply);
-
-      if (typeof data.remaining_credits === "number") {
-        setCredits(data.remaining_credits);
-      }
-
-    } catch (err) {
-      setError(
-        err instanceof Error
-          ? err.message
-          : "Chat failed."
-      );
-    } finally {
-      setChatLoading(false);
+    if (attachedFile) {
+      formData.append("file", attachedFile);
     }
+
+    const response = await fetch(`${API_URL}/chat`, {
+      method: "POST",
+      body: formData,
+    });
+
+    const data = await response.json();
+
+    if (!response.ok) {
+      throw new Error(data.detail || "AI Chat failed.");
+    }
+
+    setChatReply(data.reply || "No response received.");
+
+    if (data.conversation_id) {
+      setConversationId(data.conversation_id);
+    }
+
+    setChatMessages((previous) => [
+      ...previous,
+      { role: "user", content: prompt.trim() },
+      { role: "assistant", content: data.reply || "" },
+    ]);
+
+    if (typeof data.remaining_credits === "number") {
+      setCredits(data.remaining_credits);
+    }
+
+    setAttachedFile(null);
+    setMessage("Message saved successfully!");
+
+  } catch (err) {
+    setError(
+      err instanceof Error ? err.message : "Chat failed."
+    );
+  } finally {
+    setChatLoading(false);
   }
+}
 
   // ACTIVE TOOL
   const active = tools.find(
