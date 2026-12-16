@@ -121,6 +121,58 @@ export default function Home() {
       setError("");
     }
   }
+  
+async function generateImage() {
+  if (!prompt.trim() || !user?.email) return;
+
+  setCreating(true);
+  setError("");
+  setMessage("");
+  setGeneratedImage("");
+
+  try {
+    const response = await fetch(
+      "https://api.kpspoint.com/generate-image-kie",
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          email: user.email,
+          prompt: prompt.trim(),
+          resolution: "1K",
+          aspect_ratio: "1:1",
+          background: "auto",
+        }),
+      }
+    );
+
+    const data = await response.json().catch(() => ({}));
+
+    if (!response.ok || data.success !== true) {
+      throw new Error(
+        data.detail || `Image generation failed (${response.status})`
+      );
+    }
+
+    setGeneratedImage(data.image_url);
+
+    if (typeof data.remaining_credits === "number") {
+      setCredits(data.remaining_credits);
+    }
+
+    setMessage("Image generated successfully!");
+
+  } catch (err) {
+    setError(
+      err instanceof Error ? err.message : "Something went wrong."
+    );
+  } finally {
+    setCreating(false);
+  }
+}
+
 
   const active = tools.find((tool) => tool.name === activeTool);
   const ActiveIcon = active?.icon || Sparkles;
