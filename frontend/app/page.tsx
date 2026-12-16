@@ -74,6 +74,22 @@ export default function Home() {
   // AI CHAT
   const [chatReply, setChatReply] = useState("");
   const [chatLoading, setChatLoading] = useState(false);
+  // LANGUAGE SELECTION
+const [language, setLanguage] = useState("Malayalam");
+
+// GEMINI MODEL SELECTION
+const [selectedModel, setSelectedModel] = useState(
+  "gemini-3.5-flash-lite"
+);
+
+// CHAT HISTORY
+const [conversationId, setConversationId] = useState<string | null>(null);
+const [conversations, setConversations] = useState<any[]>([]);
+const [chatMessages, setChatMessages] = useState<any[]>([]);
+const [historyLoading, setHistoryLoading] = useState(false);
+
+// FILE UPLOAD
+const [attachedFile, setAttachedFile] = useState<File | null>(null);
 
   // USER CREDITS
   const [credits, setCredits] = useState<number | null>(null);
