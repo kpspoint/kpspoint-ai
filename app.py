@@ -311,6 +311,9 @@ async def generate_image_kie(req: NanoBananaRequest):
                         "remaining_credits": remaining
                     }
 
+                              if state == "success":
+                    # success code
+
                 if state == "fail":
                     raise HTTPException(
                         status_code=502,
