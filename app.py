@@ -8,6 +8,21 @@ import httpx
 
 from typing import Optional
 
+from fastapi import FastAPI, File, Form, HTTPException, UploadFile
+from fastapi.middleware.cors import CORSMiddleware
+from google import genai
+from PIL import Image
+from pydantic import BaseModel, EmailStr
+import qrcode
+import replicate
+from supabase import Client, create_client
+
+
+# CREATE FASTAPI APP
+app = FastAPI(title="kpspoint AI API", version="1.0.0")
+
+
+# CORS CONFIGURATION
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[
@@ -18,6 +33,7 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
 
 # API KEYS
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY")
