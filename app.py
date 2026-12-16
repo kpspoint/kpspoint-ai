@@ -751,6 +751,66 @@ Current user message:
             "content": reply,
             "model": selected_model
         }).execute()
+        
+# AUTOMATIC LONG TERM MEMORY UPDATE
+
+memory_updated = False
+
+try:
+    memory_prompt = f"""
+You are the memory manager for KPS POINT AI.
+
+Review the existing memory and the latest conversation.
+
+EXISTING MEMORY:
+{memory_text}
+
+LATEST USER MESSAGE:
+{prompt}
+
+LATEST AI RESPONSE:
+{reply}
+
+Create an updated, concise memory containing only:
+- Stable user preferences.
+- Ongoing projects and goals.
+- Important non-sensitive details useful in future conversations.
+- Explicit information the user asks the AI to remember.
+
+Rules:
+- Preserve useful existing memories.
+- Do not invent facts.
+- Do not store passwords, API keys or financial secrets.
+- Do not store sensitive personal information.
+- Remove outdated or contradicted information.
+- Maximum 3000 characters.
+- Return ONLY the updated memory text.
+- If there is nothing useful to remember, return NO_UPDATE.
+"""
+
+    memory_result = client.models.generate_content(
+        model=selected_model,
+        contents=memory_prompt
+    )
+
+    updated_memory = (memory_result.text or "").strip()
+
+    if updated_memory and updated_memory != "NO_UPDATE":
+
+        if len(updated_memory) > 3000:
+            updated_memory = updated_memory[:3000]
+
+        db.table("user_memories").upsert({
+            "user_email": email,
+            "memory_text": updated_memory,
+            "updated_at": datetime.now(timezone.utc).isoformat()
+        }).execute()
+
+        memory_updated = True
+
+except Exception as memory_error:
+    print(f"Memory update skipped: {memory_error}")
+
 
         # UPDATE CONVERSATION TIME
 
