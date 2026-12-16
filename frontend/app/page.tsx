@@ -1,8 +1,9 @@
-
 "use client";
 
 import { useEffect, useState } from "react";
+import type { FormEvent } from "react";
 import Image from "next/image";
+
 import {
   MessageSquare,
   Image as ImageIcon,
@@ -74,77 +75,160 @@ export default function Home() {
   // AI CHAT
   const [chatReply, setChatReply] = useState("");
   const [chatLoading, setChatLoading] = useState(false);
-  // LANGUAGE SELECTION
-const [language, setLanguage] = useState("Malayalam");
-  // UI TRANSLATIONS
-const translations: Record<string, Record<string, string>> = {
-  Malayalam: {
-    chat: "AI ചാറ്റ്",
-    image: "ഇമേജ് സ്റ്റുഡിയോ",
-    video: "വീഡിയോ സ്റ്റുഡിയോ",
-    music: "മ്യൂസിക് സ്റ്റുഡിയോ",
-    create: "സൃഷ്ടിക്കുക",
-    placeholder: "നിങ്ങളുടെ ചോദ്യം ഇവിടെ എഴുതുക...",
-    history: "ചാറ്റ് ചരിത്രം",
-    newChat: "പുതിയ ചാറ്റ്",
-  },
-  English: {
-    chat: "AI Chat",
-    image: "Image Studio",
-    video: "Video Studio",
-    music: "Music Studio",
-    create: "Create",
-    placeholder: "Type your question here...",
-    history: "Chat History",
-    newChat: "New Chat",
-  },
-  Hindi: {
-    chat: "AI चैट",
-    image: "इमेज स्टूडियो",
-    video: "वीडियो स्टूडियो",
-    music: "म्यूजिक स्टूडियो",
-    create: "बनाएं",
-    placeholder: "अपना सवाल यहां लिखें...",
-    history: "चैट इतिहास",
-    newChat: "नई चैट",
-  },
-  Arabic: {
-    chat: "دردشة الذكاء الاصطناعي",
-    image: "استوديو الصور",
-    video: "استوديو الفيديو",
-    music: "استوديو الموسيقى",
-    create: "إنشاء",
-    placeholder: "اكتب سؤالك هنا...",
-    history: "سجل المحادثات",
-    newChat: "محادثة جديدة",
-  },
-  Urdu: {
-    chat: "اے آئی چیٹ",
-    image: "امیج اسٹوڈیو",
-    video: "ویڈیو اسٹوڈیو",
-    music: "میوزک اسٹوڈیو",
-    create: "بنائیں",
-    placeholder: "اپنا سوال یہاں لکھیں...",
-    history: "چیٹ ہسٹری",
-    newChat: "نئی چیٹ",
-  },
-};
 
-const t = translations[language] || translations.English;
+  // LANGUAGE
+  const [language, setLanguage] = useState("Malayalam");
 
-// GEMINI MODEL SELECTION
-const [selectedModel, setSelectedModel] = useState(
-  "gemini-3.5-flash-lite"
-);
+  // TRANSLATIONS
+  const translations: Record<string, Record<string, string>> = {
+    Malayalam: {
+      chat: "AI ചാറ്റ്",
+      image: "ഇമേജ് സ്റ്റുഡിയോ",
+      video: "വീഡിയോ സ്റ്റുഡിയോ",
+      music: "മ്യൂസിക് സ്റ്റുഡിയോ",
+      create: "സൃഷ്ടിക്കുക",
+      placeholder: "നിങ്ങളുടെ ചോദ്യം ഇവിടെ എഴുതുക...",
+      history: "ചാറ്റ് ചരിത്രം",
+      newChat: "പുതിയ ചാറ്റ്",
+      dashboard: "ഡാഷ്ബോർഡ്",
+      workspace: "വർക്ക്സ്പേസ്",
+      aiTools: "AI ടൂളുകൾ",
+      settings: "ക്രമീകരണങ്ങൾ",
+      help: "സഹായം",
+      logout: "ലോഗ് ഔട്ട്",
+      credits: "ക്രെഡിറ്റുകൾ",
+      welcome: "KPS POINT AI-ലേക്ക് സ്വാഗതം",
+      ask: "എന്താണ് ചോദിക്കേണ്ടത്?",
+      send: "സന്ദേശം അയക്കുക",
+      generating: "ചിത്രം തയ്യാറാക്കുന്നു...",
+      thinking: "AI ചിന്തിക്കുന്നു...",
+      noChats: "മുൻ ചാറ്റുകൾ ഒന്നുമില്ല.",
+    },
+    English: {
+      chat: "AI Chat",
+      image: "Image Studio",
+      video: "Video Studio",
+      music: "Music Studio",
+      create: "Create",
+      placeholder: "Type your question here...",
+      history: "Chat History",
+      newChat: "New Chat",
+      dashboard: "Dashboard",
+      workspace: "Workspace",
+      aiTools: "AI Tools",
+      settings: "Settings",
+      help: "Help Center",
+      logout: "Logout",
+      credits: "Credits",
+      welcome: "Welcome to KPS POINT AI",
+      ask: "What would you like to ask?",
+      send: "Send Message",
+      generating: "Generating Image...",
+      thinking: "AI is thinking...",
+      noChats: "No previous chats yet.",
+    },
+    Hindi: {
+      chat: "AI चैट",
+      image: "इमेज स्टूडियो",
+      video: "वीडियो स्टूडियो",
+      music: "म्यूजिक स्टूडियो",
+      create: "बनाएं",
+      placeholder: "अपना सवाल यहां लिखें...",
+      history: "चैट इतिहास",
+      newChat: "नई चैट",
+      dashboard: "डैशबोर्ड",
+      workspace: "वर्कस्पेस",
+      aiTools: "AI टूल्स",
+      settings: "सेटिंग्स",
+      help: "सहायता",
+      logout: "लॉग आउट",
+      credits: "क्रेडिट",
+      welcome: "KPS POINT AI में आपका स्वागत है",
+      ask: "आप क्या पूछना चाहते हैं?",
+      send: "संदेश भेजें",
+      generating: "इमेज बनाई जा रही है...",
+      thinking: "AI सोच रहा है...",
+      noChats: "अभी कोई पुरानी चैट नहीं है।",
+    },
+    Arabic: {
+      chat: "دردشة الذكاء الاصطناعي",
+      image: "استوديو الصور",
+      video: "استوديو الفيديو",
+      music: "استوديو الموسيقى",
+      create: "إنشاء",
+      placeholder: "اكتب سؤالك هنا...",
+      history: "سجل المحادثات",
+      newChat: "محادثة جديدة",
+      dashboard: "لوحة التحكم",
+      workspace: "مساحة العمل",
+      aiTools: "أدوات الذكاء الاصطناعي",
+      settings: "الإعدادات",
+      help: "مركز المساعدة",
+      logout: "تسجيل الخروج",
+      credits: "الرصيد",
+      welcome: "مرحباً بك في KPS POINT AI",
+      ask: "ماذا تريد أن تسأل؟",
+      send: "إرسال الرسالة",
+      generating: "جارٍ إنشاء الصورة...",
+      thinking: "الذكاء الاصطناعي يفكر...",
+      noChats: "لا توجد محادثات سابقة.",
+    },
+    Urdu: {
+      chat: "اے آئی چیٹ",
+      image: "امیج اسٹوڈیو",
+      video: "ویڈیو اسٹوڈیو",
+      music: "میوزک اسٹوڈیو",
+      create: "بنائیں",
+      placeholder: "اپنا سوال یہاں لکھیں...",
+      history: "چیٹ ہسٹری",
+      newChat: "نئی چیٹ",
+      dashboard: "ڈیش بورڈ",
+      workspace: "ورک اسپیس",
+      aiTools: "اے آئی ٹولز",
+      settings: "ترتیبات",
+      help: "مدد",
+      logout: "لاگ آؤٹ",
+      credits: "کریڈٹس",
+      welcome: "KPS POINT AI میں خوش آمدید",
+      ask: "آپ کیا پوچھنا چاہتے ہیں؟",
+      send: "پیغام بھیجیں",
+      generating: "تصویر بن رہی ہے...",
+      thinking: "AI سوچ رہا ہے...",
+      noChats: "ابھی کوئی پرانی چیٹ نہیں ہے۔",
+    },
+  };
 
-// CHAT HISTORY
-const [conversationId, setConversationId] = useState<string | null>(null);
-const [conversations, setConversations] = useState<any[]>([]);
-const [chatMessages, setChatMessages] = useState<any[]>([]);
-const [historyLoading, setHistoryLoading] = useState(false);
+  const t = translations[language] || translations.English;
 
-// FILE UPLOAD
-const [attachedFile, setAttachedFile] = useState<File | null>(null);
+  // TOOL TRANSLATION
+  function getToolLabel(toolName: string) {
+    switch (toolName) {
+      case "AI Chat":
+        return t.chat;
+      case "Image Studio":
+        return t.image;
+      case "Video Studio":
+        return t.video;
+      case "Music Studio":
+        return t.music;
+      default:
+        return toolName;
+    }
+  }
+
+  // GEMINI MODEL
+  const [selectedModel, setSelectedModel] = useState(
+    "gemini-3.5-flash-lite"
+  );
+
+  // CHAT HISTORY
+  const [conversationId, setConversationId] = useState<string | null>(null);
+  const [conversations, setConversations] = useState<any[]>([]);
+  const [chatMessages, setChatMessages] = useState<any[]>([]);
+  const [historyLoading, setHistoryLoading] = useState(false);
+
+  // FILE UPLOAD
+  const [attachedFile, setAttachedFile] = useState<File | null>(null);
 
   // USER CREDITS
   const [credits, setCredits] = useState<number | null>(null);
@@ -213,7 +297,7 @@ const [attachedFile, setAttachedFile] = useState<File | null>(null);
   }, [user?.email]);
 
   // SEND OTP
-  async function sendOtp(e: React.FormEvent) {
+  async function sendOtp(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
 
     setError("");
@@ -253,7 +337,7 @@ const [attachedFile, setAttachedFile] = useState<File | null>(null);
   }
 
   // VERIFY OTP
-  async function verifyOtp(e: React.FormEvent) {
+  async function verifyOtp(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
 
     setError("");
@@ -306,17 +390,137 @@ const [attachedFile, setAttachedFile] = useState<File | null>(null);
       setPrompt("");
       setGeneratedImage("");
       setChatReply("");
+      setChatMessages([]);
+      setConversationId(null);
       setCredits(null);
       setMessage("");
       setError("");
     }
   }
 
-  // NANO BANANA 3 IMAGE GENERATION
-  async function generateImage() {
-    if (!prompt.trim() || !user?.email) {
-      return;
+  // LOAD CHAT HISTORY
+  async function loadConversations() {
+    if (!user?.email) return;
+
+    setHistoryLoading(true);
+
+    try {
+      const response = await fetch(
+        `${API_URL}/conversations?email=${encodeURIComponent(user.email)}`
+      );
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(data.detail || "Unable to load chat history.");
+      }
+
+      setConversations(data.conversations || []);
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "History loading failed."
+      );
+    } finally {
+      setHistoryLoading(false);
     }
+  }
+
+  // START NEW CHAT
+  async function startNewChat() {
+    if (!user?.email) return;
+
+    setError("");
+    setMessage("");
+
+    try {
+      const response = await fetch(`${API_URL}/conversations`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          email: user.email,
+          title: "New Chat",
+        }),
+      });
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(data.detail || "Could not create new chat.");
+      }
+
+      setConversationId(data.conversation.id);
+      setChatMessages([]);
+      setChatReply("");
+      setPrompt("");
+      setGeneratedImage("");
+      setActiveTool("AI Chat");
+      setAttachedFile(null);
+      setMessage("New chat started.");
+
+      await loadConversations();
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Could not start chat."
+      );
+    }
+  }
+
+  // OPEN OLD CHAT
+  async function openConversation(id: string) {
+    if (!user?.email) return;
+
+    setHistoryLoading(true);
+    setError("");
+    setMessage("");
+
+    try {
+      const response = await fetch(
+        `${API_URL}/conversations/${id}/messages?email=${encodeURIComponent(user.email)}`
+      );
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(data.detail || "Unable to open conversation.");
+      }
+
+      const messages = data.messages || [];
+
+      setConversationId(id);
+      setChatMessages(messages);
+
+      const lastAssistantMessage = [...messages]
+        .reverse()
+        .find((item: any) => item.role === "assistant");
+
+      setChatReply(lastAssistantMessage?.content || "");
+      setPrompt("");
+      setGeneratedImage("");
+      setActiveTool("AI Chat");
+      setSidebarOpen(false);
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Could not open conversation."
+      );
+    } finally {
+      setHistoryLoading(false);
+    }
+  }
+
+  // LOAD HISTORY AFTER LOGIN
+  useEffect(() => {
+    if (user?.email) {
+      loadConversations();
+    } else {
+      setConversations([]);
+    }
+  }, [user?.email]);
+
+  // IMAGE GENERATION
+  async function generateImage() {
+    if (!prompt.trim() || !user?.email) return;
 
     setCreating(true);
     setError("");
@@ -325,22 +529,19 @@ const [attachedFile, setAttachedFile] = useState<File | null>(null);
     setChatReply("");
 
     try {
-      const response = await fetch(
-        `${API_URL}/generate-image-kie`,
-        {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify({
-            email: user.email,
-            prompt: prompt.trim(),
-            resolution: "1K",
-            aspect_ratio: "1:1",
-            background: "auto",
-          }),
-        }
-      );
+      const response = await fetch(`${API_URL}/generate-image-kie`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          email: user.email,
+          prompt: prompt.trim(),
+          resolution: "1K",
+          aspect_ratio: "1:1",
+          background: "auto",
+        }),
+      });
 
       const data = await response.json();
 
@@ -363,206 +564,80 @@ const [attachedFile, setAttachedFile] = useState<File | null>(null);
       setMessage("Image generated successfully!");
     } catch (err) {
       setError(
-        err instanceof Error
-          ? err.message
-          : "Image generation failed."
+        err instanceof Error ? err.message : "Image generation failed."
       );
     } finally {
       setCreating(false);
     }
   }
 
-  // GEMINI AI CHAT
- 
-async function sendChat() {
-  if (!prompt.trim() || !user?.email) return;
+  // AI CHAT
+  async function sendChat() {
+    if (!prompt.trim() || !user?.email) return;
 
-  setChatLoading(true);
-  setError("");
-  setMessage("");
-  setChatReply("");
-
-  try {
-    const formData = new FormData();
-
-    formData.append("prompt", prompt.trim());
-    formData.append("email", user.email);
-    formData.append("language", language);
-    formData.append("model", selectedModel);
-
-    if (conversationId) {
-      formData.append("conversation_id", conversationId);
-    }
-
-    if (attachedFile) {
-      formData.append("file", attachedFile);
-    }
-
-    const response = await fetch(`${API_URL}/chat`, {
-      method: "POST",
-      body: formData,
-    });
-
-    const data = await response.json();
-
-    if (!response.ok) {
-      throw new Error(data.detail || "AI Chat failed.");
-    }
-
-    setChatReply(data.reply || "No response received.");
-
-    if (data.conversation_id) {
-      setConversationId(data.conversation_id);
-    }
-
-    setChatMessages((previous) => [
-      ...previous,
-      { role: "user", content: prompt.trim() },
-      { role: "assistant", content: data.reply || "" },
-    ]);
-
-    if (typeof data.remaining_credits === "number") {
-      setCredits(data.remaining_credits);
-    }
-
-    setAttachedFile(null);
-    setMessage("Message saved successfully!");
-
-  } catch (err) {
-    setError(
-      err instanceof Error ? err.message : "Chat failed."
-    );
-  } finally {
-    setChatLoading(false);
-  }
-}
-  
-// LOAD CHAT HISTORY
-async function loadConversations() {
-  if (!user?.email) return;
-
-  setHistoryLoading(true);
-
-  try {
-    const response = await fetch(
-      `${API_URL}/conversations?email=${encodeURIComponent(user.email)}`
-    );
-
-    const data = await response.json();
-
-    if (!response.ok) {
-      throw new Error(data.detail || "Unable to load chat history.");
-    }
-
-    setConversations(data.conversations || []);
-  } catch (err) {
-    setError(
-      err instanceof Error ? err.message : "History loading failed."
-    );
-  } finally {
-    setHistoryLoading(false);
-  }
-}
-
-// START NEW CHAT
-async function startNewChat() {
-  if (!user?.email) return;
-
-  setError("");
-  setMessage("");
-
-  try {
-    const response = await fetch(`${API_URL}/conversations`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        email: user.email,
-        title: "New Chat",
-      }),
-    });
-
-    const data = await response.json();
-
-    if (!response.ok) {
-      throw new Error(data.detail || "Could not create new chat.");
-    }
-
-    setConversationId(data.conversation.id);
-    setChatMessages([]);
+    setChatLoading(true);
+    setError("");
+    setMessage("");
     setChatReply("");
-    setPrompt("");
-    setGeneratedImage("");
-    setActiveTool("AI Chat");
-    setMessage("New chat started.");
 
-    await loadConversations();
-  } catch (err) {
-    setError(
-      err instanceof Error ? err.message : "Could not start chat."
-    );
-  }
-}
+    try {
+      const formData = new FormData();
 
-// OPEN OLD CHAT
-async function openConversation(id: string) {
-  if (!user?.email) return;
+      formData.append("prompt", prompt.trim());
+      formData.append("email", user.email);
+      formData.append("language", language);
+      formData.append("model", selectedModel);
 
-  setHistoryLoading(true);
-  setError("");
-  setMessage("");
+      if (conversationId) {
+        formData.append("conversation_id", conversationId);
+      }
 
-  try {
-    const response = await fetch(
-      `${API_URL}/conversations/${id}/messages?email=${encodeURIComponent(user.email)}`
-    );
+      if (attachedFile) {
+        formData.append("file", attachedFile);
+      }
 
-    const data = await response.json();
+      const response = await fetch(`${API_URL}/chat`, {
+        method: "POST",
+        body: formData,
+      });
 
-    if (!response.ok) {
-      throw new Error(data.detail || "Unable to open conversation.");
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(data.detail || "AI Chat failed.");
+      }
+
+      setChatReply(data.reply || "No response received.");
+
+      if (data.conversation_id) {
+        setConversationId(data.conversation_id);
+      }
+
+      setChatMessages((previous) => [
+        ...previous,
+        { role: "user", content: prompt.trim() },
+        { role: "assistant", content: data.reply || "" },
+      ]);
+
+      if (typeof data.remaining_credits === "number") {
+        setCredits(data.remaining_credits);
+      }
+
+      setAttachedFile(null);
+      setMessage("Message saved successfully!");
+
+      await loadConversations();
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Chat failed."
+      );
+    } finally {
+      setChatLoading(false);
     }
-
-    const messages = data.messages || [];
-
-    setConversationId(id);
-    setChatMessages(messages);
-
-    const lastAssistantMessage = [...messages]
-      .reverse()
-      .find((item: any) => item.role === "assistant");
-
-    setChatReply(lastAssistantMessage?.content || "");
-    setPrompt("");
-    setGeneratedImage("");
-    setActiveTool("AI Chat");
-    setSidebarOpen(false);
-
-  } catch (err) {
-    setError(
-      err instanceof Error ? err.message : "Could not open conversation."
-    );
-  } finally {
-    setHistoryLoading(false);
   }
-}
-
-// LOAD HISTORY AFTER LOGIN
-useEffect(() => {
-  if (user?.email) {
-    loadConversations();
-  } else {
-    setConversations([]);
-  }
-}, [user?.email]);
-
 
   // ACTIVE TOOL
-  const active = tools.find(
-    (tool) => tool.name === activeTool
-  );
-
+  const active = tools.find((tool) => tool.name === activeTool);
   const ActiveIcon = active?.icon || Sparkles;
 
   // LOADING SCREEN
@@ -583,13 +658,11 @@ useEffect(() => {
   if (!user) {
     return (
       <main className="relative flex min-h-screen items-center justify-center overflow-hidden bg-[#080b12] px-4 py-10 text-white">
-
         <div className="pointer-events-none absolute -left-32 top-10 h-80 w-80 rounded-full bg-blue-500/10 blur-[110px]" />
 
         <div className="pointer-events-none absolute -right-32 bottom-0 h-80 w-80 rounded-full bg-violet-500/10 blur-[110px]" />
 
         <section className="relative w-full max-w-md rounded-3xl border border-white/[0.09] bg-[#101722]/90 p-7 shadow-2xl shadow-black/40 backdrop-blur-xl sm:p-10">
-
           <div className="mb-8 flex justify-center">
             <Image
               src="/kpspoint-logo.png"
@@ -617,7 +690,6 @@ useEffect(() => {
 
           {!otpSent ? (
             <form onSubmit={sendOtp} className="space-y-4">
-
               <label className="block text-sm text-slate-300">
                 Email address
               </label>
@@ -638,16 +710,12 @@ useEffect(() => {
               >
                 {loading ? "Sending OTP..." : "Send verification code"}
               </button>
-
             </form>
           ) : (
             <form onSubmit={verifyOtp} className="space-y-4">
-
               <p className="text-sm text-slate-400">
                 Enter the 8-digit code sent to{" "}
-                <span className="text-blue-300">
-                  {email}
-                </span>
+                <span className="text-blue-300">{email}</span>
               </p>
 
               <input
@@ -684,7 +752,6 @@ useEffect(() => {
               >
                 Change email address
               </button>
-
             </form>
           )}
 
@@ -708,7 +775,6 @@ useEffect(() => {
           <p className="mt-5 text-center text-xs text-slate-600">
             © 2026 KPS POINT AI Studio
           </p>
-
         </section>
       </main>
     );
@@ -717,9 +783,7 @@ useEffect(() => {
   // MAIN DASHBOARD
   return (
     <main className="min-h-screen bg-[#080b12] text-white">
-
       <div className="flex min-h-screen">
-
         {/* MOBILE MENU OVERLAY */}
         {sidebarOpen && (
           <button
@@ -735,9 +799,7 @@ useEffect(() => {
             sidebarOpen ? "translate-x-0" : "-translate-x-full"
           }`}
         >
-
           <div className="flex h-20 items-center justify-between border-b border-white/[0.07] px-5">
-
             <Image
               src="/kpspoint-logo.png"
               alt="KPS POINT"
@@ -753,13 +815,11 @@ useEffect(() => {
             >
               <X size={20} />
             </button>
-
           </div>
 
           <div className="px-4 pt-7">
-
             <p className="mb-3 px-3 text-[10px] font-semibold uppercase tracking-[2px] text-slate-500">
-              Workspace
+              {t.workspace}
             </p>
 
             <button
@@ -774,15 +834,14 @@ useEffect(() => {
               className="mb-2 flex w-full items-center gap-3 rounded-xl bg-blue-500/10 px-3 py-3 text-sm text-blue-300 transition hover:bg-blue-500/15"
             >
               <LayoutDashboard size={18} />
-              Dashboard
+              {t.dashboard}
             </button>
 
             <p className="mb-3 mt-7 px-3 text-[10px] font-semibold uppercase tracking-[2px] text-slate-500">
-              AI Tools
+              {t.aiTools}
             </p>
 
             <nav className="space-y-1">
-
               {tools.map((tool) => {
                 const Icon = tool.icon;
                 const selected = activeTool === tool.name;
@@ -791,7 +850,7 @@ useEffect(() => {
                   <button
                     key={tool.name}
                     onClick={() => {
-                     
+                      setActiveTool(tool.name);
                       setSidebarOpen(false);
                       setGeneratedImage("");
                       setChatReply("");
@@ -813,7 +872,7 @@ useEffect(() => {
                       }
                     />
 
-                    {tool.name}
+                    {getToolLabel(tool.name)}
 
                     {selected && (
                       <span className="ml-auto h-1.5 w-1.5 rounded-full bg-blue-400" />
@@ -821,69 +880,62 @@ useEffect(() => {
                   </button>
                 );
               })}
-
             </nav>
           </div>
-          
-{/* CHAT HISTORY SIDEBAR */}
 
-<div className="px-4 pt-6">
+          {/* CHAT HISTORY */}
+          <div className="px-4 pt-6">
+            <div className="mb-3 flex items-center justify-between">
+              <p className="px-3 text-[10px] font-semibold uppercase tracking-[2px] text-slate-500">
+                {t.history}
+              </p>
 
-  <div className="mb-3 flex items-center justify-between">
-    <p className="px-3 text-[10px] font-semibold uppercase tracking-[2px] text-slate-500">
-      {t.history}
-    </p>
+              <button
+                type="button"
+                onClick={startNewChat}
+                className="rounded-lg bg-blue-500/10 px-3 py-1.5 text-xs text-blue-300 hover:bg-blue-500/20"
+              >
+                + {t.newChat}
+              </button>
+            </div>
 
-    <button
-      type="button"
-      onClick={startNewChat}
-      className="rounded-lg bg-blue-500/10 px-3 py-1.5 text-xs text-blue-300 hover:bg-blue-500/20"
-    >
-     + {t.newChat}
-    </button>
-  </div>
+            {historyLoading && (
+              <p className="px-3 py-3 text-xs text-slate-500">
+                Loading conversations...
+              </p>
+            )}
 
-  {historyLoading && (
-    <p className="px-3 py-3 text-xs text-slate-500">
-      Loading conversations...
-    </p>
-  )}
+            {!historyLoading && conversations.length === 0 && (
+              <p className="px-3 py-3 text-xs text-slate-500">
+                {t.noChats}
+              </p>
+            )}
 
-  {!historyLoading && conversations.length === 0 && (
-    <p className="px-3 py-3 text-xs text-slate-500">
-      No previous chats yet.
-    </p>
-  )}
+            <div className="max-h-64 space-y-1 overflow-y-auto">
+              {conversations.map((conversation) => (
+                <button
+                  key={conversation.id}
+                  type="button"
+                  onClick={() => openConversation(conversation.id)}
+                  className={`flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left text-xs transition ${
+                    conversationId === conversation.id
+                      ? "bg-blue-500/10 text-blue-300"
+                      : "text-slate-400 hover:bg-white/[0.05] hover:text-white"
+                  }`}
+                >
+                  <MessageSquare size={15} className="shrink-0" />
 
-  <div className="max-h-64 space-y-1 overflow-y-auto">
-    {conversations.map((conversation) => (
-      <button
-        key={conversation.id}
-        type="button"
-        onClick={() => openConversation(conversation.id)}
-        className={`flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left text-xs transition ${
-          conversationId === conversation.id
-            ? "bg-blue-500/10 text-blue-300"
-            : "text-slate-400 hover:bg-white/[0.05] hover:text-white"
-        }`}
-      >
-        <MessageSquare size={15} className="shrink-0" />
-
-        <span className="truncate">
-          {conversation.title || "New Chat"}
-        </span>
-      </button>
-    ))}
-  </div>
-
-</div>
-
+                  <span className="truncate">
+                    {conversation.title || "New Chat"}
+                  </span>
+                </button>
+              ))}
+            </div>
+          </div>
 
           {/* SIDEBAR BOTTOM */}
           <div className="mt-auto p-4">
-
             <div className="rounded-2xl border border-white/[0.08] bg-white/[0.025] p-4">
-
               <div className="mb-3 flex items-center gap-2 text-slate-200">
                 <Crown size={17} className="text-blue-400" />
                 <span className="text-sm font-semibold">
@@ -899,7 +951,6 @@ useEffect(() => {
                 <Sparkles size={14} />
                 KPS POINT AI Studio
               </div>
-
             </div>
 
             <button
@@ -910,7 +961,7 @@ useEffect(() => {
               className="mt-4 flex w-full items-center gap-3 rounded-lg px-3 py-2 text-sm text-slate-400 transition hover:bg-white/5 hover:text-white"
             >
               <Settings size={17} />
-              Settings
+              {t.settings}
             </button>
 
             <button
@@ -921,20 +972,16 @@ useEffect(() => {
               className="flex w-full items-center gap-3 rounded-lg px-3 py-2 text-sm text-slate-400 transition hover:bg-white/5 hover:text-white"
             >
               <HelpCircle size={17} />
-              Help Center
+              {t.help}
             </button>
-
           </div>
         </aside>
 
         {/* MAIN CONTENT */}
         <section className="min-w-0 flex-1">
-
           {/* HEADER */}
           <header className="sticky top-0 z-30 flex min-h-[76px] items-center justify-between gap-3 border-b border-white/[0.07] bg-[#080b12]/90 px-4 backdrop-blur-xl sm:px-6 lg:px-9">
-
             <div className="flex items-center gap-3">
-
               <button
                 onClick={() => setSidebarOpen(true)}
                 className="rounded-lg p-2 text-slate-300 transition hover:bg-white/5 lg:hidden"
@@ -945,56 +992,53 @@ useEffect(() => {
 
               <div>
                 <p className="text-sm font-semibold">
-                  {activeTool}
+                  {getToolLabel(activeTool)}
                 </p>
 
                 <p className="hidden text-xs text-slate-500 sm:block">
                   Your creative AI workspace
                 </p>
               </div>
-
             </div>
 
             <div className="flex items-center gap-2 sm:gap-4">
-              
-{/* LANGUAGE SELECTOR */}
-<select
-  value={language}
-  onChange={(e) => setLanguage(e.target.value)}
-  aria-label="Select language"
-  className="max-w-[115px] rounded-lg border border-white/10 bg-[#101722] px-2 py-2 text-xs text-white outline-none focus:border-blue-400"
->
-  <option value="Malayalam">🇮🇳 മലയാളം</option>
-  <option value="English">🇬🇧 English</option>
-  <option value="Hindi">🇮🇳 हिन्दी</option>
-  <option value="Arabic">🇸🇦 العربية</option>
-  <option value="Urdu">🇵🇰 اردو</option>
-</select>
+              {/* LANGUAGE SELECTOR */}
+              <select
+                value={language}
+                onChange={(e) => setLanguage(e.target.value)}
+                aria-label="Select language"
+                className="max-w-[115px] rounded-lg border border-white/10 bg-[#101722] px-2 py-2 text-xs text-white outline-none focus:border-blue-400"
+              >
+                <option value="Malayalam">🇮🇳 മലയാളം</option>
+                <option value="English">🇬🇧 English</option>
+                <option value="Hindi">🇮🇳 हिन्दी</option>
+                <option value="Arabic">🇸🇦 العربية</option>
+                <option value="Urdu">🇵🇰 اردو</option>
+              </select>
 
-{/* GEMINI MODEL SELECTOR */}
-{activeTool === "AI Chat" && (
-  <select
-    value={selectedModel}
-    onChange={(e) => setSelectedModel(e.target.value)}
-    aria-label="Select AI model"
-    className="max-w-[125px] rounded-lg border border-white/10 bg-[#101722] px-2 py-2 text-xs text-white outline-none focus:border-blue-400"
-  >
-    <option value="gemini-3.5-flash-lite">
-      Flash Lite
-    </option>
-    <option value="gemini-3.8-flash">
-      Flash
-    </option>
-  </select>
-)}
-
+              {/* GEMINI MODEL SELECTOR */}
+              {activeTool === "AI Chat" && (
+                <select
+                  value={selectedModel}
+                  onChange={(e) => setSelectedModel(e.target.value)}
+                  aria-label="Select AI model"
+                  className="max-w-[125px] rounded-lg border border-white/10 bg-[#101722] px-2 py-2 text-xs text-white outline-none focus:border-blue-400"
+                >
+                  <option value="gemini-3.5-flash-lite">
+                    Flash Lite
+                  </option>
+                  <option value="gemini-3.8-flash">
+                    Flash
+                  </option>
+                </select>
+              )}
 
               {/* CREDITS */}
               <div className="flex items-center gap-2 rounded-full border border-white/[0.08] bg-white/[0.03] px-3 py-2">
                 <Coins size={15} className="text-blue-400" />
 
                 <span className="text-xs text-slate-300">
-                  Credits
+                  {t.credits}
                 </span>
 
                 <span className="text-xs font-semibold text-white">
@@ -1013,22 +1057,19 @@ useEffect(() => {
               >
                 <LogOut size={15} />
                 <span className="hidden sm:inline">
-                  Logout
+                  {t.logout}
                 </span>
               </button>
-
             </div>
           </header>
 
           {/* PAGE CONTENT */}
           <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6 sm:py-10 lg:px-10">
-
             {/* WELCOME */}
             <section className="mb-9 sm:mb-12">
-
               <div className="mb-4 inline-flex items-center gap-2 rounded-full border border-blue-400/15 bg-blue-400/[0.06] px-3 py-1.5 text-xs text-blue-300">
                 <Sparkles size={13} />
-                Welcome to KPS POINT AI
+                {t.welcome}
               </div>
 
               <h1 className="text-3xl font-bold leading-tight tracking-tight sm:text-4xl lg:text-5xl">
@@ -1043,12 +1084,10 @@ useEffect(() => {
                 One creative workspace for chatting, images, videos and music.
                 Make something amazing with KPS POINT AI Studio.
               </p>
-
             </section>
 
             {/* AI TOOL CARDS */}
             <section className="mb-9 grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
-
               {tools.map((tool, index) => {
                 const Icon = tool.icon;
                 const selected = activeTool === tool.name;
@@ -1057,13 +1096,7 @@ useEffect(() => {
                   <button
                     key={tool.name}
                     onClick={() => {
-                      setActiveTool({tool.name === "AI Chat"
-  ? t.chat
-  : tool.name === "Image Studio"
-    ? t.image
-    : tool.name === "Video Studio"
-      ? t.video
-      : t.music});
+                      setActiveTool(tool.name);
                       setGeneratedImage("");
                       setChatReply("");
                       setMessage("");
@@ -1078,9 +1111,7 @@ useEffect(() => {
                         : "border-white/[0.08] bg-white/[0.025] hover:border-white/20 hover:bg-white/[0.045]"
                     }`}
                   >
-
                     <div className="mb-5 flex items-center justify-between">
-
                       <div
                         className={`flex h-11 w-11 items-center justify-center rounded-xl transition ${
                           selected
@@ -1095,49 +1126,42 @@ useEffect(() => {
                         size={17}
                         className="text-slate-600 transition group-hover:-translate-y-0.5 group-hover:translate-x-0.5 group-hover:text-blue-300"
                       />
-
                     </div>
 
                     <h3 className="mb-2 text-sm font-semibold">
-                      {tool.name}
+                      {getToolLabel(tool.name)}
                     </h3>
 
                     <p className="text-xs leading-5 text-slate-500">
                       {tool.description}
                     </p>
-
                   </button>
                 );
               })}
-
             </section>
 
             {/* AI WORKSPACE */}
             <section className="overflow-hidden rounded-2xl border border-white/[0.08] bg-[#0e1520] shadow-2xl shadow-black/10">
-
               <div className="flex items-center gap-3 border-b border-white/[0.07] px-5 py-5 sm:px-7">
-
                 <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-blue-400/10 text-blue-300">
                   <ActiveIcon size={20} />
                 </div>
 
                 <div>
                   <h2 className="text-sm font-semibold">
-                    {activeTool}
+                    {getToolLabel(activeTool)}
                   </h2>
 
                   <p className="text-xs text-slate-500">
                     {active?.description}
                   </p>
                 </div>
-
               </div>
 
               <div className="p-4 sm:p-7">
-
                 <label className="mb-3 block text-sm font-medium text-slate-300">
                   {activeTool === "AI Chat"
-                    ? "What would you like to ask?"
+                    ? t.ask
                     : "What would you like to create?"}
                 </label>
 
@@ -1146,15 +1170,43 @@ useEffect(() => {
                   onChange={(e) => setPrompt(e.target.value)}
                   placeholder={
                     activeTool === "AI Chat"
-                      ? "Ask anything... Malayalam or English..."
+                      ? t.placeholder
                       : `Describe your ${activeTool.toLowerCase()} idea...`
                   }
                   className="min-h-[150px] w-full resize-y rounded-xl border border-white/[0.08] bg-[#080e17] p-4 text-sm leading-6 text-white outline-none transition placeholder:text-slate-600 focus:border-blue-400/40 focus:ring-2 focus:ring-blue-400/[0.06] sm:p-5"
                 />
 
+                {/* FILE UPLOAD */}
+                {activeTool === "AI Chat" && (
+                  <div className="mt-3">
+                    <label className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-white/10 px-3 py-2 text-xs text-slate-300 transition hover:bg-white/5">
+                      <ImageIcon size={15} />
+                      {attachedFile ? attachedFile.name : "Attach file"}
+
+                      <input
+                        type="file"
+                        className="hidden"
+                        accept="image/*,.pdf,.txt"
+                        onChange={(e) =>
+                          setAttachedFile(e.target.files?.[0] || null)
+                        }
+                      />
+                    </label>
+
+                    {attachedFile && (
+                      <button
+                        type="button"
+                        onClick={() => setAttachedFile(null)}
+                        className="ml-3 text-xs text-red-400 hover:text-red-300"
+                      >
+                        Remove
+                      </button>
+                    )}
+                  </div>
+                )}
+
                 {/* CREATE BUTTON */}
                 <div className="mt-4 flex flex-col-reverse items-stretch justify-between gap-3 sm:flex-row sm:items-center">
-
                   <p className="text-xs text-slate-500">
                     {activeTool === "Image Studio"
                       ? "Powered by Nano Banana 3"
@@ -1187,14 +1239,13 @@ useEffect(() => {
                     <WandSparkles size={17} />
 
                     {creating
-                      ? "Generating Image..."
+                      ? t.generating
                       : chatLoading
-                        ? "AI is thinking..."
+                        ? t.thinking
                         : activeTool === "AI Chat"
-                          ? "Send Message"
-                          : "Create"}
+                          ? t.send
+                          : t.create}
                   </button>
-
                 </div>
 
                 {/* SUCCESS MESSAGE */}
@@ -1217,54 +1268,48 @@ useEffect(() => {
                     <div className="h-5 w-5 animate-spin rounded-full border-2 border-blue-400/20 border-t-blue-400" />
 
                     <p className="text-sm text-blue-300">
-                      Gemini is thinking...
+                      {t.thinking}
                     </p>
                   </div>
                 )}
 
-                {/* GEMINI CHAT RESPONSE */}
-               
-{/* CHAT CONVERSATION WINDOW */}
+                {/* CHAT CONVERSATION WINDOW */}
+                {activeTool === "AI Chat" && (
+                  <div className="mt-6 space-y-4">
+                    {chatMessages.map((chat: any, index: number) => (
+                      <div
+                        key={chat.id || index}
+                        className={`flex ${
+                          chat.role === "user"
+                            ? "justify-end"
+                            : "justify-start"
+                        }`}
+                      >
+                        <div
+                          className={`max-w-[90%] rounded-2xl p-4 sm:max-w-[80%] ${
+                            chat.role === "user"
+                              ? "bg-blue-600 text-white"
+                              : "border border-white/10 bg-[#080e17] text-slate-200"
+                          }`}
+                        >
+                          <p className="mb-2 text-xs font-semibold opacity-70">
+                            {chat.role === "user" ? "You" : "KPS POINT AI"}
+                          </p>
 
-{activeTool === "AI Chat" && (
-  <div className="mt-6 space-y-4">
+                          <div className="whitespace-pre-wrap text-sm leading-7">
+                            {chat.content}
+                          </div>
+                        </div>
+                      </div>
+                    ))}
 
-    {chatMessages.map((chat: any, index: number) => (
-      <div
-        key={chat.id || index}
-        className={`flex ${
-          chat.role === "user"
-            ? "justify-end"
-            : "justify-start"
-        }`}
-      >
-        <div
-          className={`max-w-[90%] rounded-2xl p-4 sm:max-w-[80%] ${
-            chat.role === "user"
-              ? "bg-blue-600 text-white"
-              : "border border-white/10 bg-[#080e17] text-slate-200"
-          }`}
-        >
-          <p className="mb-2 text-xs font-semibold opacity-70">
-            {chat.role === "user" ? "You" : "KPS POINT AI"}
-          </p>
-
-          <div className="whitespace-pre-wrap text-sm leading-7">
-            {chat.content}
-          </div>
-        </div>
-      </div>
-    ))}
-
-    {chatMessages.length === 0 && !chatLoading && (
-      <p className="rounded-xl border border-white/10 bg-[#080e17] p-5 text-center text-sm text-slate-500">
-        Start a conversation with KPS POINT AI.
-      </p>
-    )}
-
-  </div>
-)}
-
+                    {chatMessages.length === 0 && !chatLoading && (
+                      <p className="rounded-xl border border-white/10 bg-[#080e17] p-5 text-center text-sm text-slate-500">
+                        Start a conversation with KPS POINT AI.
+                      </p>
+                    )}
+                  </div>
+                )}
 
                 {/* IMAGE LOADING */}
                 {creating && (
@@ -1280,7 +1325,6 @@ useEffect(() => {
                 {/* GENERATED IMAGE */}
                 {activeTool === "Image Studio" && generatedImage && (
                   <div className="mt-6">
-
                     <h3 className="mb-3 text-sm font-semibold text-white">
                       Generated Image
                     </h3>
@@ -1299,18 +1343,14 @@ useEffect(() => {
                     >
                       Open Full Image ↗
                     </a>
-
                   </div>
                 )}
-
               </div>
             </section>
 
             {/* BOTTOM INFORMATION */}
             <section className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-2">
-
               <div className="flex items-center gap-4 rounded-2xl border border-white/[0.08] bg-white/[0.025] p-5">
-
                 <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-blue-400/10 text-blue-300">
                   <History size={20} />
                 </div>
@@ -1324,11 +1364,9 @@ useEffect(() => {
                     Your creation history will appear here.
                   </p>
                 </div>
-
               </div>
 
               <div className="flex items-center gap-4 rounded-2xl border border-white/[0.08] bg-white/[0.025] p-5">
-
                 <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-white/[0.06] text-slate-300">
                   <Zap size={20} />
                 </div>
@@ -1342,16 +1380,13 @@ useEffect(() => {
                     Your tools, all in one place.
                   </p>
                 </div>
-
               </div>
-
             </section>
 
             {/* FOOTER */}
             <footer className="mt-10 border-t border-white/[0.07] pt-6 text-center text-xs text-slate-600">
               © 2026 KPS POINT AI Studio. All rights reserved.
             </footer>
-
           </div>
         </section>
       </div>
