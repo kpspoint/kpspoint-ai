@@ -1,6 +1,9 @@
+
 import base64
 import io
 import os
+import asyncio
+import httpx
 from typing import Optional
 
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
@@ -24,6 +27,7 @@ app.add_middleware(
 
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY")
 REPLICATE_API_TOKEN = os.getenv("REPLICATE_API_TOKEN")
+KIE_API_KEY = os.getenv("KIE_API_KEY")
 SUPABASE_URL = os.getenv("SUPABASE_URL")
 SUPABASE_KEY = os.getenv("SUPABASE_KEY")
 GEMINI_MODEL_NAME = os.getenv("GEMINI_MODEL_NAME", "gemini-2.5-flash")
@@ -44,6 +48,15 @@ class ImageGenerateRequest(BaseModel):
 class VideoGenerateRequest(BaseModel):
     email: EmailStr
     prompt: str
+
+
+class NanoBananaRequest(BaseModel):
+    email: EmailStr
+    prompt: str
+    resolution: str = "1K"
+    aspect_ratio: str = "1:1"
+    background: str = "auto"
+
 
 
 def get_gemini_client() -> genai.Client:
