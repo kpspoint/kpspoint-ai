@@ -839,7 +839,7 @@ useEffect(() => {
       onClick={startNewChat}
       className="rounded-lg bg-blue-500/10 px-3 py-1.5 text-xs text-blue-300 hover:bg-blue-500/20"
     >
-      + New Chat
+     + {t.newChat}
     </button>
   </div>
 
@@ -1057,7 +1057,13 @@ useEffect(() => {
                   <button
                     key={tool.name}
                     onClick={() => {
-                      setActiveTool(tool.name);
+                      setActiveTool({tool.name === "AI Chat"
+  ? t.chat
+  : tool.name === "Image Studio"
+    ? t.image
+    : tool.name === "Video Studio"
+      ? t.video
+      : t.music});
                       setGeneratedImage("");
                       setChatReply("");
                       setMessage("");
