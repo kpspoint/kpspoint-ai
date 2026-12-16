@@ -29,6 +29,9 @@ export default function Home() {
   const [error, setError] = useState("");
   const [activeTool, setActiveTool] = useState("AI Chat");
   const [prompt, setPrompt] = useState("");
+  const [generatedImage, setGeneratedImage] = useState("");
+  const [creating, setCreating] = useState(false);
+  const [credits, setCredits] = useState<number | null>(null);
   const [sidebarOpen, setSidebarOpen] = useState(false);
 
   useEffect(() => {
