@@ -75,6 +75,14 @@ class NanoBananaRequest(BaseModel):
     resolution: str = "1K"
     aspect_ratio: str = "1:1"
     background: str = "auto"
+    class ConversationCreateRequest(BaseModel):
+    email: EmailStr
+    title: Optional[str] = "New Chat"
+
+
+class MemoryUpdateRequest(BaseModel):
+    email: EmailStr
+    memory_text: str
 
 
 # GEMINI CLIENT
