@@ -76,6 +76,61 @@ export default function Home() {
   const [chatLoading, setChatLoading] = useState(false);
   // LANGUAGE SELECTION
 const [language, setLanguage] = useState("Malayalam");
+  // UI TRANSLATIONS
+const translations: Record<string, Record<string, string>> = {
+  Malayalam: {
+    chat: "AI ചാറ്റ്",
+    image: "ഇമേജ് സ്റ്റുഡിയോ",
+    video: "വീഡിയോ സ്റ്റുഡിയോ",
+    music: "മ്യൂസിക് സ്റ്റുഡിയോ",
+    create: "സൃഷ്ടിക്കുക",
+    placeholder: "നിങ്ങളുടെ ചോദ്യം ഇവിടെ എഴുതുക...",
+    history: "ചാറ്റ് ചരിത്രം",
+    newChat: "പുതിയ ചാറ്റ്",
+  },
+  English: {
+    chat: "AI Chat",
+    image: "Image Studio",
+    video: "Video Studio",
+    music: "Music Studio",
+    create: "Create",
+    placeholder: "Type your question here...",
+    history: "Chat History",
+    newChat: "New Chat",
+  },
+  Hindi: {
+    chat: "AI चैट",
+    image: "इमेज स्टूडियो",
+    video: "वीडियो स्टूडियो",
+    music: "म्यूजिक स्टूडियो",
+    create: "बनाएं",
+    placeholder: "अपना सवाल यहां लिखें...",
+    history: "चैट इतिहास",
+    newChat: "नई चैट",
+  },
+  Arabic: {
+    chat: "دردشة الذكاء الاصطناعي",
+    image: "استوديو الصور",
+    video: "استوديو الفيديو",
+    music: "استوديو الموسيقى",
+    create: "إنشاء",
+    placeholder: "اكتب سؤالك هنا...",
+    history: "سجل المحادثات",
+    newChat: "محادثة جديدة",
+  },
+  Urdu: {
+    chat: "اے آئی چیٹ",
+    image: "امیج اسٹوڈیو",
+    video: "ویڈیو اسٹوڈیو",
+    music: "میوزک اسٹوڈیو",
+    create: "بنائیں",
+    placeholder: "اپنا سوال یہاں لکھیں...",
+    history: "چیٹ ہسٹری",
+    newChat: "نئی چیٹ",
+  },
+};
+
+const t = translations[language] || translations.English;
 
 // GEMINI MODEL SELECTION
 const [selectedModel, setSelectedModel] = useState(
