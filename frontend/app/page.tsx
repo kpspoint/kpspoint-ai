@@ -4,39 +4,83 @@
 import { useEffect, useState } from "react";
 import Image from "next/image";
 import {
-  MessageSquare, Image as ImageIcon, Video, Music,
-  LayoutDashboard, Settings, Menu, X, Sparkles,
-  Coins, History, HelpCircle, Crown, ArrowUpRight,
-  WandSparkles, LogOut, Zap, ShieldCheck,
+  MessageSquare,
+  Image as ImageIcon,
+  Video,
+  Music,
+  LayoutDashboard,
+  Settings,
+  Menu,
+  X,
+  Sparkles,
+  Coins,
+  History,
+  HelpCircle,
+  Crown,
+  ArrowUpRight,
+  WandSparkles,
+  LogOut,
+  Zap,
+  ShieldCheck,
 } from "lucide-react";
+
 import { supabase } from "@/lib/supabase";
 
+const API_URL = "https://api.kpspoint.com";
+
 const tools = [
-  { name: "AI Chat", icon: MessageSquare, description: "Chat with AI and explore ideas." },
-  { name: "Image Studio", icon: ImageIcon, description: "Create beautiful AI images." },
-  { name: "Video Studio", icon: Video, description: "Bring your ideas to life." },
-  { name: "Music Studio", icon: Music, description: "Explore AI music creation." },
+  {
+    name: "AI Chat",
+    icon: MessageSquare,
+    description: "Chat with AI and explore ideas.",
+  },
+  {
+    name: "Image Studio",
+    icon: ImageIcon,
+    description: "Create beautiful AI images.",
+  },
+  {
+    name: "Video Studio",
+    icon: Video,
+    description: "Bring your ideas to life.",
+  },
+  {
+    name: "Music Studio",
+    icon: Music,
+    description: "Explore AI music creation.",
+  },
 ];
 
 export default function Home() {
   const [user, setUser] = useState<any>(null);
   const [checkingSession, setCheckingSession] = useState(true);
+
   const [email, setEmail] = useState("");
   const [otp, setOtp] = useState("");
   const [otpSent, setOtpSent] = useState(false);
+
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
+
   const [activeTool, setActiveTool] = useState("AI Chat");
   const [prompt, setPrompt] = useState("");
-  const [generatedImage, setGeneratedImage] = useState("");
-  const [creating, setCreating] = useState(false);
-  const [credits, setCredits] = useState<number | null>(null);
   const [sidebarOpen, setSidebarOpen] = useState(false);
 
+  // IMAGE GENERATION STATES
+  const [generatedImage, setGeneratedImage] = useState("");
+  const [creating, setCreating] = useState(false);
+
+  // USER CREDITS
+  const [credits, setCredits] = useState<number | null>(null);
+
+  // AUTH SESSION
   useEffect(() => {
     supabase.auth.getSession().then(({ data, error }) => {
-      if (!error) setUser(data.session?.user ?? null);
+      if (!error) {
+        setUser(data.session?.user ?? null);
+      }
+
       setCheckingSession(false);
     });
 
@@ -49,8 +93,54 @@ export default function Home() {
     return () => subscription.unsubscribe();
   }, []);
 
+  // LOAD USER CREDITS
+  useEffect(() => {
+    if (!user?.email) {
+      setCredits(null);
+      return;
+    }
+
+    let cancelled = false;
+
+    async function loadCredits() {
+      try {
+        const response = await fetch(`${API_URL}/credits`, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            email: user.email,
+          }),
+        });
+
+        const data = await response.json();
+
+        if (!response.ok) {
+          throw new Error(data.detail || "Unable to load credits.");
+        }
+
+        if (!cancelled && typeof data.credits === "number") {
+          setCredits(data.credits);
+        }
+      } catch (err) {
+        if (!cancelled) {
+          setCredits(null);
+        }
+      }
+    }
+
+    loadCredits();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [user?.email]);
+
+  // SEND OTP
   async function sendOtp(e: React.FormEvent) {
     e.preventDefault();
+
     setError("");
     setMessage("");
 
@@ -62,10 +152,14 @@ export default function Home() {
     }
 
     setLoading(true);
+
     const { error } = await supabase.auth.signInWithOtp({
       email: cleanEmail,
-      options: { shouldCreateUser: true },
+      options: {
+        shouldCreateUser: true,
+      },
     });
+
     setLoading(false);
 
     if (error) {
@@ -78,8 +172,10 @@ export default function Home() {
     setMessage("OTP sent. Please check your email.");
   }
 
+  // VERIFY OTP
   async function verifyOtp(e: React.FormEvent) {
     e.preventDefault();
+
     setError("");
     setMessage("");
 
@@ -89,11 +185,13 @@ export default function Home() {
     }
 
     setLoading(true);
+
     const { data, error } = await supabase.auth.verifyOtp({
       email: email.trim().toLowerCase(),
       token: otp.trim(),
       type: "email",
     });
+
     setLoading(false);
 
     if (error) {
@@ -105,9 +203,12 @@ export default function Home() {
     setMessage("Login successful!");
   }
 
+  // LOGOUT
   async function logout() {
     setLoading(true);
+
     const { error } = await supabase.auth.signOut();
+
     setLoading(false);
 
     if (error) {
@@ -117,85 +218,115 @@ export default function Home() {
       setEmail("");
       setOtp("");
       setOtpSent(false);
+      setPrompt("");
+      setGeneratedImage("");
+      setCredits(null);
       setMessage("");
       setError("");
     }
   }
-  
-async function generateImage() {
-  if (!prompt.trim() || !user?.email) return;
 
-  setCreating(true);
-  setError("");
-  setMessage("");
-  setGeneratedImage("");
+  // NANO BANANA 3 IMAGE GENERATION
+  async function generateImage() {
+    if (!prompt.trim() || !user?.email) {
+      return;
+    }
 
-  try {
-    const response = await fetch(
-      "https://api.kpspoint.com/generate-image-kie",
-      {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          email: user.email,
-          prompt: prompt.trim(),
-          resolution: "1K",
-          aspect_ratio: "1:1",
-          background: "auto",
-        }),
-      }
-    );
+    setCreating(true);
+    setError("");
+    setMessage("");
+    setGeneratedImage("");
 
-    const data = await response.json().catch(() => ({}));
+    try {
+      const response = await fetch(
+        `${API_URL}/generate-image-kie`,
+        {
+          method: "POST",
 
-    if (!response.ok || data.success !== true) {
-      throw new Error(
-        data.detail || `Image generation failed (${response.status})`
+          headers: {
+            "Content-Type": "application/json",
+          },
+
+          body: JSON.stringify({
+            email: user.email,
+            prompt: prompt.trim(),
+            resolution: "1K",
+            aspect_ratio: "1:1",
+            background: "auto",
+          }),
+        }
       );
+
+      const data = await response.json();
+
+      if (!response.ok || data.success !== true) {
+        throw new Error(
+          data.detail || `Image generation failed (${response.status})`
+        );
+      }
+
+      if (!data.image_url) {
+        throw new Error("No image URL received from the API.");
+      }
+
+      setGeneratedImage(data.image_url);
+
+      if (typeof data.remaining_credits === "number") {
+        setCredits(data.remaining_credits);
+      }
+
+      setMessage("Image generated successfully!");
+
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Something went wrong."
+      );
+    } finally {
+      setCreating(false);
     }
-
-    setGeneratedImage(data.image_url);
-
-    if (typeof data.remaining_credits === "number") {
-      setCredits(data.remaining_credits);
-    }
-
-    setMessage("Image generated successfully!");
-
-  } catch (err) {
-    setError(
-      err instanceof Error ? err.message : "Something went wrong."
-    );
-  } finally {
-    setCreating(false);
   }
-}
 
+  // ACTIVE TOOL
+  const active = tools.find(
+    (tool) => tool.name === activeTool
+  );
 
-  const active = tools.find((tool) => tool.name === activeTool);
   const ActiveIcon = active?.icon || Sparkles;
 
+  // LOADING SCREEN
   if (checkingSession) {
     return (
       <main className="flex min-h-screen items-center justify-center bg-[#080b12] text-white">
+
         <div className="text-center">
+
           <div className="mx-auto mb-5 h-10 w-10 animate-spin rounded-full border-2 border-white/10 border-t-blue-400" />
-          <p className="text-sm text-slate-400">Loading KPS POINT AI Studio...</p>
+
+          <p className="text-sm text-slate-400">
+            Loading KPS POINT AI Studio...
+          </p>
+
         </div>
+
       </main>
     );
   }
 
+  // LOGIN SCREEN
   if (!user) {
     return (
       <main className="relative flex min-h-screen items-center justify-center overflow-hidden bg-[#080b12] px-4 py-10 text-white">
+
         <div className="pointer-events-none absolute -left-32 top-10 h-80 w-80 rounded-full bg-blue-500/10 blur-[110px]" />
+
         <div className="pointer-events-none absolute -right-32 bottom-0 h-80 w-80 rounded-full bg-violet-500/10 blur-[110px]" />
 
-        <section className="animate-[fadeIn_.6s_ease-out] relative w-full max-w-md rounded-3xl border border-white/[0.09] bg-[#101722]/90 p-7 shadow-2xl shadow-black/40 backdrop-blur-xl sm:p-10">
+        <section className="relative w-full max-w-md rounded-3xl border border-white/[0.09] bg-[#101722]/90 p-7 shadow-2xl shadow-black/40 backdrop-blur-xl sm:p-10">
+
           <div className="mb-8 flex justify-center">
+
             <Image
               src="/kpspoint-logo.png"
               alt="KPS POINT"
@@ -204,19 +335,33 @@ async function generateImage() {
               priority
               className="h-auto max-h-24 w-auto object-contain"
             />
+
           </div>
 
           <div className="mb-8 text-center">
-            <p className="text-xs font-semibold tracking-[4px] text-blue-400">AI STUDIO</p>
-            <h1 className="mt-5 text-2xl font-bold">Welcome back</h1>
+
+            <p className="text-xs font-semibold tracking-[4px] text-blue-400">
+              AI STUDIO
+            </p>
+
+            <h1 className="mt-5 text-2xl font-bold">
+              Welcome back
+            </h1>
+
             <p className="mt-2 text-sm text-slate-400">
               Sign in securely with your email verification code.
             </p>
+
           </div>
 
           {!otpSent ? (
+
             <form onSubmit={sendOtp} className="space-y-4">
-              <label className="block text-sm text-slate-300">Email address</label>
+
+              <label className="block text-sm text-slate-300">
+                Email address
+              </label>
+
               <input
                 type="email"
                 value={email}
@@ -225,6 +370,7 @@ async function generateImage() {
                 required
                 className="w-full rounded-xl border border-white/10 bg-[#080e18] px-4 py-3.5 text-sm outline-none transition focus:border-blue-400/60 focus:ring-2 focus:ring-blue-400/10"
               />
+
               <button
                 type="submit"
                 disabled={loading}
@@ -232,23 +378,37 @@ async function generateImage() {
               >
                 {loading ? "Sending OTP..." : "Send verification code"}
               </button>
+
             </form>
+
           ) : (
+
             <form onSubmit={verifyOtp} className="space-y-4">
+
               <p className="text-sm text-slate-400">
-                Enter the 8-digit code sent to <span className="text-blue-300">{email}</span>
+
+                Enter the 8-digit code sent to{" "}
+
+                <span className="text-blue-300">
+                  {email}
+                </span>
+
               </p>
+
               <input
                 type="text"
                 inputMode="numeric"
                 autoComplete="one-time-code"
                 maxLength={8}
                 value={otp}
-                onChange={(e) => setOtp(e.target.value.replace(/\D/g, ""))}
+                onChange={(e) =>
+                  setOtp(e.target.value.replace(/\D/g, ""))
+                }
                 placeholder="00000000"
                 required
                 className="w-full rounded-xl border border-white/10 bg-[#080e18] px-4 py-4 text-center text-2xl tracking-[9px] outline-none focus:border-blue-400/60"
               />
+
               <button
                 type="submit"
                 disabled={loading || otp.length !== 8}
@@ -256,6 +416,7 @@ async function generateImage() {
               >
                 {loading ? "Verifying..." : "Verify OTP & Login"}
               </button>
+
               <button
                 type="button"
                 onClick={() => {
@@ -268,35 +429,69 @@ async function generateImage() {
               >
                 Change email address
               </button>
+
             </form>
+
           )}
 
-          {message && <p className="mt-5 rounded-xl bg-emerald-500/10 p-3 text-center text-sm text-emerald-400">{message}</p>}
-          {error && <p className="mt-5 rounded-xl bg-red-500/10 p-3 text-center text-sm text-red-400">{error}</p>}
+          {message && (
+            <p className="mt-5 rounded-xl bg-emerald-500/10 p-3 text-center text-sm text-emerald-400">
+              {message}
+            </p>
+          )}
+
+          {error && (
+            <p className="mt-5 rounded-xl bg-red-500/10 p-3 text-center text-sm text-red-400">
+              {error}
+            </p>
+          )}
 
           <div className="mt-8 flex items-center justify-center gap-2 text-xs text-slate-500">
+
             <ShieldCheck size={14} />
+
             Secure email authentication
+
           </div>
-          <p className="mt-5 text-center text-xs text-slate-600">© 2026 KPS POINT AI Studio</p>
+
+          <p className="mt-5 text-center text-xs text-slate-600">
+            © 2026 KPS POINT AI Studio
+          </p>
+
         </section>
+
       </main>
     );
   }
 
+  // MAIN DASHBOARD
   return (
     <main className="min-h-screen bg-[#080b12] text-white">
+
       <div className="flex min-h-screen">
+
+        {/* MOBILE MENU OVERLAY */}
+
         {sidebarOpen && (
+
           <button
             aria-label="Close menu overlay"
             onClick={() => setSidebarOpen(false)}
             className="fixed inset-0 z-40 bg-black/70 backdrop-blur-sm lg:hidden"
           />
+
         )}
 
-        <aside className={`fixed inset-y-0 left-0 z-50 flex w-[270px] flex-col border-r border-white/[0.07] bg-[#0d131d] transition-transform duration-300 lg:static lg:translate-x-0 ${sidebarOpen ? "translate-x-0" : "-translate-x-full"}`}>
+        {/* SIDEBAR */}
+
+        <aside
+          className={`fixed inset-y-0 left-0 z-50 flex w-[270px] flex-col border-r border-white/[0.07] bg-[#0d131d] transition-transform duration-300 lg:static lg:translate-x-0 ${
+            sidebarOpen ? "translate-x-0" : "-translate-x-full"
+          }`}
+        >
+
           <div className="flex h-20 items-center justify-between border-b border-white/[0.07] px-5">
+
             <Image
               src="/kpspoint-logo.png"
               alt="KPS POINT"
@@ -304,180 +499,548 @@ async function generateImage() {
               height={80}
               className="h-auto max-h-14 w-auto object-contain"
             />
-            <button onClick={() => setSidebarOpen(false)} className="rounded-lg p-2 text-slate-400 hover:bg-white/5 lg:hidden" aria-label="Close menu">
+
+            <button
+              onClick={() => setSidebarOpen(false)}
+              className="rounded-lg p-2 text-slate-400 hover:bg-white/5 lg:hidden"
+              aria-label="Close menu"
+            >
               <X size={20} />
             </button>
+
           </div>
 
           <div className="px-4 pt-7">
-            <p className="mb-3 px-3 text-[10px] font-semibold uppercase tracking-[2px] text-slate-500">Workspace</p>
+
+            <p className="mb-3 px-3 text-[10px] font-semibold uppercase tracking-[2px] text-slate-500">
+              Workspace
+            </p>
+
             <button
-              onClick={() => { setActiveTool("AI Chat"); setSidebarOpen(false); }}
+              onClick={() => {
+                setActiveTool("AI Chat");
+                setSidebarOpen(false);
+                setGeneratedImage("");
+              }}
               className="mb-2 flex w-full items-center gap-3 rounded-xl bg-blue-500/10 px-3 py-3 text-sm text-blue-300 transition hover:bg-blue-500/15"
             >
-              <LayoutDashboard size={18} /> Dashboard
+
+              <LayoutDashboard size={18} />
+
+              Dashboard
+
             </button>
 
-            <p className="mb-3 mt-7 px-3 text-[10px] font-semibold uppercase tracking-[2px] text-slate-500">AI Tools</p>
+            <p className="mb-3 mt-7 px-3 text-[10px] font-semibold uppercase tracking-[2px] text-slate-500">
+              AI Tools
+            </p>
+
             <nav className="space-y-1">
+
               {tools.map((tool) => {
+
                 const Icon = tool.icon;
+
                 const selected = activeTool === tool.name;
+
                 return (
+
                   <button
                     key={tool.name}
-                    onClick={() => { setActiveTool(tool.name); setSidebarOpen(false); }}
-                    className={`group flex w-full items-center gap-3 rounded-xl px-3 py-3 text-sm transition duration-200 ${selected ? "bg-white/[0.07] text-white" : "text-slate-400 hover:bg-white/[0.04] hover:text-white"}`}
+                    onClick={() => {
+                      setActiveTool(tool.name);
+                      setSidebarOpen(false);
+                      setGeneratedImage("");
+                      setMessage("");
+                      setError("");
+                    }}
+                    className={`group flex w-full items-center gap-3 rounded-xl px-3 py-3 text-sm transition duration-200 ${
+                      selected
+                        ? "bg-white/[0.07] text-white"
+                        : "text-slate-400 hover:bg-white/[0.04] hover:text-white"
+                    }`}
                   >
-                    <Icon size={18} className={selected ? "text-blue-400" : "text-slate-500 group-hover:text-blue-300"} />
+
+                    <Icon
+                      size={18}
+                      className={
+                        selected
+                          ? "text-blue-400"
+                          : "text-slate-500 group-hover:text-blue-300"
+                      }
+                    />
+
                     {tool.name}
-                    {selected && <span className="ml-auto h-1.5 w-1.5 rounded-full bg-blue-400" />}
+
+                    {selected && (
+                      <span className="ml-auto h-1.5 w-1.5 rounded-full bg-blue-400" />
+                    )}
+
                   </button>
+
                 );
+
               })}
+
             </nav>
+
           </div>
+
+          {/* SIDEBAR BOTTOM */}
 
           <div className="mt-auto p-4">
+
             <div className="rounded-2xl border border-white/[0.08] bg-white/[0.025] p-4">
+
               <div className="mb-3 flex items-center gap-2 text-slate-200">
+
                 <Crown size={17} className="text-blue-400" />
-                <span className="text-sm font-semibold">Your AI workspace</span>
+
+                <span className="text-sm font-semibold">
+                  Your AI workspace
+                </span>
+
               </div>
-              <p className="mb-4 text-xs leading-5 text-slate-500">Create, explore and bring your ideas to life.</p>
+
+              <p className="mb-4 text-xs leading-5 text-slate-500">
+                Create, explore and bring your ideas to life.
+              </p>
+
               <div className="flex items-center gap-2 text-xs text-blue-300">
-                <Sparkles size={14} /> KPS POINT AI Studio
+
+                <Sparkles size={14} />
+
+                KPS POINT AI Studio
+
               </div>
+
             </div>
-            <button className="mt-4 flex w-full items-center gap-3 rounded-lg px-3 py-2 text-sm text-slate-400 transition hover:bg-white/5 hover:text-white">
-              <Settings size={17} /> Settings
+
+            <button
+              type="button"
+              onClick={() =>
+                setMessage("Settings will be available in a future update.")
+              }
+              className="mt-4 flex w-full items-center gap-3 rounded-lg px-3 py-2 text-sm text-slate-400 transition hover:bg-white/5 hover:text-white"
+            >
+
+              <Settings size={17} />
+
+              Settings
+
             </button>
-            <button className="flex w-full items-center gap-3 rounded-lg px-3 py-2 text-sm text-slate-400 transition hover:bg-white/5 hover:text-white">
-              <HelpCircle size={17} /> Help Center
+
+            <button
+              type="button"
+              onClick={() =>
+                setMessage("Help Center will be available soon.")
+              }
+              className="flex w-full items-center gap-3 rounded-lg px-3 py-2 text-sm text-slate-400 transition hover:bg-white/5 hover:text-white"
+            >
+
+              <HelpCircle size={17} />
+
+              Help Center
+
             </button>
+
           </div>
+
         </aside>
 
+        {/* MAIN CONTENT */}
+
         <section className="min-w-0 flex-1">
+
+          {/* HEADER */}
+
           <header className="sticky top-0 z-30 flex min-h-[76px] items-center justify-between gap-3 border-b border-white/[0.07] bg-[#080b12]/90 px-4 backdrop-blur-xl sm:px-6 lg:px-9">
+
             <div className="flex items-center gap-3">
-              <button onClick={() => setSidebarOpen(true)} className="rounded-lg p-2 text-slate-300 transition hover:bg-white/5 lg:hidden" aria-label="Open menu">
+
+              <button
+                onClick={() => setSidebarOpen(true)}
+                className="rounded-lg p-2 text-slate-300 transition hover:bg-white/5 lg:hidden"
+                aria-label="Open menu"
+              >
                 <Menu size={22} />
               </button>
+
               <div>
-                <p className="text-sm font-semibold">{activeTool}</p>
-                <p className="hidden text-xs text-slate-500 sm:block">Your creative AI workspace</p>
+
+                <p className="text-sm font-semibold">
+                  {activeTool}
+                </p>
+
+                <p className="hidden text-xs text-slate-500 sm:block">
+                  Your creative AI workspace
+                </p>
+
               </div>
+
             </div>
 
             <div className="flex items-center gap-2 sm:gap-4">
-              <div className="hidden items-center gap-2 rounded-full border border-white/[0.08] bg-white/[0.03] px-3 py-2 sm:flex">
+
+              {/* CREDITS */}
+
+              <div className="flex items-center gap-2 rounded-full border border-white/[0.08] bg-white/[0.03] px-3 py-2">
+
                 <Coins size={15} className="text-blue-400" />
-                <span className="text-xs text-slate-300">Credits</span>
-                <span className="text-xs font-semibold text-white">--</span>
+
+                <span className="text-xs text-slate-300">
+                  Credits
+                </span>
+
+                <span className="text-xs font-semibold text-white">
+                  {credits === null ? "--" : credits}
+                </span>
+
               </div>
-              <span className="hidden max-w-[160px] truncate text-xs text-slate-400 md:block">{user.email}</span>
-              <button onClick={logout} disabled={loading} className="flex items-center gap-2 rounded-full border border-white/10 px-3 py-2 text-xs text-slate-300 transition hover:bg-white/10 disabled:opacity-50">
-                <LogOut size={15} /><span className="hidden sm:inline">Logout</span>
+
+              <span className="hidden max-w-[160px] truncate text-xs text-slate-400 md:block">
+                {user.email}
+              </span>
+
+              <button
+                onClick={logout}
+                disabled={loading}
+                className="flex items-center gap-2 rounded-full border border-white/10 px-3 py-2 text-xs text-slate-300 transition hover:bg-white/10 disabled:opacity-50"
+              >
+
+                <LogOut size={15} />
+
+                <span className="hidden sm:inline">
+                  Logout
+                </span>
+
               </button>
+
             </div>
+
           </header>
 
+          {/* PAGE CONTENT */}
+
           <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6 sm:py-10 lg:px-10">
-            <section className="animate-[fadeIn_.6s_ease-out] mb-9 sm:mb-12">
+
+            {/* WELCOME */}
+
+            <section className="mb-9 sm:mb-12">
+
               <div className="mb-4 inline-flex items-center gap-2 rounded-full border border-blue-400/15 bg-blue-400/[0.06] px-3 py-1.5 text-xs text-blue-300">
-                <Sparkles size={13} /> Welcome to KPS POINT AI
+
+                <Sparkles size={13} />
+
+                Welcome to KPS POINT AI
+
               </div>
+
               <h1 className="text-3xl font-bold leading-tight tracking-tight sm:text-4xl lg:text-5xl">
+
                 Your ideas.
+
                 <br />
-                <span className="text-blue-400">Powered by AI.</span>
+
+                <span className="text-blue-400">
+                  Powered by AI.
+                </span>
+
               </h1>
+
               <p className="mt-4 max-w-xl text-sm leading-7 text-slate-400 sm:text-base">
+
                 One creative workspace for chatting, images, videos and music.
+
                 Make something amazing with KPS POINT AI Studio.
+
               </p>
+
             </section>
+
+            {/* AI TOOL CARDS */}
 
             <section className="mb-9 grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+
               {tools.map((tool, index) => {
+
                 const Icon = tool.icon;
+
                 const selected = activeTool === tool.name;
+
                 return (
+
                   <button
                     key={tool.name}
-                    onClick={() => setActiveTool(tool.name)}
-                    style={{ animationDelay: `${index * 70}ms` }}
-                    className={`animate-[fadeIn_.5s_ease-out_both] group rounded-2xl border p-5 text-left transition duration-300 hover:-translate-y-1 ${selected ? "border-blue-400/30 bg-blue-400/[0.07] shadow-lg shadow-blue-950/20" : "border-white/[0.08] bg-white/[0.025] hover:border-white/20 hover:bg-white/[0.045]"}`}
+                    onClick={() => {
+                      setActiveTool(tool.name);
+                      setGeneratedImage("");
+                      setMessage("");
+                      setError("");
+                    }}
+                    style={{
+                      animationDelay: `${index * 70}ms`,
+                    }}
+                    className={`group rounded-2xl border p-5 text-left transition duration-300 hover:-translate-y-1 ${
+                      selected
+                        ? "border-blue-400/30 bg-blue-400/[0.07] shadow-lg shadow-blue-950/20"
+                        : "border-white/[0.08] bg-white/[0.025] hover:border-white/20 hover:bg-white/[0.045]"
+                    }`}
                   >
+
                     <div className="mb-5 flex items-center justify-between">
-                      <div className={`flex h-11 w-11 items-center justify-center rounded-xl transition ${selected ? "bg-blue-400/15 text-blue-300" : "bg-white/[0.06] text-slate-400 group-hover:text-blue-300"}`}>
+
+                      <div
+                        className={`flex h-11 w-11 items-center justify-center rounded-xl transition ${
+                          selected
+                            ? "bg-blue-400/15 text-blue-300"
+                            : "bg-white/[0.06] text-slate-400 group-hover:text-blue-300"
+                        }`}
+                      >
+
                         <Icon size={21} />
+
                       </div>
-                      <ArrowUpRight size={17} className="text-slate-600 transition group-hover:-translate-y-0.5 group-hover:translate-x-0.5 group-hover:text-blue-300" />
+
+                      <ArrowUpRight
+                        size={17}
+                        className="text-slate-600 transition group-hover:-translate-y-0.5 group-hover:translate-x-0.5 group-hover:text-blue-300"
+                      />
+
                     </div>
-                    <h3 className="mb-2 text-sm font-semibold">{tool.name}</h3>
-                    <p className="text-xs leading-5 text-slate-500">{tool.description}</p>
+
+                    <h3 className="mb-2 text-sm font-semibold">
+                      {tool.name}
+                    </h3>
+
+                    <p className="text-xs leading-5 text-slate-500">
+                      {tool.description}
+                    </p>
+
                   </button>
+
                 );
+
               })}
+
             </section>
 
+            {/* AI WORKSPACE */}
+
             <section className="overflow-hidden rounded-2xl border border-white/[0.08] bg-[#0e1520] shadow-2xl shadow-black/10">
+
               <div className="flex items-center gap-3 border-b border-white/[0.07] px-5 py-5 sm:px-7">
+
                 <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-blue-400/10 text-blue-300">
+
                   <ActiveIcon size={20} />
+
                 </div>
+
                 <div>
-                  <h2 className="text-sm font-semibold">{activeTool}</h2>
-                  <p className="text-xs text-slate-500">{active?.description}</p>
+
+                  <h2 className="text-sm font-semibold">
+                    {activeTool}
+                  </h2>
+
+                  <p className="text-xs text-slate-500">
+                    {active?.description}
+                  </p>
+
                 </div>
+
               </div>
 
               <div className="p-4 sm:p-7">
-                <label className="mb-3 block text-sm font-medium text-slate-300">What would you like to create?</label>
+
+                <label className="mb-3 block text-sm font-medium text-slate-300">
+
+                  What would you like to create?
+
+                </label>
+
                 <textarea
                   value={prompt}
                   onChange={(e) => setPrompt(e.target.value)}
-                  placeholder={activeTool === "AI Chat" ? "Ask anything... Let AI help you." : `Describe your ${activeTool.toLowerCase()} idea...`}
+                  placeholder={
+                    activeTool === "AI Chat"
+                      ? "Ask anything... Let AI help you."
+                      : `Describe your ${activeTool.toLowerCase()} idea...`
+                  }
                   className="min-h-[150px] w-full resize-y rounded-xl border border-white/[0.08] bg-[#080e17] p-4 text-sm leading-6 text-white outline-none transition placeholder:text-slate-600 focus:border-blue-400/40 focus:ring-2 focus:ring-blue-400/[0.06] sm:p-5"
                 />
+
+                {/* CREATE BUTTON */}
+
                 <div className="mt-4 flex flex-col-reverse items-stretch justify-between gap-3 sm:flex-row sm:items-center">
-                  <p className="text-xs text-slate-500">Your creative space starts here.</p>
+
+                  <p className="text-xs text-slate-500">
+                    {activeTool === "Image Studio"
+                      ? "Powered by Nano Banana 3"
+                      : "Your creative space starts here."}
+                  </p>
+
                   <button
-                    onClick={() => alert("AI service connection will be added in the next step.")}
-                    disabled={!prompt.trim()}
+                    type="button"
+                    onClick={() => {
+                      if (activeTool === "Image Studio") {
+                        generateImage();
+                      } else {
+                        setMessage(
+                          `${activeTool} connection will be added in the next step.`
+                        );
+                        setError("");
+                      }
+                    }}
+                    disabled={!prompt.trim() || creating}
                     className="flex items-center justify-center gap-2 rounded-xl bg-blue-600 px-6 py-3 text-sm font-semibold transition duration-300 hover:bg-blue-500 hover:shadow-lg hover:shadow-blue-500/15 disabled:cursor-not-allowed disabled:opacity-40"
                   >
-                    <WandSparkles size={17} /> Create
+
+                    <WandSparkles size={17} />
+
+                    {creating ? "Generating Image..." : "Create"}
+
                   </button>
+
                 </div>
+
+                {/* SUCCESS MESSAGE */}
+
+                {message && (
+
+                  <p className="mt-4 rounded-xl bg-emerald-500/10 p-3 text-sm text-emerald-400">
+
+                    {message}
+
+                  </p>
+
+                )}
+
+                {/* ERROR MESSAGE */}
+
+                {error && (
+
+                  <p className="mt-4 rounded-xl bg-red-500/10 p-3 text-sm text-red-400">
+
+                    {error}
+
+                  </p>
+
+                )}
+
+                {/* GENERATING INDICATOR */}
+
+                {creating && (
+
+                  <div className="mt-6 flex items-center gap-3 rounded-xl border border-blue-400/10 bg-blue-400/[0.04] p-4">
+
+                    <div className="h-5 w-5 animate-spin rounded-full border-2 border-blue-400/20 border-t-blue-400" />
+
+                    <p className="text-sm text-blue-300">
+                      Nano Banana 3 is creating your image...
+                    </p>
+
+                  </div>
+
+                )}
+
+                {/* GENERATED IMAGE */}
+
+                {generatedImage && (
+
+                  <div className="mt-6">
+
+                    <h3 className="mb-3 text-sm font-semibold text-white">
+                      Generated Image
+                    </h3>
+
+                    <img
+                      src={generatedImage}
+                      alt="KPS POINT AI Generated Image"
+                      className="h-auto w-full max-w-2xl rounded-xl border border-white/10"
+                    />
+
+                    <a
+                      href={generatedImage}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="mt-3 inline-block text-sm text-blue-400 hover:text-blue-300"
+                    >
+                      Open Full Image ↗
+                    </a>
+
+                  </div>
+
+                )}
+
               </div>
+
             </section>
+
+            {/* BOTTOM INFORMATION */}
 
             <section className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-2">
+
               <div className="flex items-center gap-4 rounded-2xl border border-white/[0.08] bg-white/[0.025] p-5">
-                <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-blue-400/10 text-blue-300"><History size={20} /></div>
-                <div>
-                  <h3 className="text-sm font-semibold">Recent Activity</h3>
-                  <p className="mt-1 text-xs text-slate-500">Your creation history will appear here.</p>
+
+                <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-blue-400/10 text-blue-300">
+
+                  <History size={20} />
+
                 </div>
+
+                <div>
+
+                  <h3 className="text-sm font-semibold">
+                    Recent Activity
+                  </h3>
+
+                  <p className="mt-1 text-xs text-slate-500">
+                    Your creation history will appear here.
+                  </p>
+
+                </div>
+
               </div>
+
               <div className="flex items-center gap-4 rounded-2xl border border-white/[0.08] bg-white/[0.025] p-5">
-                <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-white/[0.06] text-slate-300"><Zap size={20} /></div>
-                <div>
-                  <h3 className="text-sm font-semibold">AI Workspace</h3>
-                  <p className="mt-1 text-xs text-slate-500">Your tools, all in one place.</p>
+
+                <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-white/[0.06] text-slate-300">
+
+                  <Zap size={20} />
+
                 </div>
+
+                <div>
+
+                  <h3 className="text-sm font-semibold">
+                    AI Workspace
+                  </h3>
+
+                  <p className="mt-1 text-xs text-slate-500">
+                    Your tools, all in one place.
+                  </p>
+
+                </div>
+
               </div>
+
             </section>
 
+            {/* FOOTER */}
+
             <footer className="mt-10 border-t border-white/[0.07] pt-6 text-center text-xs text-slate-600">
+
               © 2026 KPS POINT AI Studio. All rights reserved.
+
             </footer>
+
           </div>
+
         </section>
+
       </div>
+
     </main>
   );
 }
