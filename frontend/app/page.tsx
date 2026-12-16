@@ -711,6 +711,38 @@ const [attachedFile, setAttachedFile] = useState<File | null>(null);
             </div>
 
             <div className="flex items-center gap-2 sm:gap-4">
+              
+{/* LANGUAGE SELECTOR */}
+<select
+  value={language}
+  onChange={(e) => setLanguage(e.target.value)}
+  aria-label="Select language"
+  className="max-w-[115px] rounded-lg border border-white/10 bg-[#101722] px-2 py-2 text-xs text-white outline-none focus:border-blue-400"
+>
+  <option value="Malayalam">🇮🇳 മലയാളം</option>
+  <option value="English">🇬🇧 English</option>
+  <option value="Hindi">🇮🇳 हिन्दी</option>
+  <option value="Arabic">🇸🇦 العربية</option>
+  <option value="Urdu">🇵🇰 اردو</option>
+</select>
+
+{/* GEMINI MODEL SELECTOR */}
+{activeTool === "AI Chat" && (
+  <select
+    value={selectedModel}
+    onChange={(e) => setSelectedModel(e.target.value)}
+    aria-label="Select AI model"
+    className="max-w-[125px] rounded-lg border border-white/10 bg-[#101722] px-2 py-2 text-xs text-white outline-none focus:border-blue-400"
+  >
+    <option value="gemini-3.5-flash-lite">
+      Flash Lite
+    </option>
+    <option value="gemini-3.8-flash">
+      Flash
+    </option>
+  </select>
+)}
+
 
               {/* CREDITS */}
               <div className="flex items-center gap-2 rounded-full border border-white/[0.08] bg-white/[0.03] px-3 py-2">
