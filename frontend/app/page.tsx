@@ -381,6 +381,127 @@ async function sendChat() {
     setChatLoading(false);
   }
 }
+  
+// LOAD CHAT HISTORY
+async function loadConversations() {
+  if (!user?.email) return;
+
+  setHistoryLoading(true);
+
+  try {
+    const response = await fetch(
+      `${API_URL}/conversations?email=${encodeURIComponent(user.email)}`
+    );
+
+    const data = await response.json();
+
+    if (!response.ok) {
+      throw new Error(data.detail || "Unable to load chat history.");
+    }
+
+    setConversations(data.conversations || []);
+  } catch (err) {
+    setError(
+      err instanceof Error ? err.message : "History loading failed."
+    );
+  } finally {
+    setHistoryLoading(false);
+  }
+}
+
+// START NEW CHAT
+async function startNewChat() {
+  if (!user?.email) return;
+
+  setError("");
+  setMessage("");
+
+  try {
+    const response = await fetch(`${API_URL}/conversations`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        email: user.email,
+        title: "New Chat",
+      }),
+    });
+
+    const data = await response.json();
+
+    if (!response.ok) {
+      throw new Error(data.detail || "Could not create new chat.");
+    }
+
+    setConversationId(data.conversation.id);
+    setChatMessages([]);
+    setChatReply("");
+    setPrompt("");
+    setGeneratedImage("");
+    setActiveTool("AI Chat");
+    setMessage("New chat started.");
+
+    await loadConversations();
+  } catch (err) {
+    setError(
+      err instanceof Error ? err.message : "Could not start chat."
+    );
+  }
+}
+
+// OPEN OLD CHAT
+async function openConversation(id: string) {
+  if (!user?.email) return;
+
+  setHistoryLoading(true);
+  setError("");
+  setMessage("");
+
+  try {
+    const response = await fetch(
+      `${API_URL}/conversations/${id}/messages?email=${encodeURIComponent(user.email)}`
+    );
+
+    const data = await response.json();
+
+    if (!response.ok) {
+      throw new Error(data.detail || "Unable to open conversation.");
+    }
+
+    const messages = data.messages || [];
+
+    setConversationId(id);
+    setChatMessages(messages);
+
+    const lastAssistantMessage = [...messages]
+      .reverse()
+      .find((item: any) => item.role === "assistant");
+
+    setChatReply(lastAssistantMessage?.content || "");
+    setPrompt("");
+    setGeneratedImage("");
+    setActiveTool("AI Chat");
+    setSidebarOpen(false);
+
+  } catch (err) {
+    setError(
+      err instanceof Error ? err.message : "Could not open conversation."
+    );
+  } finally {
+    setHistoryLoading(false);
+  }
+}
+
+// LOAD HISTORY AFTER LOGIN
+useEffect(() => {
+  if (user?.email) {
+    loadConversations();
+  } else {
+    setConversations([]);
+  }
+}, [user?.email]);
+
 
   // ACTIVE TOOL
   const active = tools.find(
