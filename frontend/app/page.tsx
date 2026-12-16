@@ -791,7 +791,7 @@ useEffect(() => {
                   <button
                     key={tool.name}
                     onClick={() => {
-                      setActiveTool(tool.name);
+                     
                       setSidebarOpen(false);
                       setGeneratedImage("");
                       setChatReply("");
