@@ -197,6 +197,139 @@ def generate_image(req: ImageGenerateRequest):
         raise
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Image Generation Error: {e}")
+        
+@app.post("/generate-image-kie")
+async def generate_image_kie(req: NanoBananaRequest):
+    if not KIE_API_KEY:
+        raise HTTPException(
+            status_code=500,
+            detail="KIE_API_KEY is missing"
+        )
+
+    if get_user_credits(req.email) < 1:
+        raise HTTPException(
+            status_code=402,
+            detail="Insufficient credits"
+        )
+
+    if req.resolution not in ["1K", "2K", "4K", "8K"]:
+        raise HTTPException(status_code=400, detail="Invalid resolution")
+
+    if req.background not in ["auto", "transparent", "opaque"]:
+        raise HTTPException(status_code=400, detail="Invalid background")
+
+    allowed_ratios = [
+        "auto", "1:1", "2:3", "3:2", "1:4", "4:1",
+        "3:4", "4:3", "4:5", "5:4", "1:8", "8:1",
+        "9:16", "16:9", "21:9"
+    ]
+
+    if req.aspect_ratio not in allowed_ratios:
+        raise HTTPException(status_code=400, detail="Invalid aspect ratio")
+
+    headers = {
+        "Authorization": f"Bearer {KIE_API_KEY}",
+        "Content-Type": "application/json"
+    }
+
+    payload = {
+        "model": "nano-banana-3",
+        "input": {
+            "prompt": req.prompt,
+            "aspect_ratio": req.aspect_ratio,
+            "resolution": req.resolution,
+            "background": req.background
+        }
+    }
+
+    try:
+        async with httpx.AsyncClient(timeout=60.0) as client:
+
+            create_response = await client.post(
+                "https://api.kie.ai/api/v1/jobs/createTask",
+                headers=headers,
+                json=payload
+            )
+
+            create_data = create_response.json()
+
+            if create_response.status_code != 200 or create_data.get("code") != 200:
+                raise HTTPException(
+                    status_code=502,
+                    detail=f"Kie API Error: {create_data}"
+                )
+
+            task_id = create_data.get("data", {}).get("taskId")
+
+            if not task_id:
+                raise HTTPException(
+                    status_code=502,
+                    detail="Kie API did not return task ID"
+                )
+
+            for attempt in range(60):
+                await asyncio.sleep(3)
+
+                status_response = await client.get(
+                    "https://api.kie.ai/api/v1/jobs/recordInfo",
+                    headers=headers,
+                    params={"taskId": task_id}
+                )
+
+                status_data = status_response.json()
+
+                if status_data.get("code") != 200:
+                    raise HTTPException(
+                        status_code=502,
+                        detail=f"Kie status error: {status_data}"
+                    )
+
+                task_data = status_data.get("data", {})
+                state = task_data.get("state")
+
+                if state == "success":
+                    result_json = task_data.get("resultJson", {})
+
+                    if isinstance(result_json, str):
+                        import json
+                        result_json = json.loads(result_json)
+
+                    image_urls = result_json.get("resultUrls", [])
+
+                    if not image_urls:
+                        raise HTTPException(
+                            status_code=502,
+                            detail="No image URL returned"
+                        )
+
+                    remaining = deduct_credits(req.email, 1)
+
+                    return {
+                        "success": True,
+                        "model": "nano-banana-3",
+                        "image_url": image_urls[0],
+                        "remaining_credits": remaining
+                    }
+
+                if state == "fail":
+                    raise HTTPException(
+                        status_code=502,
+                        detail=f"Image generation failed: {task_data}"
+                    )
+
+            raise HTTPException(
+                status_code=504,
+                detail="Image generation timed out. Check task status before retrying."
+            )
+
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(
+            status_code=500,
+            detail=f"Nano Banana Error: {str(e)}"
+        )
+
 
 
 @app.post("/generate-video")
