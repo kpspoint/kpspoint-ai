@@ -769,6 +769,60 @@ useEffect(() => {
 
             </nav>
           </div>
+          
+{/* CHAT HISTORY SIDEBAR */}
+
+<div className="px-4 pt-6">
+
+  <div className="mb-3 flex items-center justify-between">
+    <p className="px-3 text-[10px] font-semibold uppercase tracking-[2px] text-slate-500">
+      Chat History
+    </p>
+
+    <button
+      type="button"
+      onClick={startNewChat}
+      className="rounded-lg bg-blue-500/10 px-3 py-1.5 text-xs text-blue-300 hover:bg-blue-500/20"
+    >
+      + New Chat
+    </button>
+  </div>
+
+  {historyLoading && (
+    <p className="px-3 py-3 text-xs text-slate-500">
+      Loading conversations...
+    </p>
+  )}
+
+  {!historyLoading && conversations.length === 0 && (
+    <p className="px-3 py-3 text-xs text-slate-500">
+      No previous chats yet.
+    </p>
+  )}
+
+  <div className="max-h-64 space-y-1 overflow-y-auto">
+    {conversations.map((conversation) => (
+      <button
+        key={conversation.id}
+        type="button"
+        onClick={() => openConversation(conversation.id)}
+        className={`flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left text-xs transition ${
+          conversationId === conversation.id
+            ? "bg-blue-500/10 text-blue-300"
+            : "text-slate-400 hover:bg-white/[0.05] hover:text-white"
+        }`}
+      >
+        <MessageSquare size={15} className="shrink-0" />
+
+        <span className="truncate">
+          {conversation.title || "New Chat"}
+        </span>
+      </button>
+    ))}
+  </div>
+
+</div>
+
 
           {/* SIDEBAR BOTTOM */}
           <div className="mt-auto p-4">
