@@ -126,6 +126,36 @@ def get_supabase() -> Client:
         )
 
     return create_client(SUPABASE_URL, SUPABASE_KEY)
+    
+# SUPABASE AUTHENTICATION
+
+security = HTTPBearer()
+
+def get_authenticated_user(
+    credentials: HTTPAuthorizationCredentials = Depends(security)
+):
+    try:
+        db = get_supabase()
+        response = db.auth.get_user(credentials.credentials)
+        auth_user = response.user
+
+        if not auth_user or not auth_user.email:
+            raise HTTPException(
+                status_code=401,
+                detail="Invalid authentication"
+            )
+
+        return auth_user
+
+    except HTTPException:
+        raise
+
+    except Exception:
+        raise HTTPException(
+            status_code=401,
+            detail="Authentication failed. Please login again."
+        )
+
 
 
 # USER CREDITS
