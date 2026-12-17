@@ -1,1113 +1,1395 @@
-
-import base64
-import io
-import os
-import json
-import asyncio
-import httpx
-from datetime import datetime, timezone
-
-from typing import Optional
-
-from fastapi import FastAPI, File, Form, HTTPException, UploadFile
-from fastapi.middleware.cors import CORSMiddleware
-from google import genai
-from google.genai import types
-from PIL import Image
-from pydantic import BaseModel, EmailStr
-import qrcode
-import replicate
-from supabase import Client, create_client
-
-
-# CREATE FASTAPI APP
-app = FastAPI(title="kpspoint AI API", version="1.0.0")
-
-
-# CORS CONFIGURATION
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=[
-        "https://ai.kpspoint.com",
-        "http://localhost:3000",
-    ],
-    allow_credentials=False,
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
-
-
-# API KEYS
-GEMINI_API_KEY = os.getenv("GEMINI_API_KEY")
-REPLICATE_API_TOKEN = os.getenv("REPLICATE_API_TOKEN")
-KIE_API_KEY = os.getenv("KIE_API_KEY")
-
-SUPABASE_URL = os.getenv("SUPABASE_URL")
-SUPABASE_KEY = os.getenv("SUPABASE_KEY")
-
-GEMINI_MODEL_NAME = os.getenv(
-    "GEMINI_MODEL_NAME",
-    "gemini-2.5-flash"
-)
-
-
-if REPLICATE_API_TOKEN:
-    os.environ["REPLICATE_API_TOKEN"] = REPLICATE_API_TOKEN
-
-
-
-# REQUEST MODELS
-
-class CreditRequest(BaseModel):
-    email: EmailStr
-
-
-class ImageGenerateRequest(BaseModel):
-    email: EmailStr
-    prompt: str
-
-
-class VideoGenerateRequest(BaseModel):
-    email: EmailStr
-    prompt: str
-
-
-class NanoBananaRequest(BaseModel):
-    email: EmailStr
-    prompt: str
-    resolution: str = "1K"
-    aspect_ratio: str = "1:1"
-    background: str = "auto"
-
-
-class ConversationCreateRequest(BaseModel):
-    email: EmailStr
-    title: Optional[str] = "New Chat"
-
-
-class MemoryUpdateRequest(BaseModel):
-    email: EmailStr
-    memory_text: str
-
-
-class ChatMessageSaveRequest(BaseModel):
-    email: EmailStr
-    role: str
-    content: str
-    model: Optional[str] = None
-
-
-# GEMINI CLIENT
-
-def get_gemini_client() -> genai.Client:
-    if not GEMINI_API_KEY:
-        raise HTTPException(
-            status_code=500,
-            detail="GEMINI_API_KEY is missing"
-        )
-
-    return genai.Client(api_key=GEMINI_API_KEY)
-
-
-# SUPABASE CLIENT
-
-def get_supabase() -> Client:
-    if not SUPABASE_URL or not SUPABASE_KEY:
-        raise HTTPException(
-            status_code=500,
-            detail="Supabase environment variables are missing"
-        )
-
-    return create_client(SUPABASE_URL, SUPABASE_KEY)
-
-
-# USER CREDITS
-
-def get_user_credits(email: str) -> int:
-    db = get_supabase()
-
-    try:
-        response = (
-            db.table("users")
-            .select("credits")
-            .eq("email", email)
-            .execute()
-        )
-
-        if response.data:
-            return int(response.data[0]["credits"])
-
-        db.table("users").insert({
-            "email": email,
-            "credits": 10
-        }).execute()
-
-        return 10
-
-    except HTTPException:
-        raise
-
-    except Exception as e:
-        raise HTTPException(
-            status_code=500,
-            detail=f"Database Error: {e}"
-        )
-
-
-def deduct_credits(email: str, amount: int) -> int:
-    db = get_supabase()
-
-    current_credits = get_user_credits(email)
-
-    if current_credits < amount:
-        raise HTTPException(
-            status_code=402,
-            detail="Insufficient credits"
-        )
-
-    new_credits = current_credits - amount
-
-    db.table("users").update({
-        "credits": new_credits
-    }).eq("email", email).execute()
-
-    return new_credits
-
-
-# MEDIA URL HELPER
-
-def extract_media_url(output) -> str:
-    item = output[0] if isinstance(output, (list, tuple)) else output
-
-    url = getattr(item, "url", None)
-
-    if callable(url):
-        url = url()
-
-    return str(url) if url else str(item)
-
-
-# UPI QR
-
-def generate_upi_qr_base64() -> str:
-    upi_id = "shoukathali.kalathingalpalliyali@federal"
-    payee_name = "KPSPOINT"
-    amount = "100"
-    note = "10 Credits"
-
-    upi_link = (
-        f"upi://pay?pa={upi_id}"
-        f"&pn={payee_name}"
-        f"&am={amount}"
-        f"&cu=INR"
-        f"&tn={note}"
-    )
-
-    qr = qrcode.QRCode(
-        version=1,
-        box_size=10,
-        border=2
-    )
-
-    qr.add_data(upi_link)
-    qr.make(fit=True)
-
-    img = qr.make_image(
-        fill_color="black",
-        back_color="white"
-    )
-
-    buffer = io.BytesIO()
-    img.save(buffer, format="PNG")
-    buffer.seek(0)
-
-    return base64.b64encode(
-        buffer.read()
-    ).decode("utf-8")
-
-
-# HEALTH CHECK
-
-@app.get("/")
-def health_check():
-    return {
-        "status": "ok",
-        "service": "kpspoint-ai-api"
+"use client";
+
+import { useEffect, useState } from "react";
+import type { FormEvent } from "react";
+import Image from "next/image";
+
+import {
+  MessageSquare,
+  Image as ImageIcon,
+  Video,
+  Music,
+  LayoutDashboard,
+  Settings,
+  Menu,
+  X,
+  Sparkles,
+  Coins,
+  History,
+  HelpCircle,
+  Crown,
+  ArrowUpRight,
+  WandSparkles,
+  LogOut,
+  Zap,
+  ShieldCheck,
+} from "lucide-react";
+
+import { supabase } from "@/lib/supabase";
+
+const API_URL = "https://api.kpspoint.com";
+
+const tools = [
+  {
+    name: "AI Chat",
+    icon: MessageSquare,
+    description: "Chat with AI and explore ideas.",
+  },
+  {
+    name: "Image Studio",
+    icon: ImageIcon,
+    description: "Create beautiful AI images.",
+  },
+  {
+    name: "Video Studio",
+    icon: Video,
+    description: "Bring your ideas to life.",
+  },
+  {
+    name: "Music Studio",
+    icon: Music,
+    description: "Explore AI music creation.",
+  },
+];
+
+export default function Home() {
+  const [user, setUser] = useState<any>(null);
+  const [checkingSession, setCheckingSession] = useState(true);
+
+  const [email, setEmail] = useState("");
+  const [otp, setOtp] = useState("");
+  const [otpSent, setOtpSent] = useState(false);
+
+  const [loading, setLoading] = useState(false);
+  const [message, setMessage] = useState("");
+  const [error, setError] = useState("");
+
+  const [activeTool, setActiveTool] = useState("AI Chat");
+  const [prompt, setPrompt] = useState("");
+  const [sidebarOpen, setSidebarOpen] = useState(false);
+
+  // IMAGE GENERATION
+  const [generatedImage, setGeneratedImage] = useState("");
+  const [creating, setCreating] = useState(false);
+
+  // AI CHAT
+  const [chatReply, setChatReply] = useState("");
+  const [chatLoading, setChatLoading] = useState(false);
+
+  // LANGUAGE
+  const [language, setLanguage] = useState("Malayalam");
+
+  // TRANSLATIONS
+  const translations: Record<string, Record<string, string>> = {
+    Malayalam: {
+      chat: "AI ചാറ്റ്",
+      image: "ഇമേജ് സ്റ്റുഡിയോ",
+      video: "വീഡിയോ സ്റ്റുഡിയോ",
+      music: "മ്യൂസിക് സ്റ്റുഡിയോ",
+      create: "സൃഷ്ടിക്കുക",
+      placeholder: "നിങ്ങളുടെ ചോദ്യം ഇവിടെ എഴുതുക...",
+      history: "ചാറ്റ് ചരിത്രം",
+      newChat: "പുതിയ ചാറ്റ്",
+      dashboard: "ഡാഷ്ബോർഡ്",
+      workspace: "വർക്ക്സ്പേസ്",
+      aiTools: "AI ടൂളുകൾ",
+      settings: "ക്രമീകരണങ്ങൾ",
+      help: "സഹായം",
+      logout: "ലോഗ് ഔട്ട്",
+      credits: "ക്രെഡിറ്റുകൾ",
+      welcome: "KPS POINT AI-ലേക്ക് സ്വാഗതം",
+      ask: "എന്താണ് ചോദിക്കേണ്ടത്?",
+      send: "സന്ദേശം അയക്കുക",
+      generating: "ചിത്രം തയ്യാറാക്കുന്നു...",
+      thinking: "AI ചിന്തിക്കുന്നു...",
+      noChats: "മുൻ ചാറ്റുകൾ ഒന്നുമില്ല.",
+    },
+    English: {
+      chat: "AI Chat",
+      image: "Image Studio",
+      video: "Video Studio",
+      music: "Music Studio",
+      create: "Create",
+      placeholder: "Type your question here...",
+      history: "Chat History",
+      newChat: "New Chat",
+      dashboard: "Dashboard",
+      workspace: "Workspace",
+      aiTools: "AI Tools",
+      settings: "Settings",
+      help: "Help Center",
+      logout: "Logout",
+      credits: "Credits",
+      welcome: "Welcome to KPS POINT AI",
+      ask: "What would you like to ask?",
+      send: "Send Message",
+      generating: "Generating Image...",
+      thinking: "AI is thinking...",
+      noChats: "No previous chats yet.",
+    },
+    Hindi: {
+      chat: "AI चैट",
+      image: "इमेज स्टूडियो",
+      video: "वीडियो स्टूडियो",
+      music: "म्यूजिक स्टूडियो",
+      create: "बनाएं",
+      placeholder: "अपना सवाल यहां लिखें...",
+      history: "चैट इतिहास",
+      newChat: "नई चैट",
+      dashboard: "डैशबोर्ड",
+      workspace: "वर्कस्पेस",
+      aiTools: "AI टूल्स",
+      settings: "सेटिंग्स",
+      help: "सहायता",
+      logout: "लॉग आउट",
+      credits: "क्रेडिट",
+      welcome: "KPS POINT AI में आपका स्वागत है",
+      ask: "आप क्या पूछना चाहते हैं?",
+      send: "संदेश भेजें",
+      generating: "इमेज बनाई जा रही है...",
+      thinking: "AI सोच रहा है...",
+      noChats: "अभी कोई पुरानी चैट नहीं है।",
+    },
+    Arabic: {
+      chat: "دردشة الذكاء الاصطناعي",
+      image: "استوديو الصور",
+      video: "استوديو الفيديو",
+      music: "استوديو الموسيقى",
+      create: "إنشاء",
+      placeholder: "اكتب سؤالك هنا...",
+      history: "سجل المحادثات",
+      newChat: "محادثة جديدة",
+      dashboard: "لوحة التحكم",
+      workspace: "مساحة العمل",
+      aiTools: "أدوات الذكاء الاصطناعي",
+      settings: "الإعدادات",
+      help: "مركز المساعدة",
+      logout: "تسجيل الخروج",
+      credits: "الرصيد",
+      welcome: "مرحباً بك في KPS POINT AI",
+      ask: "ماذا تريد أن تسأل؟",
+      send: "إرسال الرسالة",
+      generating: "جارٍ إنشاء الصورة...",
+      thinking: "الذكاء الاصطناعي يفكر...",
+      noChats: "لا توجد محادثات سابقة.",
+    },
+    Urdu: {
+      chat: "اے آئی چیٹ",
+      image: "امیج اسٹوڈیو",
+      video: "ویڈیو اسٹوڈیو",
+      music: "میوزک اسٹوڈیو",
+      create: "بنائیں",
+      placeholder: "اپنا سوال یہاں لکھیں...",
+      history: "چیٹ ہسٹری",
+      newChat: "نئی چیٹ",
+      dashboard: "ڈیش بورڈ",
+      workspace: "ورک اسپیس",
+      aiTools: "اے آئی ٹولز",
+      settings: "ترتیبات",
+      help: "مدد",
+      logout: "لاگ آؤٹ",
+      credits: "کریڈٹس",
+      welcome: "KPS POINT AI میں خوش آمدید",
+      ask: "آپ کیا پوچھنا چاہتے ہیں؟",
+      send: "پیغام بھیجیں",
+      generating: "تصویر بن رہی ہے...",
+      thinking: "AI سوچ رہا ہے...",
+      noChats: "ابھی کوئی پرانی چیٹ نہیں ہے۔",
+    },
+  };
+
+  const t = translations[language] || translations.English;
+
+  // TOOL TRANSLATION
+  function getToolLabel(toolName: string) {
+    switch (toolName) {
+      case "AI Chat":
+        return t.chat;
+      case "Image Studio":
+        return t.image;
+      case "Video Studio":
+        return t.video;
+      case "Music Studio":
+        return t.music;
+      default:
+        return toolName;
+    }
+  }
+
+  // GEMINI MODEL
+  const [selectedModel, setSelectedModel] = useState(
+    "gemini-3.5-flash-lite"
+  );
+
+  // CHAT HISTORY
+  const [conversationId, setConversationId] = useState<string | null>(null);
+  const [conversations, setConversations] = useState<any[]>([]);
+  const [chatMessages, setChatMessages] = useState<any[]>([]);
+  const [historyLoading, setHistoryLoading] = useState(false);
+
+  // FILE UPLOAD
+  const [attachedFile, setAttachedFile] = useState<File | null>(null);
+
+  // USER CREDITS
+  const [credits, setCredits] = useState<number | null>(null);
+
+  // AUTH SESSION
+  useEffect(() => {
+    supabase.auth.getSession().then(({ data, error }) => {
+      if (!error) {
+        setUser(data.session?.user ?? null);
+      }
+
+      setCheckingSession(false);
+    });
+
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange((_event, session) => {
+      setUser(session?.user ?? null);
+    });
+
+    return () => subscription.unsubscribe();
+  }, []);
+
+  // LOAD USER CREDITS
+  useEffect(() => {
+    if (!user?.email) {
+      setCredits(null);
+      return;
     }
 
+    let cancelled = false;
 
-# CREDITS API
+    async function loadCredits() {
+      try {
+        const response = await fetch(`${API_URL}/credits`, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            email: user.email,
+          }),
+        });
 
-@app.post("/credits")
-def check_credits(req: CreditRequest):
-    credits = get_user_credits(req.email)
+        const data = await response.json();
 
-    return {
-        "email": req.email,
-        "credits": credits,
-        "recharge": {
-            "price_inr": 100,
-            "credits_added": 10,
-            "upi_id": "shoukathali.kalathingalpalliyali@federal",
-            "paypal_url": "https://paypal.me/kpyard",
-            "whatsapp": "+91 88487 03120",
-            "qr_base64_png": generate_upi_qr_base64()
-        }
-    }
-    
-# CHAT HISTORY API
-
-@app.get("/conversations")
-def list_conversations(email: EmailStr):
-    db = get_supabase()
-
-    try:
-        response = (
-            db.table("chat_conversations")
-            .select("id,title,summary,created_at,updated_at")
-            .eq("user_email", str(email))
-            .order("updated_at", desc=True)
-            .limit(50)
-            .execute()
-        )
-
-        return {
-            "success": True,
-            "conversations": response.data or []
+        if (!response.ok) {
+          throw new Error(data.detail || "Unable to load credits.");
         }
 
-    except Exception as e:
-        raise HTTPException(
-            status_code=500,
-            detail=f"Chat history error: {e}"
-        )
-
-
-@app.post("/conversations")
-def create_conversation(req: ConversationCreateRequest):
-    db = get_supabase()
-
-    try:
-        # Ensure the user exists
-        get_user_credits(str(req.email))
-
-        response = db.table("chat_conversations").insert({
-            "user_email": str(req.email),
-            "title": (req.title or "New Chat")[:100],
-        }).execute()
-
-        if not response.data:
-            raise HTTPException(
-                status_code=500,
-                detail="Could not create conversation"
-            )
-
-        return {
-            "success": True,
-            "conversation": response.data[0]
+        if (!cancelled && typeof data.credits === "number") {
+          setCredits(data.credits);
         }
-
-    except HTTPException:
-        raise
-
-    except Exception as e:
-        raise HTTPException(
-            status_code=500,
-            detail=f"Create conversation error: {e}"
-        )
-
-
-@app.get("/conversations/{conversation_id}/messages")
-def get_conversation_messages(
-    conversation_id: str,
-    email: EmailStr
-):
-    db = get_supabase()
-
-    try:
-        owner = (
-            db.table("chat_conversations")
-            .select("id")
-            .eq("id", conversation_id)
-            .eq("user_email", str(email))
-            .limit(1)
-            .execute()
-        )
-
-        if not owner.data:
-            raise HTTPException(
-                status_code=404,
-                detail="Conversation not found"
-            )
-
-        response = (
-            db.table("chat_messages")
-            .select("id,role,content,model,created_at")
-            .eq("conversation_id", conversation_id)
-            .eq("user_email", str(email))
-            .order("created_at")
-            .execute()
-        )
-
-        return {
-            "success": True,
-            "messages": response.data or []
+      } catch {
+        if (!cancelled) {
+          setCredits(null);
         }
-
-    except HTTPException:
-        raise
-
-    except Exception as e:
-        raise HTTPException(
-            status_code=500,
-            detail=f"Messages error: {e}"
-        )
-
-
-@app.post("/conversations/{conversation_id}/messages")
-def save_chat_message(
-    conversation_id: str,
-    req: ChatMessageSaveRequest
-):
-    db = get_supabase()
-
-    if req.role not in ["user", "assistant"]:
-        raise HTTPException(
-            status_code=400,
-            detail="Invalid message role"
-        )
-
-    if not req.content.strip():
-        raise HTTPException(
-            status_code=400,
-            detail="Message content is empty"
-        )
-
-    try:
-        owner = (
-            db.table("chat_conversations")
-            .select("id")
-            .eq("id", conversation_id)
-            .eq("user_email", str(req.email))
-            .limit(1)
-            .execute()
-        )
-
-        if not owner.data:
-            raise HTTPException(
-                status_code=404,
-                detail="Conversation not found"
-            )
-
-        response = db.table("chat_messages").insert({
-            "conversation_id": conversation_id,
-            "user_email": str(req.email),
-            "role": req.role,
-            "content": req.content,
-            "model": req.model,
-        }).execute()
-
-        db.table("chat_conversations").update({
-            "updated_at": datetime.now(timezone.utc).isoformat()
-        }).eq("id", conversation_id).execute()
-
-        return {
-            "success": True,
-            "message": response.data[0] if response.data else None
-        }
-
-    except HTTPException:
-        raise
-
-    except Exception as e:
-        raise HTTPException(
-            status_code=500,
-            detail=f"Save message error: {e}"
-        )
-
-
-# LONG-TERM MEMORY API
-
-@app.get("/memory")
-def get_user_memory(email: EmailStr):
-    db = get_supabase()
-
-    try:
-        response = (
-            db.table("user_memories")
-            .select("memory_text,updated_at")
-            .eq("user_email", str(email))
-            .limit(1)
-            .execute()
-        )
-
-        memory = (
-            response.data[0]
-            if response.data
-            else {"memory_text": "", "updated_at": None}
-        )
-
-        return {
-            "success": True,
-            "memory": memory
-        }
-
-    except Exception as e:
-        raise HTTPException(
-            status_code=500,
-            detail=f"Memory read error: {e}"
-        )
-
-
-@app.put("/memory")
-def update_user_memory(req: MemoryUpdateRequest):
-    db = get_supabase()
-
-    if len(req.memory_text) > 5000:
-        raise HTTPException(
-            status_code=400,
-            detail="Memory is too long. Maximum 5000 characters."
-        )
-
-    try:
-        get_user_credits(str(req.email))
-
-        response = db.table("user_memories").upsert({
-            "user_email": str(req.email),
-            "memory_text": req.memory_text,
-            "updated_at": datetime.now(timezone.utc).isoformat()
-        }).execute()
-
-        return {
-            "success": True,
-            "memory": response.data[0] if response.data else None
-        }
-
-    except HTTPException:
-        raise
-
-    except Exception as e:
-        raise HTTPException(
-            status_code=500,
-            detail=f"Memory update error: {e}"
-        )
-
-
-
-# GEMINI CHAT API
-
-
-# GEMINI CHAT - CHAT HISTORY AND LONG TERM MEMORY
-
-ALLOWED_GEMINI_MODELS = {
-    "gemini-3.5-flash-lite",
-    "gemini-3.8-flash",
-}
-
-SUPPORTED_CHAT_LANGUAGES = {
-    "Malayalam": "Malayalam",
-    "English": "English",
-    "Hindi": "Hindi",
-    "Arabic": "Arabic",
-    "Urdu": "Urdu",
-}
-
-
-@app.post("/chat")
-async def chat_endpoint(
-    prompt: str = Form(...),
-    email: str = Form(...),
-    conversation_id: Optional[str] = Form(None),
-    language: str = Form("English"),
-    model: Optional[str] = Form(None),
-    file: Optional[UploadFile] = File(None)
-):
-    client = get_gemini_client()
-    db = get_supabase()
-
-    prompt = prompt.strip()
-
-    if not prompt:
-        raise HTTPException(
-            status_code=400,
-            detail="Please enter a message."
-        )
-
-    if len(prompt) > 20000:
-        raise HTTPException(
-            status_code=400,
-            detail="Message is too long."
-        )
-
-    if language not in SUPPORTED_CHAT_LANGUAGES:
-        raise HTTPException(
-            status_code=400,
-            detail="Unsupported language."
-        )
-
-    default_model = (
-        GEMINI_MODEL_NAME
-        if GEMINI_MODEL_NAME in ALLOWED_GEMINI_MODELS
-        else "gemini-3.5-flash-lite"
-    )
-
-    selected_model = model or default_model
-
-    if selected_model not in ALLOWED_GEMINI_MODELS:
-        raise HTTPException(
-            status_code=400,
-            detail="This Gemini model is not available."
-        )
-
-    # CHECK USER CREDITS
-
-    if get_user_credits(email) < 1:
-        raise HTTPException(
-            status_code=402,
-            detail="Insufficient credits."
-        )
-
-    try:
-        # CREATE OR VERIFY CONVERSATION
-
-        if conversation_id:
-
-            owner = (
-                db.table("chat_conversations")
-                .select("id")
-                .eq("id", conversation_id)
-                .eq("user_email", email)
-                .limit(1)
-                .execute()
-            )
-
-            if not owner.data:
-                raise HTTPException(
-                    status_code=404,
-                    detail="Conversation not found."
-                )
-
-            current_conversation_id = conversation_id
-
-        else:
-
-            new_conversation = (
-                db.table("chat_conversations")
-                .insert({
-                    "user_email": email,
-                    "title": prompt[:80] or "New Chat"
-                })
-                .execute()
-            )
-
-            if not new_conversation.data:
-                raise HTTPException(
-                    status_code=500,
-                    detail="Could not create conversation."
-                )
-
-            current_conversation_id = (
-                new_conversation.data[0]["id"]
-            )
-
-        # LOAD LONG TERM MEMORY
-
-        memory_response = (
-            db.table("user_memories")
-            .select("memory_text")
-            .eq("user_email", email)
-            .limit(1)
-            .execute()
-        )
-
-        memory_text = ""
-
-        if memory_response.data:
-            memory_text = (
-                memory_response.data[0].get("memory_text", "")
-            )
-
-        # LOAD RECENT CONVERSATION HISTORY
-
-        history_response = (
-            db.table("chat_messages")
-            .select("role,content")
-            .eq("conversation_id", current_conversation_id)
-            .eq("user_email", email)
-            .order("created_at", desc=True)
-            .limit(20)
-            .execute()
-        )
-
-        previous_messages = list(
-            reversed(history_response.data or [])
-        )
-
-        history_text = ""
-
-        for item in previous_messages:
-            role_name = (
-                "User"
-                if item["role"] == "user"
-                else "Assistant"
-            )
-
-            history_text += (
-                f"{role_name}: "
-                f"{item['content'][:4000]}\n"
-            )
-
-        # LANGUAGE AND MEMORY INSTRUCTIONS
-
-        selected_language = SUPPORTED_CHAT_LANGUAGES[language]
-
-        system_prompt = f"""
-You are KPS POINT AI Assistant.
-
-Always reply in {selected_language},
-unless the user specifically requests another language.
-
-Be helpful, accurate and clear.
-
-Use the saved memory and recent conversation
-to understand the user's context.
-
-Saved user memory:
-{memory_text[:5000]}
-
-Recent conversation:
-{history_text}
-
-Current user message:
-{prompt}
-"""
-
-        contents = [system_prompt]
-
-        # IMAGE / PDF UPLOAD
-
-        if file and file.filename:
-
-            allowed_types = {
-                "application/pdf",
-                "image/jpeg",
-                "image/png",
-                "image/webp",
-            }
-
-            mime_type = file.content_type or ""
-
-            if mime_type not in allowed_types:
-                raise HTTPException(
-                    status_code=415,
-                    detail="Only PDF, JPEG, PNG and WebP files are supported."
-                )
-
-            raw_bytes = await file.read()
-
-            if len(raw_bytes) > 20 * 1024 * 1024:
-                raise HTTPException(
-                    status_code=413,
-                    detail="Maximum upload size is 20 MB."
-                )
-
-            contents.append(
-                types.Part.from_bytes(
-                    data=raw_bytes,
-                    mime_type=mime_type
-                )
-            )
-
-        # GENERATE GEMINI RESPONSE
-
-        response = client.models.generate_content(
-            model=selected_model,
-            contents=contents
-        )
-
-        reply = response.text
-
-        if not reply:
-            raise HTTPException(
-                status_code=502,
-                detail="Gemini returned an empty response."
-            )
-
-        # DEDUCT CREDIT AFTER SUCCESSFUL GENERATION
-
-        remaining = deduct_credits(email, 1)
-
-        # SAVE USER MESSAGE
-
-        db.table("chat_messages").insert({
-            "conversation_id": current_conversation_id,
-            "user_email": email,
-            "role": "user",
-            "content": prompt,
-            "model": selected_model
-        }).execute()
-
-        # SAVE ASSISTANT RESPONSE
-
-        db.table("chat_messages").insert({
-            "conversation_id": current_conversation_id,
-            "user_email": email,
-            "role": "assistant",
-            "content": reply,
-            "model": selected_model
-        }).execute()
-        
-
-        # AUTOMATIC LONG TERM MEMORY UPDATE
-
-        memory_updated = False
-
-        try:
-            memory_prompt = f"""
-You are the memory manager for KPS POINT AI.
-
-Review the existing memory and the latest conversation.
-
-EXISTING MEMORY:
-{memory_text}
-
-LATEST USER MESSAGE:
-{prompt}
-
-LATEST AI RESPONSE:
-{reply}
-
-Create an updated, concise memory containing only:
-- Stable user preferences.
-- Ongoing projects and goals.
-- Important non-sensitive details useful in future conversations.
-- Explicit information the user asks the AI to remember.
-
-Rules:
-- Preserve useful existing memories.
-- Do not invent facts.
-- Do not store passwords, API keys or financial secrets.
-- Do not store sensitive personal information.
-- Remove outdated or contradicted information.
-- Maximum 3000 characters.
-- Return ONLY the updated memory text.
-- If there is nothing useful to remember, return NO_UPDATE.
-"""
-
-            memory_result = client.models.generate_content(
-                model=selected_model,
-                contents=memory_prompt
-            )
-
-            updated_memory = (memory_result.text or "").strip()
-
-            if updated_memory and updated_memory != "NO_UPDATE":
-
-                if len(updated_memory) > 3000:
-                    updated_memory = updated_memory[:3000]
-
-                db.table("user_memories").upsert({
-                    "user_email": email,
-                    "memory_text": updated_memory,
-                    "updated_at": datetime.now(timezone.utc).isoformat()
-                }).execute()
-
-                memory_updated = True
-
-        except Exception as memory_error:
-            print(f"Memory update skipped: {memory_error}")
-
-
-
-        # UPDATE CONVERSATION TIME
-
-        db.table("chat_conversations").update({
-            "updated_at": datetime.now(timezone.utc).isoformat()
-        }).eq("id", current_conversation_id).execute()
-
-        return {
-            "success": True,
-            "reply": reply,
-            "model": selected_model,
-            "conversation_id": current_conversation_id,
-            "remaining_credits": remaining
-        }
-
-    except HTTPException:
-        raise
-
-    except Exception as e:
-        raise HTTPException(
-            status_code=500,
-            detail=f"Chat Error: {str(e)}"
-        )
-
-
-# REPLICATE IMAGE GENERATION
-
-@app.post("/generate-image")
-def generate_image(req: ImageGenerateRequest):
-
-    if not REPLICATE_API_TOKEN:
-        raise HTTPException(
-            status_code=500,
-            detail="REPLICATE_API_TOKEN is missing"
-        )
-
-    if get_user_credits(req.email) < 1:
-        raise HTTPException(
-            status_code=402,
-            detail="Insufficient credits (1 required)"
-        )
-
-    try:
-        output = replicate.run(
-            "stability-ai/sdxl:39ed52f2a78e934b3ba6e2a89f5b1c712de7dfea535525255b1aa35c5565e08b",
-            input={
-                "prompt": req.prompt
-            }
-        )
-
-        image_url = extract_media_url(output)
-        remaining = deduct_credits(req.email, 1)
-
-        return {
-            "image_url": image_url,
-            "remaining_credits": remaining
-        }
-
-    except HTTPException:
-        raise
-
-    except Exception as e:
-        raise HTTPException(
-            status_code=500,
-            detail=f"Image Generation Error: {e}"
-        )
-
-
-# KIE AI - NANO BANANA 3 IMAGE GENERATION
-
-@app.post("/generate-image-kie")
-async def generate_image_kie(req: NanoBananaRequest):
-
-    if not KIE_API_KEY:
-        raise HTTPException(
-            status_code=500,
-            detail="KIE_API_KEY is missing"
-        )
-
-    if get_user_credits(req.email) < 1:
-        raise HTTPException(
-            status_code=402,
-            detail="Insufficient credits"
-        )
-
-    if req.resolution not in ["1K", "2K", "4K", "8K"]:
-        raise HTTPException(
-            status_code=400,
-            detail="Invalid resolution"
-        )
-
-    if req.background not in ["auto", "transparent", "opaque"]:
-        raise HTTPException(
-            status_code=400,
-            detail="Invalid background"
-        )
-
-    allowed_ratios = [
-        "auto",
-        "1:1",
-        "2:3",
-        "3:2",
-        "1:4",
-        "4:1",
-        "3:4",
-        "4:3",
-        "4:5",
-        "5:4",
-        "1:8",
-        "8:1",
-        "9:16",
-        "16:9",
-        "21:9"
-    ]
-
-    if req.aspect_ratio not in allowed_ratios:
-        raise HTTPException(
-            status_code=400,
-            detail="Invalid aspect ratio"
-        )
-
-    headers = {
-        "Authorization": f"Bearer {KIE_API_KEY}",
-        "Content-Type": "application/json"
+      }
     }
 
-    payload = {
-        "model": "nano-banana-3",
-        "input": {
-            "prompt": req.prompt,
-            "aspect_ratio": req.aspect_ratio,
-            "resolution": req.resolution,
-            "background": req.background
-        }
+    loadCredits();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [user?.email]);
+
+  // SEND OTP
+  async function sendOtp(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+
+    setError("");
+    setMessage("");
+
+    const cleanEmail = email.trim().toLowerCase();
+
+    if (!cleanEmail || !cleanEmail.includes("@")) {
+      setError("Please enter a valid email address.");
+      return;
     }
 
-    try:
-        async with httpx.AsyncClient(timeout=60.0) as client:
+    setLoading(true);
 
-            # CREATE TASK
+    try {
+      const { error } = await supabase.auth.signInWithOtp({
+        email: cleanEmail,
+        options: {
+          shouldCreateUser: true,
+        },
+      });
 
-            create_response = await client.post(
-                "https://api.kie.ai/api/v1/jobs/createTask",
-                headers=headers,
-                json=payload
-            )
+      if (error) {
+        throw error;
+      }
 
-            create_data = create_response.json()
+      setEmail(cleanEmail);
+      setOtpSent(true);
+      setMessage("OTP sent. Please check your email.");
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Unable to send OTP."
+      );
+    } finally {
+      setLoading(false);
+    }
+  }
 
-            if (
-                create_response.status_code != 200
-                or create_data.get("code") != 200
-            ):
-                raise HTTPException(
-                    status_code=502,
-                    detail=f"Kie API Error: {create_data}"
-                )
+  // VERIFY OTP
+  async function verifyOtp(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
 
-            task_id = create_data.get(
-                "data", {}
-            ).get("taskId")
+    setError("");
+    setMessage("");
 
-            if not task_id:
-                raise HTTPException(
-                    status_code=502,
-                    detail="Kie API did not return task ID"
-                )
+    if (otp.trim().length !== 8) {
+      setError("Please enter the 8-digit OTP.");
+      return;
+    }
 
-            # CHECK TASK STATUS
+    setLoading(true);
 
-            for attempt in range(60):
+    try {
+      const { data, error } = await supabase.auth.verifyOtp({
+        email: email.trim().toLowerCase(),
+        token: otp.trim(),
+        type: "email",
+      });
 
-                await asyncio.sleep(3)
+      if (error) {
+        throw error;
+      }
 
-                status_response = await client.get(
-                    "https://api.kie.ai/api/v1/jobs/recordInfo",
-                    headers=headers,
-                    params={
-                        "taskId": task_id
+      setUser(data.user);
+      setMessage("Login successful!");
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "OTP verification failed."
+      );
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  // LOGOUT
+  async function logout() {
+    setLoading(true);
+
+    const { error } = await supabase.auth.signOut();
+
+    setLoading(false);
+
+    if (error) {
+      setError(error.message);
+    } else {
+      setUser(null);
+      setEmail("");
+      setOtp("");
+      setOtpSent(false);
+      setPrompt("");
+      setGeneratedImage("");
+      setChatReply("");
+      setChatMessages([]);
+      setConversationId(null);
+      setCredits(null);
+      setMessage("");
+      setError("");
+    }
+  }
+
+  // LOAD CHAT HISTORY
+  async function loadConversations() {
+    if (!user?.email) return;
+
+    setHistoryLoading(true);
+
+    try {
+      const response = await fetch(
+        `${API_URL}/conversations?email=${encodeURIComponent(user.email)}`
+      );
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(data.detail || "Unable to load chat history.");
+      }
+
+      setConversations(data.conversations || []);
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "History loading failed."
+      );
+    } finally {
+      setHistoryLoading(false);
+    }
+  }
+
+  // START NEW CHAT
+  async function startNewChat() {
+    if (!user?.email) return;
+
+    setError("");
+    setMessage("");
+
+    try {
+      const response = await fetch(`${API_URL}/conversations`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          email: user.email,
+          title: "New Chat",
+        }),
+      });
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(data.detail || "Could not create new chat.");
+      }
+
+      setConversationId(data.conversation.id);
+      setChatMessages([]);
+      setChatReply("");
+      setPrompt("");
+      setGeneratedImage("");
+      setActiveTool("AI Chat");
+      setAttachedFile(null);
+      setMessage("New chat started.");
+
+      await loadConversations();
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Could not start chat."
+      );
+    }
+  }
+
+  // OPEN OLD CHAT
+  async function openConversation(id: string) {
+    if (!user?.email) return;
+
+    setHistoryLoading(true);
+    setError("");
+    setMessage("");
+
+    try {
+      const response = await fetch(
+        `${API_URL}/conversations/${id}/messages?email=${encodeURIComponent(user.email)}`
+      );
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(data.detail || "Unable to open conversation.");
+      }
+
+      const messages = data.messages || [];
+
+      setConversationId(id);
+      setChatMessages(messages);
+
+      const lastAssistantMessage = [...messages]
+        .reverse()
+        .find((item: any) => item.role === "assistant");
+
+      setChatReply(lastAssistantMessage?.content || "");
+      setPrompt("");
+      setGeneratedImage("");
+      setActiveTool("AI Chat");
+      setSidebarOpen(false);
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Could not open conversation."
+      );
+    } finally {
+      setHistoryLoading(false);
+    }
+  }
+
+  // LOAD HISTORY AFTER LOGIN
+  useEffect(() => {
+    if (user?.email) {
+      loadConversations();
+    } else {
+      setConversations([]);
+    }
+  }, [user?.email]);
+
+  // IMAGE GENERATION
+  async function generateImage() {
+    if (!prompt.trim() || !user?.email) return;
+
+    setCreating(true);
+    setError("");
+    setMessage("");
+    setGeneratedImage("");
+    setChatReply("");
+
+    try {
+      const response = await fetch(`${API_URL}/generate-image-kie`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          email: user.email,
+          prompt: prompt.trim(),
+          resolution: "1K",
+          aspect_ratio: "1:1",
+          background: "auto",
+        }),
+      });
+
+      const data = await response.json();
+
+      if (!response.ok || data.success !== true) {
+        throw new Error(
+          data.detail || `Image generation failed (${response.status})`
+        );
+      }
+
+      if (!data.image_url) {
+        throw new Error("No image URL received from the API.");
+      }
+
+      setGeneratedImage(data.image_url);
+
+      if (typeof data.remaining_credits === "number") {
+        setCredits(data.remaining_credits);
+      }
+
+      setMessage("Image generated successfully!");
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Image generation failed."
+      );
+    } finally {
+      setCreating(false);
+    }
+  }
+
+  // AI CHAT
+  async function sendChat() {
+    if (!prompt.trim() || !user?.email) return;
+
+    setChatLoading(true);
+    setError("");
+    setMessage("");
+    setChatReply("");
+
+    try {
+      const formData = new FormData();
+
+      formData.append("prompt", prompt.trim());
+      formData.append("email", user.email);
+      formData.append("language", language);
+      formData.append("model", selectedModel);
+
+      if (conversationId) {
+        formData.append("conversation_id", conversationId);
+      }
+
+      if (attachedFile) {
+        formData.append("file", attachedFile);
+      }
+
+      const response = await fetch(`${API_URL}/chat`, {
+        method: "POST",
+        body: formData,
+      });
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(data.detail || "AI Chat failed.");
+      }
+
+      setChatReply(data.reply || "No response received.");
+
+      if (data.conversation_id) {
+        setConversationId(data.conversation_id);
+      }
+
+      setChatMessages((previous) => [
+        ...previous,
+        { role: "user", content: prompt.trim() },
+        { role: "assistant", content: data.reply || "" },
+      ]);
+
+      if (typeof data.remaining_credits === "number") {
+        setCredits(data.remaining_credits);
+      }
+
+      setAttachedFile(null);
+      setMessage("Message saved successfully!");
+
+      await loadConversations();
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Chat failed."
+      );
+    } finally {
+      setChatLoading(false);
+    }
+  }
+
+  // ACTIVE TOOL
+  const active = tools.find((tool) => tool.name === activeTool);
+  const ActiveIcon = active?.icon || Sparkles;
+
+  // LOADING SCREEN
+  if (checkingSession) {
+    return (
+      <main className="flex min-h-screen items-center justify-center bg-[#080b12] text-white">
+        <div className="text-center">
+          <div className="mx-auto mb-5 h-10 w-10 animate-spin rounded-full border-2 border-white/10 border-t-blue-400" />
+          <p className="text-sm text-slate-400">
+            Loading KPS POINT AI Studio...
+          </p>
+        </div>
+      </main>
+    );
+  }
+
+  // LOGIN SCREEN
+  if (!user) {
+    return (
+      <main className="relative flex min-h-screen items-center justify-center overflow-hidden bg-[#080b12] px-4 py-10 text-white">
+        <div className="pointer-events-none absolute -left-32 top-10 h-80 w-80 rounded-full bg-blue-500/10 blur-[110px]" />
+
+        <div className="pointer-events-none absolute -right-32 bottom-0 h-80 w-80 rounded-full bg-violet-500/10 blur-[110px]" />
+
+        <section className="relative w-full max-w-md rounded-3xl border border-white/[0.09] bg-[#101722]/90 p-7 shadow-2xl shadow-black/40 backdrop-blur-xl sm:p-10">
+          <div className="mb-8 flex justify-center">
+            <Image
+              src="/kpspoint-logo.png"
+              alt="KPS POINT"
+              width={190}
+              height={110}
+              priority
+              className="h-auto max-h-24 w-auto object-contain"
+            />
+          </div>
+
+          <div className="mb-8 text-center">
+            <p className="text-xs font-semibold tracking-[4px] text-blue-400">
+              AI STUDIO
+            </p>
+
+            <h1 className="mt-5 text-2xl font-bold">
+              Welcome back
+            </h1>
+
+            <p className="mt-2 text-sm text-slate-400">
+              Sign in securely with your email verification code.
+            </p>
+          </div>
+
+          {!otpSent ? (
+            <form onSubmit={sendOtp} className="space-y-4">
+              <label className="block text-sm text-slate-300">
+                Email address
+              </label>
+
+              <input
+                type="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="Enter your email"
+                required
+                className="w-full rounded-xl border border-white/10 bg-[#080e18] px-4 py-3.5 text-sm outline-none transition focus:border-blue-400/60 focus:ring-2 focus:ring-blue-400/10"
+              />
+
+              <button
+                type="submit"
+                disabled={loading}
+                className="w-full rounded-xl bg-blue-600 py-3.5 text-sm font-semibold transition duration-300 hover:bg-blue-500 hover:shadow-lg hover:shadow-blue-500/20 disabled:opacity-50"
+              >
+                {loading ? "Sending OTP..." : "Send verification code"}
+              </button>
+            </form>
+          ) : (
+            <form onSubmit={verifyOtp} className="space-y-4">
+              <p className="text-sm text-slate-400">
+                Enter the 8-digit code sent to{" "}
+                <span className="text-blue-300">{email}</span>
+              </p>
+
+              <input
+                type="text"
+                inputMode="numeric"
+                autoComplete="one-time-code"
+                maxLength={8}
+                value={otp}
+                onChange={(e) =>
+                  setOtp(e.target.value.replace(/\D/g, ""))
+                }
+                placeholder="00000000"
+                required
+                className="w-full rounded-xl border border-white/10 bg-[#080e18] px-4 py-4 text-center text-2xl tracking-[9px] outline-none focus:border-blue-400/60"
+              />
+
+              <button
+                type="submit"
+                disabled={loading || otp.length !== 8}
+                className="w-full rounded-xl bg-blue-600 py-3.5 text-sm font-semibold transition hover:bg-blue-500 disabled:opacity-50"
+              >
+                {loading ? "Verifying..." : "Verify OTP & Login"}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setOtpSent(false);
+                  setOtp("");
+                  setError("");
+                  setMessage("");
+                }}
+                className="w-full text-sm text-slate-400 hover:text-white"
+              >
+                Change email address
+              </button>
+            </form>
+          )}
+
+          {message && (
+            <p className="mt-5 rounded-xl bg-emerald-500/10 p-3 text-center text-sm text-emerald-400">
+              {message}
+            </p>
+          )}
+
+          {error && (
+            <p className="mt-5 rounded-xl bg-red-500/10 p-3 text-center text-sm text-red-400">
+              {error}
+            </p>
+          )}
+
+          <div className="mt-8 flex items-center justify-center gap-2 text-xs text-slate-500">
+            <ShieldCheck size={14} />
+            Secure email authentication
+          </div>
+
+          <p className="mt-5 text-center text-xs text-slate-600">
+            © 2026 KPS POINT AI Studio
+          </p>
+        </section>
+      </main>
+    );
+  }
+
+  // MAIN DASHBOARD
+  return (
+    <main className="min-h-screen bg-[#080b12] text-white">
+      <div className="flex min-h-screen">
+        {/* MOBILE MENU OVERLAY */}
+        {sidebarOpen && (
+          <button
+            aria-label="Close menu overlay"
+            onClick={() => setSidebarOpen(false)}
+            className="fixed inset-0 z-40 bg-black/70 backdrop-blur-sm lg:hidden"
+          />
+        )}
+
+        {/* SIDEBAR */}
+        <aside
+          className={`fixed inset-y-0 left-0 z-50 flex w-[270px] flex-col border-r border-white/[0.07] bg-[#0d131d] transition-transform duration-300 lg:static lg:translate-x-0 ${
+            sidebarOpen ? "translate-x-0" : "-translate-x-full"
+          }`}
+        >
+          <div className="flex h-20 items-center justify-between border-b border-white/[0.07] px-5">
+            <Image
+              src="/kpspoint-logo.png"
+              alt="KPS POINT"
+              width={150}
+              height={80}
+              className="h-auto max-h-14 w-auto object-contain"
+            />
+
+            <button
+              onClick={() => setSidebarOpen(false)}
+              className="rounded-lg p-2 text-slate-400 hover:bg-white/5 lg:hidden"
+              aria-label="Close menu"
+            >
+              <X size={20} />
+            </button>
+          </div>
+
+          <div className="px-4 pt-7">
+            <p className="mb-3 px-3 text-[10px] font-semibold uppercase tracking-[2px] text-slate-500">
+              {t.workspace}
+            </p>
+
+            <button
+              onClick={() => {
+                setActiveTool("AI Chat");
+                setSidebarOpen(false);
+                setGeneratedImage("");
+                setChatReply("");
+                setMessage("");
+                setError("");
+              }}
+              className="mb-2 flex w-full items-center gap-3 rounded-xl bg-blue-500/10 px-3 py-3 text-sm text-blue-300 transition hover:bg-blue-500/15"
+            >
+              <LayoutDashboard size={18} />
+              {t.dashboard}
+            </button>
+
+            <p className="mb-3 mt-7 px-3 text-[10px] font-semibold uppercase tracking-[2px] text-slate-500">
+              {t.aiTools}
+            </p>
+
+            <nav className="space-y-1">
+              {tools.map((tool) => {
+                const Icon = tool.icon;
+                const selected = activeTool === tool.name;
+
+                return (
+                  <button
+                    key={tool.name}
+                    onClick={() => {
+                      setActiveTool(tool.name);
+                      setSidebarOpen(false);
+                      setGeneratedImage("");
+                      setChatReply("");
+                      setMessage("");
+                      setError("");
+                    }}
+                    className={`group flex w-full items-center gap-3 rounded-xl px-3 py-3 text-sm transition duration-200 ${
+                      selected
+                        ? "bg-white/[0.07] text-white"
+                        : "text-slate-400 hover:bg-white/[0.04] hover:text-white"
+                    }`}
+                  >
+                    <Icon
+                      size={18}
+                      className={
+                        selected
+                          ? "text-blue-400"
+                          : "text-slate-500 group-hover:text-blue-300"
+                      }
+                    />
+
+                    {getToolLabel(tool.name)}
+
+                    {selected && (
+                      <span className="ml-auto h-1.5 w-1.5 rounded-full bg-blue-400" />
+                    )}
+                  </button>
+                );
+              })}
+            </nav>
+          </div>
+
+          {/* CHAT HISTORY */}
+          <div className="px-4 pt-6">
+            <div className="mb-3 flex items-center justify-between">
+              <p className="px-3 text-[10px] font-semibold uppercase tracking-[2px] text-slate-500">
+                {t.history}
+              </p>
+
+              <button
+                type="button"
+                onClick={startNewChat}
+                className="rounded-lg bg-blue-500/10 px-3 py-1.5 text-xs text-blue-300 hover:bg-blue-500/20"
+              >
+                + {t.newChat}
+              </button>
+            </div>
+
+            {historyLoading && (
+              <p className="px-3 py-3 text-xs text-slate-500">
+                Loading conversations...
+              </p>
+            )}
+
+            {!historyLoading && conversations.length === 0 && (
+              <p className="px-3 py-3 text-xs text-slate-500">
+                {t.noChats}
+              </p>
+            )}
+
+            <div className="max-h-64 space-y-1 overflow-y-auto">
+              {conversations.map((conversation) => (
+                <button
+                  key={conversation.id}
+                  type="button"
+                  onClick={() => openConversation(conversation.id)}
+                  className={`flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left text-xs transition ${
+                    conversationId === conversation.id
+                      ? "bg-blue-500/10 text-blue-300"
+                      : "text-slate-400 hover:bg-white/[0.05] hover:text-white"
+                  }`}
+                >
+                  <MessageSquare size={15} className="shrink-0" />
+
+                  <span className="truncate">
+                    {conversation.title || "New Chat"}
+                  </span>
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* SIDEBAR BOTTOM */}
+          <div className="mt-auto p-4">
+            <div className="rounded-2xl border border-white/[0.08] bg-white/[0.025] p-4">
+              <div className="mb-3 flex items-center gap-2 text-slate-200">
+                <Crown size={17} className="text-blue-400" />
+                <span className="text-sm font-semibold">
+                  Your AI workspace
+                </span>
+              </div>
+
+              <p className="mb-4 text-xs leading-5 text-slate-500">
+                Create, explore and bring your ideas to life.
+              </p>
+
+              <div className="flex items-center gap-2 text-xs text-blue-300">
+                <Sparkles size={14} />
+                KPS POINT AI Studio
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={() =>
+                setMessage("Settings will be available in a future update.")
+              }
+              className="mt-4 flex w-full items-center gap-3 rounded-lg px-3 py-2 text-sm text-slate-400 transition hover:bg-white/5 hover:text-white"
+            >
+              <Settings size={17} />
+              {t.settings}
+            </button>
+
+            <button
+              type="button"
+              onClick={() =>
+                setMessage("Help Center will be available soon.")
+              }
+              className="flex w-full items-center gap-3 rounded-lg px-3 py-2 text-sm text-slate-400 transition hover:bg-white/5 hover:text-white"
+            >
+              <HelpCircle size={17} />
+              {t.help}
+            </button>
+          </div>
+        </aside>
+
+        {/* MAIN CONTENT */}
+        <section className="min-w-0 flex-1">
+          {/* HEADER */}
+          <header className="sticky top-0 z-30 flex min-h-[76px] items-center justify-between gap-3 border-b border-white/[0.07] bg-[#080b12]/90 px-4 backdrop-blur-xl sm:px-6 lg:px-9">
+            <div className="flex items-center gap-3">
+              <button
+                onClick={() => setSidebarOpen(true)}
+                className="rounded-lg p-2 text-slate-300 transition hover:bg-white/5 lg:hidden"
+                aria-label="Open menu"
+              >
+                <Menu size={22} />
+              </button>
+
+              <div>
+                <p className="text-sm font-semibold">
+                  {getToolLabel(activeTool)}
+                </p>
+
+                <p className="hidden text-xs text-slate-500 sm:block">
+                  Your creative AI workspace
+                </p>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2 sm:gap-4">
+              {/* LANGUAGE SELECTOR */}
+              <select
+                value={language}
+                onChange={(e) => setLanguage(e.target.value)}
+                aria-label="Select language"
+                className="max-w-[115px] rounded-lg border border-white/10 bg-[#101722] px-2 py-2 text-xs text-white outline-none focus:border-blue-400"
+              >
+                <option value="Malayalam">🇮🇳 മലയാളം</option>
+                <option value="English">🇬🇧 English</option>
+                <option value="Hindi">🇮🇳 हिन्दी</option>
+                <option value="Arabic">🇸🇦 العربية</option>
+                <option value="Urdu">🇵🇰 اردو</option>
+              </select>
+
+              {/* GEMINI MODEL SELECTOR */}
+              {activeTool === "AI Chat" && (
+                <select
+                  value={selectedModel}
+                  onChange={(e) => setSelectedModel(e.target.value)}
+                  aria-label="Select AI model"
+                  className="max-w-[125px] rounded-lg border border-white/10 bg-[#101722] px-2 py-2 text-xs text-white outline-none focus:border-blue-400"
+                >
+                  <option value="gemini-3.5-flash-lite">
+                    Flash Lite
+                  </option>
+                  <option value="gemini-3.8-flash">
+                    Flash
+                  </option>
+                </select>
+              )}
+
+              {/* CREDITS */}
+              <div className="flex items-center gap-2 rounded-full border border-white/[0.08] bg-white/[0.03] px-3 py-2">
+                <Coins size={15} className="text-blue-400" />
+
+                <span className="text-xs text-slate-300">
+                  {t.credits}
+                </span>
+
+                <span className="text-xs font-semibold text-white">
+                  {credits === null ? "--" : credits}
+                </span>
+              </div>
+
+              <span className="hidden max-w-[160px] truncate text-xs text-slate-400 md:block">
+                {user.email}
+              </span>
+
+              <button
+                onClick={logout}
+                disabled={loading}
+                className="flex items-center gap-2 rounded-full border border-white/10 px-3 py-2 text-xs text-slate-300 transition hover:bg-white/10 disabled:opacity-50"
+              >
+                <LogOut size={15} />
+                <span className="hidden sm:inline">
+                  {t.logout}
+                </span>
+              </button>
+            </div>
+          </header>
+
+          {/* PAGE CONTENT */}
+          <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6 sm:py-10 lg:px-10">
+            {/* WELCOME */}
+            <section className="mb-9 sm:mb-12">
+              <div className="mb-4 inline-flex items-center gap-2 rounded-full border border-blue-400/15 bg-blue-400/[0.06] px-3 py-1.5 text-xs text-blue-300">
+                <Sparkles size={13} />
+                {t.welcome}
+              </div>
+
+              <h1 className="text-3xl font-bold leading-tight tracking-tight sm:text-4xl lg:text-5xl">
+                Your ideas.
+                <br />
+                <span className="text-blue-400">
+                  Powered by AI.
+                </span>
+              </h1>
+
+              <p className="mt-4 max-w-xl text-sm leading-7 text-slate-400 sm:text-base">
+                One creative workspace for chatting, images, videos and music.
+                Make something amazing with KPS POINT AI Studio.
+              </p>
+            </section>
+
+            {/* AI TOOL CARDS */}
+            <section className="mb-9 grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+              {tools.map((tool, index) => {
+                const Icon = tool.icon;
+                const selected = activeTool === tool.name;
+
+                return (
+                  <button
+                    key={tool.name}
+                    onClick={() => {
+                      setActiveTool(tool.name);
+                      setGeneratedImage("");
+                      setChatReply("");
+                      setMessage("");
+                      setError("");
+                    }}
+                    style={{
+                      animationDelay: `${index * 70}ms`,
+                    }}
+                    className={`group rounded-2xl border p-5 text-left transition duration-300 hover:-translate-y-1 ${
+                      selected
+                        ? "border-blue-400/30 bg-blue-400/[0.07] shadow-lg shadow-blue-950/20"
+                        : "border-white/[0.08] bg-white/[0.025] hover:border-white/20 hover:bg-white/[0.045]"
+                    }`}
+                  >
+                    <div className="mb-5 flex items-center justify-between">
+                      <div
+                        className={`flex h-11 w-11 items-center justify-center rounded-xl transition ${
+                          selected
+                            ? "bg-blue-400/15 text-blue-300"
+                            : "bg-white/[0.06] text-slate-400 group-hover:text-blue-300"
+                        }`}
+                      >
+                        <Icon size={21} />
+                      </div>
+
+                      <ArrowUpRight
+                        size={17}
+                        className="text-slate-600 transition group-hover:-translate-y-0.5 group-hover:translate-x-0.5 group-hover:text-blue-300"
+                      />
+                    </div>
+
+                    <h3 className="mb-2 text-sm font-semibold">
+                      {getToolLabel(tool.name)}
+                    </h3>
+
+                    <p className="text-xs leading-5 text-slate-500">
+                      {tool.description}
+                    </p>
+                  </button>
+                );
+              })}
+            </section>
+
+            {/* AI WORKSPACE */}
+            <section className="overflow-hidden rounded-2xl border border-white/[0.08] bg-[#0e1520] shadow-2xl shadow-black/10">
+              <div className="flex items-center gap-3 border-b border-white/[0.07] px-5 py-5 sm:px-7">
+                <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-blue-400/10 text-blue-300">
+                  <ActiveIcon size={20} />
+                </div>
+
+                <div>
+                  <h2 className="text-sm font-semibold">
+                    {getToolLabel(activeTool)}
+                  </h2>
+
+                  <p className="text-xs text-slate-500">
+                    {active?.description}
+                  </p>
+                </div>
+              </div>
+
+              <div className="p-4 sm:p-7">
+                <label className="mb-3 block text-sm font-medium text-slate-300">
+                  {activeTool === "AI Chat"
+                    ? t.ask
+                    : "What would you like to create?"}
+                </label>
+
+                <textarea
+                  value={prompt}
+                  onChange={(e) => setPrompt(e.target.value)}
+                  placeholder={
+                    activeTool === "AI Chat"
+                      ? t.placeholder
+                      : `Describe your ${activeTool.toLowerCase()} idea...`
+                  }
+                  className="min-h-[150px] w-full resize-y rounded-xl border border-white/[0.08] bg-[#080e17] p-4 text-sm leading-6 text-white outline-none transition placeholder:text-slate-600 focus:border-blue-400/40 focus:ring-2 focus:ring-blue-400/[0.06] sm:p-5"
+                />
+
+                {/* FILE UPLOAD */}
+                {activeTool === "AI Chat" && (
+                  <div className="mt-3">
+                    <label className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-white/10 px-3 py-2 text-xs text-slate-300 transition hover:bg-white/5">
+                      <ImageIcon size={15} />
+                      {attachedFile ? attachedFile.name : "Attach file"}
+
+                      <input
+                        type="file"
+                        className="hidden"
+                        accept="image/*,.pdf,.txt"
+                        onChange={(e) =>
+                          setAttachedFile(e.target.files?.[0] || null)
+                        }
+                      />
+                    </label>
+
+                    {attachedFile && (
+                      <button
+                        type="button"
+                        onClick={() => setAttachedFile(null)}
+                        className="ml-3 text-xs text-red-400 hover:text-red-300"
+                      >
+                        Remove
+                      </button>
+                    )}
+                  </div>
+                )}
+
+                {/* CREATE BUTTON */}
+                <div className="mt-4 flex flex-col-reverse items-stretch justify-between gap-3 sm:flex-row sm:items-center">
+                  <p className="text-xs text-slate-500">
+                    {activeTool === "Image Studio"
+                      ? "Powered by Nano Banana 3"
+                      : activeTool === "AI Chat"
+                        ? "Powered by Google Gemini"
+                        : "Your creative space starts here."}
+                  </p>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (activeTool === "Image Studio") {
+                        generateImage();
+                      } else if (activeTool === "AI Chat") {
+                        sendChat();
+                      } else {
+                        setMessage(
+                          `${activeTool} connection will be added in the next step.`
+                        );
+                        setError("");
+                      }
+                    }}
+                    disabled={
+                      !prompt.trim() ||
+                      creating ||
+                      chatLoading
                     }
-                )
+                    className="flex items-center justify-center gap-2 rounded-xl bg-blue-600 px-6 py-3 text-sm font-semibold transition duration-300 hover:bg-blue-500 hover:shadow-lg hover:shadow-blue-500/15 disabled:cursor-not-allowed disabled:opacity-40"
+                  >
+                    <WandSparkles size={17} />
 
-                status_data = status_response.json()
+                    {creating
+                      ? t.generating
+                      : chatLoading
+                        ? t.thinking
+                        : activeTool === "AI Chat"
+                          ? t.send
+                          : t.create}
+                  </button>
+                </div>
 
-                if status_data.get("code") != 200:
-                    raise HTTPException(
-                        status_code=502,
-                        detail=f"Kie status error: {status_data}"
-                    )
+                {/* SUCCESS MESSAGE */}
+                {message && (
+                  <p className="mt-4 rounded-xl bg-emerald-500/10 p-3 text-sm text-emerald-400">
+                    {message}
+                  </p>
+                )}
 
-                task_data = status_data.get("data", {})
-                state = task_data.get("state")
+                {/* ERROR MESSAGE */}
+                {error && (
+                  <p className="mt-4 rounded-xl bg-red-500/10 p-3 text-sm text-red-400">
+                    {error}
+                  </p>
+                )}
 
-                # SUCCESS
+                {/* CHAT LOADING */}
+                {chatLoading && (
+                  <div className="mt-6 flex items-center gap-3 rounded-xl border border-blue-400/10 bg-blue-400/[0.04] p-4">
+                    <div className="h-5 w-5 animate-spin rounded-full border-2 border-blue-400/20 border-t-blue-400" />
 
-                if state == "success":
+                    <p className="text-sm text-blue-300">
+                      {t.thinking}
+                    </p>
+                  </div>
+                )}
 
-                    result_json = task_data.get(
-                        "resultJson", {}
-                    )
+                {/* CHAT CONVERSATION WINDOW */}
+                {activeTool === "AI Chat" && (
+                  <div className="mt-6 space-y-4">
+                    {chatMessages.map((chat: any, index: number) => (
+                      <div
+                        key={chat.id || index}
+                        className={`flex ${
+                          chat.role === "user"
+                            ? "justify-end"
+                            : "justify-start"
+                        }`}
+                      >
+                        <div
+                          className={`max-w-[90%] rounded-2xl p-4 sm:max-w-[80%] ${
+                            chat.role === "user"
+                              ? "bg-blue-600 text-white"
+                              : "border border-white/10 bg-[#080e17] text-slate-200"
+                          }`}
+                        >
+                          <p className="mb-2 text-xs font-semibold opacity-70">
+                            {chat.role === "user" ? "You" : "KPS POINT AI"}
+                          </p>
 
-                    if isinstance(result_json, str):
-                        result_json = json.loads(result_json)
+                          <div className="whitespace-pre-wrap text-sm leading-7">
+                            {chat.content}
+                          </div>
+                        </div>
+                      </div>
+                    ))}
 
-                    image_urls = result_json.get(
-                        "resultUrls", []
-                    )
+                    {chatMessages.length === 0 && !chatLoading && (
+                      <p className="rounded-xl border border-white/10 bg-[#080e17] p-5 text-center text-sm text-slate-500">
+                        Start a conversation with KPS POINT AI.
+                      </p>
+                    )}
+                  </div>
+                )}
 
-                    if not image_urls:
-                        raise HTTPException(
-                            status_code=502,
-                            detail="No image URL returned"
-                        )
+                {/* IMAGE LOADING */}
+                {creating && (
+                  <div className="mt-6 flex items-center gap-3 rounded-xl border border-blue-400/10 bg-blue-400/[0.04] p-4">
+                    <div className="h-5 w-5 animate-spin rounded-full border-2 border-blue-400/20 border-t-blue-400" />
 
-                    remaining = deduct_credits(
-                        req.email,
-                        1
-                    )
+                    <p className="text-sm text-blue-300">
+                      Nano Banana 3 is creating your image...
+                    </p>
+                  </div>
+                )}
 
-                    return {
-                        "success": True,
-                        "model": "nano-banana-3",
-                        "image_url": image_urls[0],
-                        "remaining_credits": remaining
-                    }
+                {/* GENERATED IMAGE */}
+                {activeTool === "Image Studio" && generatedImage && (
+                  <div className="mt-6">
+                    <h3 className="mb-3 text-sm font-semibold text-white">
+                      Generated Image
+                    </h3>
 
-                # FAILED
+                    <img
+                      src={generatedImage}
+                      alt="KPS POINT AI Generated Image"
+                      className="h-auto w-full max-w-2xl rounded-xl border border-white/10"
+                    />
 
-                if state == "fail":
-                    raise HTTPException(
-                        status_code=502,
-                        detail=f"Image generation failed: {task_data}"
-                    )
+                    <a
+                      href={generatedImage}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="mt-3 inline-block text-sm text-blue-400 hover:text-blue-300"
+                    >
+                      Open Full Image ↗
+                    </a>
+                  </div>
+                )}
+              </div>
+            </section>
 
-            raise HTTPException(
-                status_code=504,
-                detail=(
-                    "Image generation timed out. "
-                    "Check task status before retrying."
-                )
-            )
+            {/* BOTTOM INFORMATION */}
+            <section className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div className="flex items-center gap-4 rounded-2xl border border-white/[0.08] bg-white/[0.025] p-5">
+                <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-blue-400/10 text-blue-300">
+                  <History size={20} />
+                </div>
 
-    except HTTPException:
-        raise
+                <div>
+                  <h3 className="text-sm font-semibold">
+                    Recent Activity
+                  </h3>
 
-    except Exception as e:
-        raise HTTPException(
-            status_code=500,
-            detail=f"Nano Banana Error: {str(e)}"
-        )
+                  <p className="mt-1 text-xs text-slate-500">
+                    Your creation history will appear here.
+                  </p>
+                </div>
+              </div>
 
+              <div className="flex items-center gap-4 rounded-2xl border border-white/[0.08] bg-white/[0.025] p-5">
+                <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-white/[0.06] text-slate-300">
+                  <Zap size={20} />
+                </div>
 
-# REPLICATE VIDEO GENERATION
+                <div>
+                  <h3 className="text-sm font-semibold">
+                    AI Workspace
+                  </h3>
 
-@app.post("/generate-video")
-def generate_video(req: VideoGenerateRequest):
+                  <p className="mt-1 text-xs text-slate-500">
+                    Your tools, all in one place.
+                  </p>
+                </div>
+              </div>
+            </section>
 
-    if not REPLICATE_API_TOKEN:
-        raise HTTPException(
-            status_code=500,
-            detail="REPLICATE_API_TOKEN is missing"
-        )
-
-    if get_user_credits(req.email) < 5:
-        raise HTTPException(
-            status_code=402,
-            detail="Insufficient credits (5 required)"
-        )
-
-    try:
-        output = replicate.run(
-            "anotherjesse/zeroscope-v2-xl:9f747673945c62801b13b84701c783929c0ee784e4748ec062204894dda1a351",
-            input={
-                "prompt": req.prompt
-            }
-        )
-
-        video_url = extract_media_url(output)
-        remaining = deduct_credits(req.email, 5)
-
-        return {
-            "video_url": video_url,
-            "remaining_credits": remaining
-        }
-
-    except HTTPException:
-        raise
-
-    except Exception as e:
-        raise HTTPException(
-            status_code=500,
-            detail=f"Video Generation Error: {e}"
-        )
+            {/* FOOTER */}
+            <footer className="mt-10 border-t border-white/[0.07] pt-6 text-center text-xs text-slate-600">
+              © 2026 KPS POINT AI Studio. All rights reserved.
+            </footer>
+          </div>
+        </section>
+      </div>
+    </main>
+  );
+}
