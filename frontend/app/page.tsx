@@ -315,26 +315,7 @@ export default function Home() {
   }, [user]);
 
 
-    if (!cancelled && typeof data.credits === "number") {
-      setCredits(data.credits);
-    }
-  } catch {
-    if (!cancelled) {
-      setCredits(null);
-    }
-  }
-}
- {
-      try {
-        const response = await fetch(`${API_URL}/credits`, {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify({
-            email: user.email,
-          }),
-        });
+  
 
         const data = await response.json();
 
