@@ -354,15 +354,26 @@ def list_conversations(
 
 
 @app.post("/conversations")
-def create_conversation(req: ConversationCreateRequest):
+def create_conversation(
+    req: ConversationCreateRequest,
+    auth_user = Depends(get_authenticated_user)
+):
+    verified_email = auth_user.email
+
+    if req.email.lower() != verified_email.lower():
+        raise HTTPException(
+            status_code=403,
+            detail="Account email mismatch"
+        )
+
     db = get_supabase()
 
     try:
-        # Ensure the user exists
-        get_user_credits(str(req.email))
+        # Ensure the authenticated user exists
+        get_user_credits(verified_email)
 
         response = db.table("chat_conversations").insert({
-            "user_email": str(req.email),
+            "user_email": verified_email,
             "title": (req.title or "New Chat")[:100],
         }).execute()
 
@@ -371,6 +382,20 @@ def create_conversation(req: ConversationCreateRequest):
                 status_code=500,
                 detail="Could not create conversation"
             )
+
+        return {
+            "success": True,
+            "conversation": response.data[0]
+        }
+
+    except HTTPException:
+        raise
+
+    except Exception:
+        raise HTTPException(
+            status_code=500,
+            detail="Create conversation error"
+        )
 
         return {
             "success": True,
