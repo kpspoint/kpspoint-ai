@@ -462,31 +462,44 @@ export default function Home() {
   }
 
   // LOAD CHAT HISTORY
-  async function loadConversations() {
-    if (!user?.email) return;
+ async function loadConversations() {
+  if (!user?.email) return;
 
-    setHistoryLoading(true);
+  setHistoryLoading(true);
 
-    try {
-      const response = await fetch(
-        `${API_URL}/conversations?email=${encodeURIComponent(user.email)}`
-      );
+  try {
+    const { data: sessionData, error: sessionError } =
+      await supabase.auth.getSession();
 
-      const data = await response.json();
-
-      if (!response.ok) {
-        throw new Error(data.detail || "Unable to load chat history.");
-      }
-
-      setConversations(data.conversations || []);
-    } catch (err) {
-      setError(
-        err instanceof Error ? err.message : "History loading failed."
-      );
-    } finally {
-      setHistoryLoading(false);
+    if (sessionError || !sessionData.session?.access_token) {
+      throw new Error("Authentication required. Please login again.");
     }
+
+    const response = await fetch(
+      `${API_URL}/conversations?email=${encodeURIComponent(user.email)}`,
+      {
+        method: "GET",
+        headers: {
+          Authorization: `Bearer ${sessionData.session.access_token}`,
+        },
+      }
+    );
+
+    const data = await response.json();
+
+    if (!response.ok) {
+      throw new Error(data.detail || "Unable to load chat history.");
+    }
+
+    setConversations(data.conversations || []);
+  } catch (err) {
+    setError(
+      err instanceof Error ? err.message : "History loading failed."
+    );
+  } finally {
+    setHistoryLoading(false);
   }
+}
 
   // START NEW CHAT
   async function startNewChat() {
