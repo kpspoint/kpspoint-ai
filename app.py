@@ -306,17 +306,39 @@ def check_credits(
 # CHAT HISTORY API
 
 @app.get("/conversations")
-def list_conversations(email: EmailStr):
+def list_conversations(
+    email: EmailStr,
+    auth_user = Depends(get_authenticated_user)
+):
+    verified_email = auth_user.email
+
+    if email.lower() != verified_email.lower():
+        raise HTTPException(
+            status_code=403,
+            detail="Account email mismatch"
+        )
+
     db = get_supabase()
 
     try:
         response = (
             db.table("chat_conversations")
             .select("id,title,summary,created_at,updated_at")
-            .eq("user_email", str(email))
+            .eq("user_email", verified_email)
             .order("updated_at", desc=True)
             .limit(50)
             .execute()
+        )
+
+        return {
+            "success": True,
+            "conversations": response.data or []
+        }
+
+    except Exception:
+        raise HTTPException(
+            status_code=500,
+            detail="Chat history error"
         )
 
         return {
