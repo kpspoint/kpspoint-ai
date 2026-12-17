@@ -261,6 +261,8 @@ export default function Home() {
   }, []);
 
   // LOAD USER CREDITS
+
+  // LOAD USER CREDITS
   useEffect(() => {
     if (!user?.email) {
       setCredits(null);
@@ -270,6 +272,59 @@ export default function Home() {
     let cancelled = false;
 
     async function loadCredits() {
+      try {
+        const { data: sessionData, error: sessionError } =
+          await supabase.auth.getSession();
+
+        if (sessionError || !sessionData.session?.access_token) {
+          throw new Error("Authentication required.");
+        }
+
+        const response = await fetch(`${API_URL}/credits`, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${sessionData.session.access_token}`,
+          },
+          body: JSON.stringify({
+            email: user.email,
+          }),
+        });
+
+        const data = await response.json();
+
+        if (!response.ok) {
+          throw new Error(data.detail || "Unable to load credits.");
+        }
+
+        if (!cancelled && typeof data.credits === "number") {
+          setCredits(data.credits);
+        }
+      } catch {
+        if (!cancelled) {
+          setCredits(null);
+        }
+      }
+    }
+
+    loadCredits();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [user]);
+
+
+    if (!cancelled && typeof data.credits === "number") {
+      setCredits(data.credits);
+    }
+  } catch {
+    if (!cancelled) {
+      setCredits(null);
+    }
+  }
+}
+ {
       try {
         const response = await fetch(`${API_URL}/credits`, {
           method: "POST",
