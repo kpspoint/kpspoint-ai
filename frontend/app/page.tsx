@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import Image from "next/image";
 
@@ -23,6 +23,10 @@ import {
   LogOut,
   Zap,
   ShieldCheck,
+  Mic,
+  Volume2,
+  Square,
+  Camera,
 } from "lucide-react";
 
 import { supabase } from "@/lib/supabase";
@@ -77,7 +81,7 @@ export default function Home() {
   const [chatLoading, setChatLoading] = useState(false);
 
   // LANGUAGE
-  const [language, setLanguage] = useState("Malayalam");
+  const [language, setLanguage] = useState("English");
 
   // TRANSLATIONS
   const translations: Record<string, Record<string, string>> = {
@@ -229,6 +233,10 @@ export default function Home() {
 
   // FILE UPLOAD
   const [attachedFile, setAttachedFile] = useState<File | null>(null);
+  const [isListening, setIsListening] = useState(false);
+  const [speakingMessage, setSpeakingMessage] = useState(false);
+  const chatEndRef = useRef<HTMLDivElement | null>(null);
+  const recognitionRef = useRef<any>(null);
 
   // USER CREDITS
   const [credits, setCredits] = useState<number | null>(null);
@@ -509,6 +517,56 @@ export default function Home() {
     }
   }
 
+  // Keep the newest chat message visible.
+  useEffect(() => {
+    chatEndRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
+  }, [chatMessages, chatLoading]);
+
+  // BROWSER VOICE INPUT (no separate API key required)
+  function startVoiceInput() {
+    if (typeof window === "undefined") return;
+    const SpeechRecognition = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
+    if (!SpeechRecognition) {
+      setError("Voice input is not supported in this browser. Please try Chrome.");
+      return;
+    }
+    if (isListening) {
+      recognitionRef.current?.stop();
+      setIsListening(false);
+      return;
+    }
+    const recognition = new SpeechRecognition();
+    recognition.lang = ({ Malayalam: "ml-IN", English: "en-US", Hindi: "hi-IN", Arabic: "ar-SA", Urdu: "ur-PK" } as Record<string, string>)[language] || "en-US";
+    recognition.interimResults = true;
+    recognition.continuous = false;
+    recognition.onresult = (event: any) => {
+      let transcript = "";
+      for (let i = event.resultIndex; i < event.results.length; i++) transcript += event.results[i][0].transcript;
+      setPrompt(transcript);
+    };
+    recognition.onerror = () => { setIsListening(false); setError("Could not capture voice. Please check microphone permission and try again."); };
+    recognition.onend = () => setIsListening(false);
+    recognitionRef.current = recognition;
+    setError("");
+    setIsListening(true);
+    recognition.start();
+  }
+
+  // AI reply read aloud using the device's speech engine.
+  function speakReply(content: string) {
+    if (typeof window === "undefined" || !("speechSynthesis" in window)) {
+      setError("Voice playback is not supported in this browser.");
+      return;
+    }
+    window.speechSynthesis.cancel();
+    const utterance = new SpeechSynthesisUtterance(content);
+    utterance.lang = ({ Malayalam: "ml-IN", English: "en-US", Hindi: "hi-IN", Arabic: "ar-SA", Urdu: "ur-PK" } as Record<string, string>)[language] || "en-US";
+    utterance.onstart = () => setSpeakingMessage(true);
+    utterance.onend = () => setSpeakingMessage(false);
+    utterance.onerror = () => setSpeakingMessage(false);
+    window.speechSynthesis.speak(utterance);
+  }
+
   // LOAD HISTORY AFTER LOGIN
   useEffect(() => {
     if (user?.email) {
@@ -573,7 +631,7 @@ export default function Home() {
 
   // AI CHAT
   async function sendChat() {
-    if (!prompt.trim() || !user?.email) return;
+    if ((!prompt.trim() && !attachedFile) || !user?.email) return;
 
     setChatLoading(true);
     setError("");
@@ -583,7 +641,7 @@ export default function Home() {
     try {
       const formData = new FormData();
 
-      formData.append("prompt", prompt.trim());
+      formData.append("prompt", prompt.trim() || "Please analyze the attached file and explain its contents.");
       formData.append("email", user.email);
       formData.append("language", language);
       formData.append("model", selectedModel);
@@ -615,7 +673,7 @@ export default function Home() {
 
       setChatMessages((previous) => [
         ...previous,
-        { role: "user", content: prompt.trim() },
+        { role: "user", content: prompt.trim() || `Please analyze: ${attachedFile?.name || "attached file"}` },
         { role: "assistant", content: data.reply || "" },
       ]);
 
@@ -1187,12 +1245,13 @@ export default function Home() {
                         type="file"
                         className="hidden"
                         accept="image/*,.pdf,.txt"
-                        onChange={(e) =>
-                          setAttachedFile(e.target.files?.[0] || null)
-                        }
+                        onChange={(e) => setAttachedFile(e.target.files?.[0] || null)}
                       />
                     </label>
-
+                    <label className="ml-2 inline-flex cursor-pointer items-center gap-2 rounded-lg border border-white/10 px-3 py-2 text-xs text-slate-300 hover:bg-white/5">
+                      <Camera size={15} /> Camera
+                      <input type="file" accept="image/*" capture="environment" className="hidden" onChange={(e) => setAttachedFile(e.target.files?.[0] || null)} />
+                    </label>
                     {attachedFile && (
                       <button
                         type="button"
@@ -1215,6 +1274,13 @@ export default function Home() {
                         : "Your creative space starts here."}
                   </p>
 
+                  <div className="flex items-center justify-end gap-2">
+                  {activeTool === "AI Chat" && (
+                    <button type="button" onClick={startVoiceInput} className={`inline-flex items-center gap-2 rounded-xl border px-4 py-3 text-sm font-medium transition ${isListening ? "border-red-400/40 bg-red-500/10 text-red-300" : "border-white/10 text-slate-300 hover:bg-white/5"}`} title={isListening ? "Stop voice input" : "Speak your message"}>
+                      {isListening ? <Square size={16} /> : <Mic size={16} />}
+                      {isListening ? "Listening…" : "Speak"}
+                    </button>
+                  )}
                   <button
                     type="button"
                     onClick={() => {
@@ -1230,7 +1296,7 @@ export default function Home() {
                       }
                     }}
                     disabled={
-                      !prompt.trim() ||
+                      (activeTool === "AI Chat" ? (!prompt.trim() && !attachedFile) : !prompt.trim()) ||
                       creating ||
                       chatLoading
                     }
@@ -1246,6 +1312,7 @@ export default function Home() {
                           ? t.send
                           : t.create}
                   </button>
+                  </div>
                 </div>
 
                 {/* SUCCESS MESSAGE */}
@@ -1299,6 +1366,11 @@ export default function Home() {
                           <div className="whitespace-pre-wrap text-sm leading-7">
                             {chat.content}
                           </div>
+                          {chat.role === "assistant" && (
+                            <button type="button" onClick={() => speakReply(chat.content)} className="mt-3 inline-flex items-center gap-2 rounded-lg border border-white/10 px-3 py-1.5 text-xs text-slate-300 hover:bg-white/5" aria-label="Listen to AI response">
+                              <Volume2 size={14} /> Listen
+                            </button>
+                          )}
                         </div>
                       </div>
                     ))}
@@ -1308,6 +1380,7 @@ export default function Home() {
                         Start a conversation with KPS POINT AI.
                       </p>
                     )}
+                    <div ref={chatEndRef} />
                   </div>
                 )}
 
