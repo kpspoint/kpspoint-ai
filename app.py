@@ -276,11 +276,22 @@ def health_check():
 # CREDITS API
 
 @app.post("/credits")
-def check_credits(req: CreditRequest):
-    credits = get_user_credits(req.email)
+def check_credits(
+    req: CreditRequest,
+    auth_user = Depends(get_authenticated_user)
+):
+    verified_email = auth_user.email
+
+    if req.email.lower() != verified_email.lower():
+        raise HTTPException(
+            status_code=403,
+            detail="Account email mismatch"
+        )
+
+    credits = get_user_credits(verified_email)
 
     return {
-        "email": req.email,
+        "email": verified_email,
         "credits": credits,
         "recharge": {
             "price_inr": 100,
