@@ -317,28 +317,7 @@ export default function Home() {
 
   
 
-        const data = await response.json();
-
-        if (!response.ok) {
-          throw new Error(data.detail || "Unable to load credits.");
-        }
-
-        if (!cancelled && typeof data.credits === "number") {
-          setCredits(data.credits);
-        }
-      } catch {
-        if (!cancelled) {
-          setCredits(null);
-        }
-      }
-    }
-
-    loadCredits();
-
-    return () => {
-      cancelled = true;
-    };
-  }, [user?.email]);
+      
 
   // SEND OTP
   async function sendOtp(e: FormEvent<HTMLFormElement>) {
