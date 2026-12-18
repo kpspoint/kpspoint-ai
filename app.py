@@ -98,7 +98,7 @@ class ConversationCreateRequest(EmailRequest):
 
 class MemoryUpdateRequest(EmailRequest):
     memory_text: str = Field(max_length=5000)
-    class AdminNotificationRequest(BaseModel):
+   class AdminNotificationRequest(BaseModel):
     user_email: Optional[EmailStr] = None
     title: str = Field(min_length=1, max_length=150)
     message: str = Field(min_length=1, max_length=5000)
