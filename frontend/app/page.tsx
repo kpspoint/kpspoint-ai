@@ -460,7 +460,7 @@ export default function Home() {
     setHistoryLoading(false);
   }
 }
-
+  
   // START NEW CHAT
   async function startNewChat() {
     if (!user?.email) return;
@@ -469,10 +469,18 @@ export default function Home() {
     setMessage("");
 
     try {
+      const { data: sessionData, error: sessionError } =
+        await supabase.auth.getSession();
+
+      if (sessionError || !sessionData.session?.access_token) {
+        throw new Error("Authentication required. Please login again.");
+      }
+
       const response = await fetch(`${API_URL}/conversations`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
+          Authorization: `Bearer ${sessionData.session.access_token}`,
         },
         body: JSON.stringify({
           email: user.email,
