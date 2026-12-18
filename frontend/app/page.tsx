@@ -520,8 +520,21 @@ export default function Home() {
     setMessage("");
 
     try {
+      const { data: sessionData, error: sessionError } =
+        await supabase.auth.getSession();
+
+      if (sessionError || !sessionData.session?.access_token) {
+        throw new Error("Authentication required. Please login again.");
+      }
+
       const response = await fetch(
-        `${API_URL}/conversations/${id}/messages?email=${encodeURIComponent(user.email)}`
+        `${API_URL}/conversations/${id}/messages?email=${encodeURIComponent(user.email)}`,
+        {
+          method: "GET",
+          headers: {
+            Authorization: `Bearer ${sessionData.session.access_token}`,
+          },
+        }
       );
 
       const data = await response.json();
@@ -623,10 +636,18 @@ export default function Home() {
     setChatReply("");
 
     try {
+      const { data: sessionData, error: sessionError } =
+        await supabase.auth.getSession();
+
+      if (sessionError || !sessionData.session?.access_token) {
+        throw new Error("Authentication required. Please login again.");
+      }
+
       const response = await fetch(`${API_URL}/generate-image-kie`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
+          Authorization: `Bearer ${sessionData.session.access_token}`,
         },
         body: JSON.stringify({
           email: user.email,
