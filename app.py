@@ -234,8 +234,10 @@ def extract_media_url(output) -> str:
 
 # UPI QR
 
+# UPI QR
+
 def generate_upi_qr_base64() -> str:
-    upi_id = "shoukathali.kalathingalpalliyali@federal"
+    upi_id = "kalathingalpalliyali@federal"
     payee_name = "KPSPOINT"
     amount = "100"
     note = "10 Credits"
@@ -269,8 +271,6 @@ def generate_upi_qr_base64() -> str:
     return base64.b64encode(
         buffer.read()
     ).decode("utf-8")
-
-
 # HEALTH CHECK
 
 @app.get("/")
