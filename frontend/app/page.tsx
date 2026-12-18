@@ -27,6 +27,8 @@ import {
   Volume2,
   Square,
   Camera,
+  Bell,
+  Send,
 } from "lucide-react";
 
 import { supabase } from "@/lib/supabase";
@@ -241,6 +243,19 @@ export default function Home() {
   // USER CREDITS
   const [credits, setCredits] = useState<number | null>(null);
 
+  // ADMIN NOTIFICATIONS
+  const ADMIN_EMAIL = "houseyardcontact@gmail.com";
+
+  const isAdmin =
+  user?.email?.toLowerCase() === ADMIN_EMAIL.toLowerCase();
+
+  const [adminPanelOpen, setAdminPanelOpen] = useState(false);
+  const [notificationEmail, setNotificationEmail] = useState("");
+  const [notificationTitle, setNotificationTitle] = useState("");
+  const [notificationMessage, setNotificationMessage] = useState("");
+  const [notificationSendEmail, setNotificationSendEmail] = useState(true);
+  const [notificationSending, setNotificationSending] = useState(false);
+
   // AUTH SESSION
   useEffect(() => {
     supabase.auth.getSession().then(({ data, error }) => {
@@ -420,6 +435,63 @@ export default function Home() {
       setError("");
     }
   }
+
+
+
+  // SEND ADMIN NOTIFICATION
+async function sendAdminNotification(e: FormEvent<HTMLFormElement>) {
+  e.preventDefault();
+
+  setError("");
+  setMessage("");
+  setNotificationSending(true);
+
+  try {
+    const { data: sessionData, error: sessionError } =
+      await supabase.auth.getSession();
+
+    const token = sessionData.session?.access_token;
+
+    if (sessionError || !token) {
+      throw new Error("Authentication required. Please login again.");
+    }
+
+    const response = await fetch(`${API_URL}/admin/notifications`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({
+        user_email: notificationEmail.trim() || null,
+        title: notificationTitle.trim(),
+        message: notificationMessage.trim(),
+        type: "general",
+        send_email: notificationSendEmail,
+      }),
+    });
+
+    const data = await response.json();
+
+    if (!response.ok) {
+      throw new Error(data.detail || "Unable to send notification.");
+    }
+
+    setMessage(
+      `Notification created successfully for ${data.recipient_count} user(s).`
+    );
+
+    setNotificationEmail("");
+    setNotificationTitle("");
+    setNotificationMessage("");
+  } catch (err) {
+    setError(
+      err instanceof Error ? err.message : "Notification sending failed."
+    );
+  } finally {
+    setNotificationSending(false);
+  }
+}
 
   // LOAD CHAT HISTORY
  async function loadConversations() {
@@ -1006,6 +1078,24 @@ export default function Home() {
                 );
               })}
             </nav>
+
+            {isAdmin && (
+              <button
+                type="button"
+                onClick={() => {
+                  setAdminPanelOpen(!adminPanelOpen);
+                  setSidebarOpen(false);
+                }}
+                className={`mt-4 flex w-full items-center gap-3 rounded-xl px-3 py-3 text-sm transition ${
+                  adminPanelOpen
+                    ? "bg-blue-500/10 text-blue-300"
+                    : "text-slate-400 hover:bg-white/[0.05] hover:text-white"
+                }`}
+              >
+                <Bell size={18} />
+                Admin Notifications
+              </button>
+            )}
           </div>
 
           {/* CHAT HISTORY */}
@@ -1190,6 +1280,99 @@ export default function Home() {
 
           {/* PAGE CONTENT */}
           <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6 sm:py-10 lg:px-10">
+            {/* ADMIN NOTIFICATION PANEL */}
+{isAdmin && adminPanelOpen && (
+  <section className="mb-8 rounded-2xl border border-white/[0.08] bg-[#0e1520] p-5 sm:p-7">
+    <div className="mb-6 flex items-center gap-3">
+      <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-blue-400/10 text-blue-300">
+        <Bell size={20} />
+      </div>
+      <div>
+        <h2 className="text-lg font-semibold">Admin Notifications</h2>
+        <p className="text-xs text-slate-500">
+          Send in-app notifications and optional email.
+        </p>
+      </div>
+    </div>
+
+    <form onSubmit={sendAdminNotification} className="space-y-4">
+      <div>
+        <label className="mb-2 block text-sm text-slate-300">
+          Recipient email (blank means all users)
+        </label>
+        <input
+          type="email"
+          value={notificationEmail}
+          onChange={(e) => setNotificationEmail(e.target.value)}
+          placeholder="Enter user email"
+          className="w-full rounded-xl border border-white/10 bg-[#080e17] px-4 py-3 text-sm text-white outline-none focus:border-blue-400/50"
+        />
+      </div>
+
+      <div>
+        <label className="mb-2 block text-sm text-slate-300">
+          Title
+        </label>
+        <input
+          type="text"
+          value={notificationTitle}
+          onChange={(e) => setNotificationTitle(e.target.value)}
+          required
+          maxLength={150}
+          placeholder="Notification title"
+          className="w-full rounded-xl border border-white/10 bg-[#080e17] px-4 py-3 text-sm text-white outline-none focus:border-blue-400/50"
+        />
+      </div>
+
+      <div>
+        <label className="mb-2 block text-sm text-slate-300">
+          Message
+        </label>
+        <textarea
+          value={notificationMessage}
+          onChange={(e) => setNotificationMessage(e.target.value)}
+          required
+          maxLength={5000}
+          rows={4}
+          placeholder="Write your notification..."
+          className="w-full rounded-xl border border-white/10 bg-[#080e17] px-4 py-3 text-sm text-white outline-none focus:border-blue-400/50"
+        />
+      </div>
+
+      <label className="flex items-center gap-3 text-sm text-slate-300">
+        <input
+          type="checkbox"
+          checked={notificationSendEmail}
+          onChange={(e) => setNotificationSendEmail(e.target.checked)}
+          className="h-4 w-4 accent-blue-500"
+        />
+        Also send email
+      </label>
+
+      {message && (
+        <p className="rounded-xl bg-emerald-500/10 p-3 text-sm text-emerald-400">
+          {message}
+        </p>
+      )}
+
+      {error && (
+        <p className="rounded-xl bg-red-500/10 p-3 text-sm text-red-400">
+          {error}
+        </p>
+      )}
+
+      <button
+        type="submit"
+        disabled={notificationSending}
+        className="inline-flex items-center gap-2 rounded-xl bg-blue-600 px-6 py-3 text-sm font-semibold text-white transition hover:bg-blue-500 disabled:opacity-50"
+      >
+        <Send size={16} />
+        {notificationSending ? "Sending..." : "Send Notification"}
+      </button>
+    </form>
+  </section>
+)}
+            
             {/* WELCOME */}
             <section className="mb-9 sm:mb-12">
               <div className="mb-4 inline-flex items-center gap-2 rounded-full border border-blue-400/15 bg-blue-400/[0.06] px-3 py-1.5 text-xs text-blue-300">
