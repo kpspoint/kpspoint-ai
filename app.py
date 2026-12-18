@@ -4,11 +4,18 @@ import os
 import json
 import asyncio
 import httpx
+import smtplib
+import ssl
 
+from email.message import EmailMessage
 from datetime import datetime, timezone
 from typing import Optional
 
-from fastapi import FastAPI, File, Form, HTTPException, UploadFile, Depends
+from fastapi import (
+    FastAPI, File, Form, HTTPException,
+    UploadFile, Depends, BackgroundTasks
+)
+
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from fastapi.middleware.cors import CORSMiddleware
 
@@ -18,7 +25,6 @@ from pydantic import BaseModel, EmailStr, Field
 import qrcode
 import replicate
 from supabase import Client, create_client
-
 
 # ---------------- APP / CONFIG ----------------
 
@@ -185,8 +191,9 @@ def extract_media_url(output) -> str:
         raise HTTPException(status_code=502, detail="Provider did not return a valid media URL")
     return str(url)
 
+
 def generate_upi_qr_base64() -> str:
-    upi_id = "shoukathali.kalathingalpalliyali@federal"
+    upi_id = "kalathingalpalliyali@federal"
     payee_name = "KPSPOINT"
     amount = "100"
     note = "10 Credits"
@@ -199,7 +206,72 @@ def generate_upi_qr_base64() -> str:
     image.save(buffer, format="PNG")
     return base64.b64encode(buffer.getvalue()).decode("utf-8")
 
+
 def db_error(label: str, exc: Exception):
+    print(f"{label}: {type(exc).__name__}: {exc}")
+    raise HTTPException(status_code=500, detail=label)
+
+
+def send_notification_email(
+    email: str,
+    title: str,
+    message: str
+):
+    if not SMTP_USERNAME or not SMTP_PASSWORD:
+        print("Email notification skipped: SMTP credentials missing")
+        return
+
+    try:
+        msg = EmailMessage()
+        msg["Subject"] = title
+        msg["From"] = f"{SMTP_FROM_NAME} <{SMTP_FROM_EMAIL}>"
+        msg["To"] = email
+
+        msg.set_content(
+            f"{title}\n\n{message}\n\nKPS POINT AI Studio"
+        )
+
+        context = ssl.create_default_context()
+
+        with smtplib.SMTP_SSL(
+            SMTP_HOST,
+            SMTP_PORT,
+            context=context,
+            timeout=20
+        ) as server:
+            server.login(SMTP_USERNAME, SMTP_PASSWORD)
+            server.send_message(msg)
+
+    except Exception as exc:
+        print(f"Email notification error: {type(exc).__name__}: {exc}")
+
+
+def create_notification(
+    email: str,
+    title: str,
+    message: str,
+    notification_type: str = "general",
+    send_email: bool = False,
+    background_tasks: Optional[BackgroundTasks] = None
+):
+    db = get_supabase()
+
+    result = db.table("notifications").insert({
+        "user_email": email.lower(),
+        "title": title,
+        "message": message,
+        "type": notification_type,
+    }).execute()
+
+    if send_email and background_tasks:
+        background_tasks.add_task(
+            send_notification_email,
+            email,
+            title,
+            message
+        )
+
+    return result.data[0] if result.data else None
     # Keep messages concise while preserving useful backend diagnostics in logs.
     print(f"{label}: {type(exc).__name__}: {exc}")
     raise HTTPException(status_code=500, detail=label)
