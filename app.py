@@ -1,11 +1,12 @@
+
 import base64
 import io
 import os
 import json
 import asyncio
 import httpx
-from datetime import datetime, timezone
 
+from datetime import datetime, timezone
 from typing import Optional
 
 from fastapi import (
@@ -18,6 +19,7 @@ from fastapi import (
 )
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from fastapi.middleware.cors import CORSMiddleware
+
 from google import genai
 from google.genai import types
 from PIL import Image
@@ -28,10 +30,15 @@ from supabase import Client, create_client
 
 
 # CREATE FASTAPI APP
-app = FastAPI(title="kpspoint AI API", version="1.0.0")
+
+app = FastAPI(
+    title="kpspoint AI API",
+    version="1.0.0"
+)
 
 
 # CORS CONFIGURATION
+
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[
@@ -45,6 +52,7 @@ app.add_middleware(
 
 
 # API KEYS
+
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY")
 REPLICATE_API_TOKEN = os.getenv("REPLICATE_API_TOKEN")
 KIE_API_KEY = os.getenv("KIE_API_KEY")
@@ -57,10 +65,8 @@ GEMINI_MODEL_NAME = os.getenv(
     "gemini-2.5-flash"
 )
 
-
 if REPLICATE_API_TOKEN:
     os.environ["REPLICATE_API_TOKEN"] = REPLICATE_API_TOKEN
-
 
 
 # REQUEST MODELS
@@ -97,13 +103,6 @@ class MemoryUpdateRequest(BaseModel):
     memory_text: str
 
 
-class ChatMessageSaveRequest(BaseModel):
-    email: EmailStr
-    role: str
-    content: str
-    model: Optional[str] = None
-
-
 # GEMINI CLIENT
 
 def get_gemini_client() -> genai.Client:
@@ -126,17 +125,23 @@ def get_supabase() -> Client:
         )
 
     return create_client(SUPABASE_URL, SUPABASE_KEY)
-    
+
+
 # SUPABASE AUTHENTICATION
 
 security = HTTPBearer()
+
 
 def get_authenticated_user(
     credentials: HTTPAuthorizationCredentials = Depends(security)
 ):
     try:
         db = get_supabase()
-        response = db.auth.get_user(credentials.credentials)
+
+        response = db.auth.get_user(
+            credentials.credentials
+        )
+
         auth_user = response.user
 
         if not auth_user or not auth_user.email:
@@ -155,7 +160,6 @@ def get_authenticated_user(
             status_code=401,
             detail="Authentication failed. Please login again."
         )
-
 
 
 # USER CREDITS
@@ -214,7 +218,11 @@ def deduct_credits(email: str, amount: int) -> int:
 # MEDIA URL HELPER
 
 def extract_media_url(output) -> str:
-    item = output[0] if isinstance(output, (list, tuple)) else output
+    item = (
+        output[0]
+        if isinstance(output, (list, tuple))
+        else output
+    )
 
     url = getattr(item, "url", None)
 
@@ -278,7 +286,7 @@ def health_check():
 @app.post("/credits")
 def check_credits(
     req: CreditRequest,
-    auth_user = Depends(get_authenticated_user)
+    auth_user=Depends(get_authenticated_user)
 ):
     verified_email = auth_user.email
 
@@ -302,15 +310,100 @@ def check_credits(
             "qr_base64_png": generate_upi_qr_base64()
         }
     }
-    
-# CHAT HISTORY API
 
+
+# CHAT HISTORY - LIST CONVERSATIONS
+
+@app.get("/conversations")
+def list_conversations(
+    email: EmailStr,
+    auth_user=Depends(get_authenticated_user)
+):
+    verified_email = auth_user.email
+
+    if email.lower() != verified_email.lower():
+        raise HTTPException(
+            status_code=403,
+            detail="Account email mismatch"
+        )
+
+    db = get_supabase()
+
+    try:
+        response = (
+            db.table("chat_conversations")
+            .select("id,title,summary,created_at,updated_at")
+            .eq("user_email", verified_email)
+            .order("updated_at", desc=True)
+            .limit(50)
+            .execute()
+        )
+
+        return {
+            "success": True,
+            "conversations": response.data or []
+        }
+
+    except Exception:
+        raise HTTPException(
+            status_code=500,
+            detail="Chat history error"
+        )
+
+
+# CHAT HISTORY - CREATE CONVERSATION
+
+@app.post("/conversations")
+def create_conversation(
+    req: ConversationCreateRequest,
+    auth_user=Depends(get_authenticated_user)
+):
+    verified_email = auth_user.email
+
+    if req.email.lower() != verified_email.lower():
+        raise HTTPException(
+            status_code=403,
+            detail="Account email mismatch"
+        )
+
+    db = get_supabase()
+
+    try:
+        get_user_credits(verified_email)
+
+        response = db.table("chat_conversations").insert({
+            "user_email": verified_email,
+            "title": (req.title or "New Chat")[:100],
+        }).execute()
+
+        if not response.data:
+            raise HTTPException(
+                status_code=500,
+                detail="Could not create conversation"
+            )
+
+        return {
+            "success": True,
+            "conversation": response.data[0]
+        }
+
+    except HTTPException:
+        raise
+
+    except Exception:
+        raise HTTPException(
+            status_code=500,
+            detail="Create conversation error"
+        )
+
+
+# CHAT HISTORY - GET MESSAGES
 
 @app.get("/conversations/{conversation_id}/messages")
 def get_conversation_messages(
     conversation_id: str,
     email: EmailStr,
-    auth_user = Depends(get_authenticated_user)
+    auth_user=Depends(get_authenticated_user)
 ):
     verified_email = auth_user.email
 
@@ -361,13 +454,13 @@ def get_conversation_messages(
             detail="Messages error"
         )
 
-# LONG-TERM MEMORY API
 
+# LONG-TERM MEMORY - GET
 
 @app.get("/memory")
 def get_user_memory(
     email: EmailStr,
-    auth_user = Depends(get_authenticated_user)
+    auth_user=Depends(get_authenticated_user)
 ):
     verified_email = auth_user.email
 
@@ -391,7 +484,10 @@ def get_user_memory(
         memory = (
             response.data[0]
             if response.data
-            else {"memory_text": "", "updated_at": None}
+            else {
+                "memory_text": "",
+                "updated_at": None
+            }
         )
 
         return {
@@ -406,10 +502,20 @@ def get_user_memory(
         )
 
 
+# LONG-TERM MEMORY - UPDATE
 
 @app.put("/memory")
-def update_user_memory(req: MemoryUpdateRequest):
-    db = get_supabase()
+def update_user_memory(
+    req: MemoryUpdateRequest,
+    auth_user=Depends(get_authenticated_user)
+):
+    verified_email = auth_user.email
+
+    if req.email.lower() != verified_email.lower():
+        raise HTTPException(
+            status_code=403,
+            detail="Account email mismatch"
+        )
 
     if len(req.memory_text) > 5000:
         raise HTTPException(
@@ -417,11 +523,13 @@ def update_user_memory(req: MemoryUpdateRequest):
             detail="Memory is too long. Maximum 5000 characters."
         )
 
+    db = get_supabase()
+
     try:
-        get_user_credits(str(req.email))
+        get_user_credits(verified_email)
 
         response = db.table("user_memories").upsert({
-            "user_email": str(req.email),
+            "user_email": verified_email,
             "memory_text": req.memory_text,
             "updated_at": datetime.now(timezone.utc).isoformat()
         }).execute()
@@ -434,18 +542,14 @@ def update_user_memory(req: MemoryUpdateRequest):
     except HTTPException:
         raise
 
-    except Exception as e:
+    except Exception:
         raise HTTPException(
             status_code=500,
-            detail=f"Memory update error: {e}"
+            detail="Memory update error"
         )
 
 
-
-# GEMINI CHAT API
-
-
-# GEMINI CHAT - CHAT HISTORY AND LONG TERM MEMORY
+# GEMINI CHAT CONFIGURATION
 
 ALLOWED_GEMINI_MODELS = {
     "gemini-3.5-flash-lite",
@@ -461,6 +565,8 @@ SUPPORTED_CHAT_LANGUAGES = {
 }
 
 
+# GEMINI CHAT API
+
 @app.post("/chat")
 async def chat_endpoint(
     prompt: str = Form(...),
@@ -468,8 +574,17 @@ async def chat_endpoint(
     conversation_id: Optional[str] = Form(None),
     language: str = Form("English"),
     model: Optional[str] = Form(None),
-    file: Optional[UploadFile] = File(None)
+    file: Optional[UploadFile] = File(None),
+    auth_user=Depends(get_authenticated_user)
 ):
+    verified_email = auth_user.email
+
+    if email.lower() != verified_email.lower():
+        raise HTTPException(
+            status_code=403,
+            detail="Account email mismatch"
+        )
+
     client = get_gemini_client()
     db = get_supabase()
 
@@ -507,9 +622,7 @@ async def chat_endpoint(
             detail="This Gemini model is not available."
         )
 
-    # CHECK USER CREDITS
-
-    if get_user_credits(email) < 1:
+    if get_user_credits(verified_email) < 1:
         raise HTTPException(
             status_code=402,
             detail="Insufficient credits."
@@ -519,12 +632,11 @@ async def chat_endpoint(
         # CREATE OR VERIFY CONVERSATION
 
         if conversation_id:
-
             owner = (
                 db.table("chat_conversations")
                 .select("id")
                 .eq("id", conversation_id)
-                .eq("user_email", email)
+                .eq("user_email", verified_email)
                 .limit(1)
                 .execute()
             )
@@ -538,11 +650,10 @@ async def chat_endpoint(
             current_conversation_id = conversation_id
 
         else:
-
             new_conversation = (
                 db.table("chat_conversations")
                 .insert({
-                    "user_email": email,
+                    "user_email": verified_email,
                     "title": prompt[:80] or "New Chat"
                 })
                 .execute()
@@ -558,12 +669,12 @@ async def chat_endpoint(
                 new_conversation.data[0]["id"]
             )
 
-        # LOAD LONG TERM MEMORY
+        # LOAD LONG-TERM MEMORY
 
         memory_response = (
             db.table("user_memories")
             .select("memory_text")
-            .eq("user_email", email)
+            .eq("user_email", verified_email)
             .limit(1)
             .execute()
         )
@@ -581,7 +692,7 @@ async def chat_endpoint(
             db.table("chat_messages")
             .select("role,content")
             .eq("conversation_id", current_conversation_id)
-            .eq("user_email", email)
+            .eq("user_email", verified_email)
             .order("created_at", desc=True)
             .limit(20)
             .execute()
@@ -635,7 +746,6 @@ Current user message:
         # IMAGE / PDF UPLOAD
 
         if file and file.filename:
-
             allowed_types = {
                 "application/pdf",
                 "image/jpeg",
@@ -683,13 +793,13 @@ Current user message:
 
         # DEDUCT CREDIT AFTER SUCCESSFUL GENERATION
 
-        remaining = deduct_credits(email, 1)
+        remaining = deduct_credits(verified_email, 1)
 
         # SAVE USER MESSAGE
 
         db.table("chat_messages").insert({
             "conversation_id": current_conversation_id,
-            "user_email": email,
+            "user_email": verified_email,
             "role": "user",
             "content": prompt,
             "model": selected_model
@@ -699,16 +809,13 @@ Current user message:
 
         db.table("chat_messages").insert({
             "conversation_id": current_conversation_id,
-            "user_email": email,
+            "user_email": verified_email,
             "role": "assistant",
             "content": reply,
             "model": selected_model
         }).execute()
-        
 
-        # AUTOMATIC LONG TERM MEMORY UPDATE
-
-        memory_updated = False
+        # AUTOMATIC LONG-TERM MEMORY UPDATE
 
         try:
             memory_prompt = f"""
@@ -747,31 +854,35 @@ Rules:
                 contents=memory_prompt
             )
 
-            updated_memory = (memory_result.text or "").strip()
+            updated_memory = (
+                memory_result.text or ""
+            ).strip()
 
             if updated_memory and updated_memory != "NO_UPDATE":
-
-                if len(updated_memory) > 3000:
-                    updated_memory = updated_memory[:3000]
+                updated_memory = updated_memory[:3000]
 
                 db.table("user_memories").upsert({
-                    "user_email": email,
+                    "user_email": verified_email,
                     "memory_text": updated_memory,
                     "updated_at": datetime.now(timezone.utc).isoformat()
                 }).execute()
 
-                memory_updated = True
-
         except Exception as memory_error:
-            print(f"Memory update skipped: {memory_error}")
-
-
+            print(
+                f"Memory update skipped: {memory_error}"
+            )
 
         # UPDATE CONVERSATION TIME
 
         db.table("chat_conversations").update({
             "updated_at": datetime.now(timezone.utc).isoformat()
-        }).eq("id", current_conversation_id).execute()
+        }).eq(
+            "id",
+            current_conversation_id
+        ).eq(
+            "user_email",
+            verified_email
+        ).execute()
 
         return {
             "success": True,
@@ -794,7 +905,17 @@ Rules:
 # REPLICATE IMAGE GENERATION
 
 @app.post("/generate-image")
-def generate_image(req: ImageGenerateRequest):
+def generate_image(
+    req: ImageGenerateRequest,
+    auth_user=Depends(get_authenticated_user)
+):
+    verified_email = auth_user.email
+
+    if req.email.lower() != verified_email.lower():
+        raise HTTPException(
+            status_code=403,
+            detail="Account email mismatch"
+        )
 
     if not REPLICATE_API_TOKEN:
         raise HTTPException(
@@ -802,7 +923,7 @@ def generate_image(req: ImageGenerateRequest):
             detail="REPLICATE_API_TOKEN is missing"
         )
 
-    if get_user_credits(req.email) < 1:
+    if get_user_credits(verified_email) < 1:
         raise HTTPException(
             status_code=402,
             detail="Insufficient credits (1 required)"
@@ -817,7 +938,11 @@ def generate_image(req: ImageGenerateRequest):
         )
 
         image_url = extract_media_url(output)
-        remaining = deduct_credits(req.email, 1)
+
+        remaining = deduct_credits(
+            verified_email,
+            1
+        )
 
         return {
             "image_url": image_url,
@@ -834,10 +959,20 @@ def generate_image(req: ImageGenerateRequest):
         )
 
 
-# KIE AI - NANO BANANA 3 IMAGE GENERATION
+# KIE AI - NANO BANANA IMAGE GENERATION
 
 @app.post("/generate-image-kie")
-async def generate_image_kie(req: NanoBananaRequest):
+async def generate_image_kie(
+    req: NanoBananaRequest,
+    auth_user=Depends(get_authenticated_user)
+):
+    verified_email = auth_user.email
+
+    if req.email.lower() != verified_email.lower():
+        raise HTTPException(
+            status_code=403,
+            detail="Account email mismatch"
+        )
 
     if not KIE_API_KEY:
         raise HTTPException(
@@ -845,7 +980,7 @@ async def generate_image_kie(req: NanoBananaRequest):
             detail="KIE_API_KEY is missing"
         )
 
-    if get_user_credits(req.email) < 1:
+    if get_user_credits(verified_email) < 1:
         raise HTTPException(
             status_code=402,
             detail="Insufficient credits"
@@ -937,7 +1072,6 @@ async def generate_image_kie(req: NanoBananaRequest):
             # CHECK TASK STATUS
 
             for attempt in range(60):
-
                 await asyncio.sleep(3)
 
                 status_response = await client.get(
@@ -962,7 +1096,6 @@ async def generate_image_kie(req: NanoBananaRequest):
                 # SUCCESS
 
                 if state == "success":
-
                     result_json = task_data.get(
                         "resultJson", {}
                     )
@@ -981,7 +1114,7 @@ async def generate_image_kie(req: NanoBananaRequest):
                         )
 
                     remaining = deduct_credits(
-                        req.email,
+                        verified_email,
                         1
                     )
 
@@ -1021,7 +1154,17 @@ async def generate_image_kie(req: NanoBananaRequest):
 # REPLICATE VIDEO GENERATION
 
 @app.post("/generate-video")
-def generate_video(req: VideoGenerateRequest):
+def generate_video(
+    req: VideoGenerateRequest,
+    auth_user=Depends(get_authenticated_user)
+):
+    verified_email = auth_user.email
+
+    if req.email.lower() != verified_email.lower():
+        raise HTTPException(
+            status_code=403,
+            detail="Account email mismatch"
+        )
 
     if not REPLICATE_API_TOKEN:
         raise HTTPException(
@@ -1029,7 +1172,7 @@ def generate_video(req: VideoGenerateRequest):
             detail="REPLICATE_API_TOKEN is missing"
         )
 
-    if get_user_credits(req.email) < 5:
+    if get_user_credits(verified_email) < 5:
         raise HTTPException(
             status_code=402,
             detail="Insufficient credits (5 required)"
@@ -1044,7 +1187,11 @@ def generate_video(req: VideoGenerateRequest):
         )
 
         video_url = extract_media_url(output)
-        remaining = deduct_credits(req.email, 5)
+
+        remaining = deduct_credits(
+            verified_email,
+            5
+        )
 
         return {
             "video_url": video_url,
