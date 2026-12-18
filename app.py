@@ -713,3 +713,117 @@ def generate_video(req: VideoGenerateRequest, auth_user=Depends(get_authenticate
     except Exception as exc:
         print(f"Replicate video error: {type(exc).__name__}: {exc}")
         raise HTTPException(status_code=502, detail="Video generation failed. Check backend logs.")
+
+
+# ---------------- NOTIFICATIONS ----------------
+
+@app.get("/notifications")
+def get_notifications(auth_user=Depends(get_authenticated_user)):
+    email = str(auth_user.email).lower()
+
+    try:
+        db = get_supabase()
+        result = (
+            db.table("notifications")
+            .select("*")
+            .eq("user_email", email)
+            .order("created_at", desc=True)
+            .limit(50)
+            .execute()
+        )
+
+        unread = sum(
+            1 for item in result.data if not item.get("is_read", False)
+        )
+
+        return {
+            "success": True,
+            "notifications": result.data,
+            "unread_count": unread
+        }
+    except Exception as exc:
+        print(f"Get notifications error: {type(exc).__name__}: {exc}")
+        raise HTTPException(status_code=500, detail="Could not load notifications")
+
+
+@app.put("/notifications/{notification_id}/read")
+def mark_notification_read(
+    notification_id: str,
+    auth_user=Depends(get_authenticated_user)
+):
+    email = str(auth_user.email).lower()
+
+    try:
+        db = get_supabase()
+        result = (
+            db.table("notifications")
+            .update({"is_read": True})
+            .eq("id", notification_id)
+            .eq("user_email", email)
+            .execute()
+        )
+
+        if not result.data:
+            raise HTTPException(status_code=404, detail="Notification not found")
+
+        return {"success": True, "message": "Notification marked as read"}
+
+    except HTTPException:
+        raise
+    except Exception as exc:
+        print(f"Mark notification error: {type(exc).__name__}: {exc}")
+        raise HTTPException(status_code=500, detail="Could not update notification")
+
+
+@app.post("/admin/notifications")
+def admin_send_notification(
+    req: AdminNotificationRequest,
+    background_tasks: BackgroundTasks,
+    auth_user=Depends(get_authenticated_user)
+):
+    admin_email = str(auth_user.email).lower()
+
+    if admin_email not in ADMIN_EMAILS:
+        raise HTTPException(status_code=403, detail="Admin access required")
+
+    db = get_supabase()
+
+    try:
+        if req.user_email:
+            recipients = [str(req.user_email).lower()]
+        else:
+            users = db.table("users").select("email").execute()
+            recipients = list({
+                str(user["email"]).lower()
+                for user in users.data
+                if user.get("email")
+            })
+
+        if not recipients:
+            raise HTTPException(status_code=404, detail="No users found")
+
+        sent_count = 0
+
+        for email in recipients:
+            create_notification(
+                email=email,
+                title=req.title,
+                message=req.message,
+                notification_type=req.type,
+                send_email=req.send_email,
+                background_tasks=background_tasks
+            )
+            sent_count += 1
+
+        return {
+            "success": True,
+            "message": "Notifications created",
+            "recipient_count": sent_count,
+            "email_requested": req.send_email
+        }
+
+    except HTTPException:
+        raise
+    except Exception as exc:
+        print(f"Admin notification error: {type(exc).__name__}: {exc}")
+        raise HTTPException(status_code=500, detail="Could not send notifications")
