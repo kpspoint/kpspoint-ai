@@ -47,6 +47,20 @@ REPLICATE_API_TOKEN = os.getenv("REPLICATE_API_TOKEN")
 KIE_API_KEY = os.getenv("KIE_API_KEY")
 SUPABASE_URL = os.getenv("SUPABASE_URL")
 SUPABASE_KEY = os.getenv("SUPABASE_KEY")
+# ---------------- EMAIL CONFIG ----------------
+
+SMTP_HOST = os.getenv("SMTP_HOST", "smtpout.secureserver.net")
+SMTP_PORT = int(os.getenv("SMTP_PORT", "465"))
+SMTP_USERNAME = os.getenv("SMTP_USERNAME")
+SMTP_PASSWORD = os.getenv("SMTP_PASSWORD")
+SMTP_FROM_EMAIL = os.getenv("SMTP_FROM_EMAIL", "info@kpspoint.com")
+SMTP_FROM_NAME = os.getenv("SMTP_FROM_NAME", "KPS POINT AI Studio")
+
+ADMIN_EMAILS = {
+    e.strip().lower()
+    for e in os.getenv("ADMIN_EMAILS", "").split(",")
+    if e.strip()
+}
 
 GEMINI_MODEL_NAME = os.getenv("GEMINI_MODEL_NAME", "gemini-3.5-flash-lite")
 ALLOWED_GEMINI_MODELS = {"gemini-3.5-flash-lite", "gemini-3.8-flash"}
@@ -294,8 +308,8 @@ def check_credits(req: EmailRequest, auth_user=Depends(get_authenticated_user)):
         "credits": get_user_credits(email),
         "recharge": {
             "price_inr": 100,
-            "credits_added": 10,
-            "upi_id": "shoukathali.kalathingalpalliyali@federal",
+            "credits_added": 100,
+            "upi_id": "kalathingalpalliyali@federal",
             "paypal_url": "https://paypal.me/kpyard",
             "whatsapp": "+91 88487 03120",
             "qr_base64_png": generate_upi_qr_base64(),
