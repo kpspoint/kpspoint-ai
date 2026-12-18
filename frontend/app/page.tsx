@@ -690,8 +690,18 @@ export default function Home() {
         formData.append("file", attachedFile);
       }
 
+          const { data: sessionData, error: sessionError } =
+        await supabase.auth.getSession();
+
+      if (sessionError || !sessionData.session?.access_token) {
+        throw new Error("Authentication required. Please login again.");
+      }
+
       const response = await fetch(`${API_URL}/chat`, {
         method: "POST",
+        headers: {
+          Authorization: `Bearer ${sessionData.session.access_token}`,
+        },
         body: formData,
       });
 
