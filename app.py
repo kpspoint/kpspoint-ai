@@ -361,37 +361,6 @@ def get_conversation_messages(
             detail="Messages error"
         )
 
-    verified_email = auth_user.email
-
-    if email.lower() != verified_email.lower():
-        raise HTTPException(
-            status_code=403,
-            detail="Account email mismatch"
-        )
-
-    db = get_supabase()
-
-    try:
-        response = (
-            db.table("chat_conversations")
-            .select("id,title,summary,created_at,updated_at")
-            .eq("user_email", verified_email)
-            .order("updated_at", desc=True)
-            .limit(50)
-            .execute()
-        )
-
-        return {
-            "success": True,
-            "conversations": response.data or []
-        }
-
-    except Exception:
-        raise HTTPException(
-            status_code=500,
-            detail="Chat history error"
-        )
-
 # LONG-TERM MEMORY API
 
 @app.get("/memory")
