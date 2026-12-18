@@ -363,15 +363,27 @@ def get_conversation_messages(
 
 # LONG-TERM MEMORY API
 
+
 @app.get("/memory")
-def get_user_memory(email: EmailStr):
+def get_user_memory(
+    email: EmailStr,
+    auth_user = Depends(get_authenticated_user)
+):
+    verified_email = auth_user.email
+
+    if email.lower() != verified_email.lower():
+        raise HTTPException(
+            status_code=403,
+            detail="Account email mismatch"
+        )
+
     db = get_supabase()
 
     try:
         response = (
             db.table("user_memories")
             .select("memory_text,updated_at")
-            .eq("user_email", str(email))
+            .eq("user_email", verified_email)
             .limit(1)
             .execute()
         )
@@ -387,11 +399,12 @@ def get_user_memory(email: EmailStr):
             "memory": memory
         }
 
-    except Exception as e:
+    except Exception:
         raise HTTPException(
             status_code=500,
-            detail=f"Memory read error: {e}"
+            detail="Memory read error"
         )
+
 
 
 @app.put("/memory")
