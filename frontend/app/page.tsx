@@ -1,30 +1,1141 @@
-type ThemeMode = "dark" | "aurora" | "light";
+"use client";
 
-const [theme, setTheme] = useState<ThemeMode>("aurora");
+import { useEffect, useRef, useState } from "react";
+import Image from "next/image";
+import {
+  MessageSquare,
+  Image as ImageIcon,
+  Video,
+  Music,
+  LayoutDashboard,
+  Menu,
+  X,
+  LogOut,
+  Mic,
+  Camera,
+  Send,
+  Paperclip,
+  FileText,
+  Sparkles,
+  Plus,
+  Loader2,
+  Trash2,
+  Volume2,
+  Copy,
+  Check,
+  Coins,
+} from "lucide-react";
+import { supabase } from "@/lib/supabase";
 
-const themeStyles = {
-  dark: {
-    shell: "bg-[#080b12] text-white",
-    sidebar: "border-white/[0.07] bg-[#0d131d]",
-    header: "border-white/[0.07] bg-[#080b12]/90",
-    surface: "border-white/[0.08] bg-[#121824]",
-    muted: "text-slate-400",
-    inputWrap: "border-white/[0.09] bg-[#121824]/95",
-  },
-  aurora: {
-    shell: "bg-[#070a14] text-slate-100",
-    sidebar: "border-cyan-400/10 bg-[#0b1120]/95",
-    header: "border-cyan-400/10 bg-[#070a14]/85",
-    surface: "border-white/10 bg-[#10192d]/85",
-    muted: "text-slate-300/75",
-    inputWrap: "border-cyan-400/20 bg-[#0e1629]/90 shadow-cyan-950/30",
-  },
-  light: {
-    shell: "bg-[#f4f7fb] text-slate-900",
-    sidebar: "border-slate-200 bg-white",
-    header: "border-slate-200 bg-white/90",
-    surface: "border-slate-200 bg-white",
-    muted: "text-slate-600",
-    inputWrap: "border-slate-300 bg-white shadow-slate-200/70",
-  },
-}[theme];
+const API_URL = "https://api.kpspoint.com";
+
+type ThemeMode = "aurora" | "dark" | "light";
+type ChatMessage = { role: "user" | "assistant"; content: string };
+
+const tools = [
+  { name: "AI Chat", icon: MessageSquare, description: "Chat with AI and explore ideas." },
+  { name: "Image Studio", icon: ImageIcon, description: "Create beautiful AI images." },
+  { name: "Video Studio", icon: Video, description: "Bring your ideas to life." },
+  { name: "Music Studio", icon: Music, description: "Explore AI music creation." },
+];
+
+const speechLangMap: Record<string, string> = {
+  Malayalam: "ml-IN",
+  English: "en-US",
+  Hindi: "hi-IN",
+  Arabic: "ar-SA",
+  Urdu: "ur-PK",
+};
+
+export default function Home() {
+  const [user, setUser] = useState<any>(null);
+  const [checkingSession, setCheckingSession] = useState(true);
+  const [activeTool, setActiveTool] = useState("AI Chat");
+  const [sidebarOpen, setSidebarOpen] = useState(false);
+
+  const [theme, setTheme] = useState<ThemeMode>("aurora");
+  const [language, setLanguage] = useState("English");
+  const [credits, setCredits] = useState<number | null>(null);
+
+  // Chat state
+  const [prompt, setPrompt] = useState("");
+  const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
+  const [chatLoading, setChatLoading] = useState(false);
+  const [attachedFile, setAttachedFile] = useState<File | null>(null);
+  const [isListening, setIsListening] = useState(false);
+  const [copiedIndex, setCopiedIndex] = useState<number | null>(null);
+
+  // Image Studio state
+  const [imagePrompt, setImagePrompt] = useState("");
+  const [imageResolution, setImageResolution] = useState<"1K" | "2K">("1K");
+  const [aspectRatio, setAspectRatio] = useState<"1:1" | "16:9" | "9:16">("1:1");
+  const [generatedImage, setGeneratedImage] = useState("");
+  const [generatingImage, setGeneratingImage] = useState(false);
+
+  // Feedback
+  const [error, setError] = useState("");
+  const [statusMessage, setStatusMessage] = useState("");
+
+  // Email OTP modal states
+  const [showLoginModal, setShowLoginModal] = useState(false);
+  const [loginEmail, setLoginEmail] = useState("");
+  const [loginOtp, setLoginOtp] = useState("");
+  const [otpSent, setOtpSent] = useState(false);
+  const [loginLoading, setLoginLoading] = useState(false);
+  const [loginError, setLoginError] = useState("");
+
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const cameraInputRef = useRef<HTMLInputElement>(null);
+  const chatInputRef = useRef<HTMLInputElement>(null);
+  const chatEndRef = useRef<HTMLDivElement>(null);
+
+  const translations: Record<string, Record<string, string>> = {
+    Malayalam: {
+      chat: "AI ചാറ്റ്",
+      image: "ഇമേജ് സ്റ്റുഡിയോ",
+      video: "വീഡിയോ സ്റ്റുഡിയോ",
+      music: "മ്യൂസിക് സ്റ്റുഡിയോ",
+      history: "ചാറ്റ് ചരിത്രം",
+      newChat: "പുതിയ ചാറ്റ്",
+      dashboard: "ഡാഷ്ബോർഡ്",
+      logout: "ലോഗ് ഔട്ട്",
+      credits: "ക്രെഡിറ്റുകൾ",
+      welcome: "KPS POINT AI-ലേക്ക് സ്വാഗതം",
+      ask: "എന്താണ് ചോദിക്കേണ്ടത്?",
+      placeholder: "നിങ്ങളുടെ ചോദ്യം ഇവിടെ എഴുതുക...",
+      thinking: "AI ചിന്തിക്കുന്നു...",
+      noChats: "മുൻ ചാറ്റുകൾ ഒന്നുമില്ല.",
+      attach: "ഫയൽ ചേർക്കുക",
+      camera: "ക്യാമറ",
+      voice: "വോയ്സ് ഇൻപുട്ട്",
+      send: "സന്ദേശം അയക്കുക",
+      generateImage: "ചിത്രം നിർമ്മിക്കുക",
+      generatingImage: "ചിത്രം തയ്യാറാക്കുന്നു...",
+    },
+    English: {
+      chat: "AI Chat",
+      image: "Image Studio",
+      video: "Video Studio",
+      music: "Music Studio",
+      history: "Chat History",
+      newChat: "New Chat",
+      dashboard: "Dashboard",
+      logout: "Logout",
+      credits: "Credits",
+      welcome: "Welcome to KPS POINT AI",
+      ask: "What would you like to ask?",
+      placeholder: "Type your question here...",
+      thinking: "AI is thinking...",
+      noChats: "No previous chats yet.",
+      attach: "Attach file",
+      camera: "Camera",
+      voice: "Voice input",
+      send: "Send message",
+      generateImage: "Generate Image",
+      generatingImage: "Generating image...",
+    },
+    Hindi: {
+      chat: "AI चैट",
+      image: "इमेज स्टूडियो",
+      video: "वीडियो स्टूडियो",
+      music: "म्यूजिक स्टूडियो",
+      history: "चैट इतिहास",
+      newChat: "नई चैट",
+      dashboard: "डैशबोर्ड",
+      logout: "लॉग आउट",
+      credits: "क्रेडिट",
+      welcome: "KPS POINT AI में आपका स्वागत है",
+      ask: "आप क्या पूछना चाहेंगे?",
+      placeholder: "अपना सवाल यहां लिखें...",
+      thinking: "AI सोच रहा है...",
+      noChats: "अभी तक कोई पिछली चैट नहीं है।",
+      attach: "फाइल जोड़ें",
+      camera: "कैमरा",
+      voice: "वॉयस इनपुट",
+      send: "संदेश भेजें",
+      generateImage: "इमेज बनाएं",
+      generatingImage: "इमेज बनाई जा रही है...",
+    },
+    Arabic: {
+      chat: "محادثة الذكاء الاصطناعي",
+      image: "استوديو الصور",
+      video: "استوديو الفيديو",
+      music: "استوديو الموسيقى",
+      history: "سجل المحادثات",
+      newChat: "محادثة جديدة",
+      dashboard: "لوحة التحكم",
+      logout: "تسجيل الخروج",
+      credits: "الرصيد",
+      welcome: "مرحباً بك في KPS POINT AI",
+      ask: "ما الذي تريد أن تسأل عنه؟",
+      placeholder: "اكتب سؤالك هنا...",
+      thinking: "الذكاء الاصطناعي يفكر...",
+      noChats: "لا توجد محادثات سابقة.",
+      attach: "إرفاق ملف",
+      camera: "الكاميرا",
+      voice: "الإدخال الصوتي",
+      send: "إرسال الرسالة",
+      generateImage: "توليد صورة",
+      generatingImage: "جارٍ إنشاء الصورة...",
+    },
+    Urdu: {
+      chat: "اے آئی چیٹ",
+      image: "امیج اسٹوڈیو",
+      video: "ویڈیو اسٹوڈیو",
+      music: "میوزک اسٹوڈیو",
+      history: "چیٹ کی تاریخ",
+      newChat: "نئی چیٹ",
+      dashboard: "ڈیش بورڈ",
+      logout: "لاگ آؤٹ",
+      credits: "کریڈٹس",
+      welcome: "KPS POINT AI میں خوش آمدید",
+      ask: "آپ کیا پوچھنا چاہتے ہیں؟",
+      placeholder: "اپنا سوال یہاں لکھیں...",
+      thinking: "اے آئی سوچ رہا ہے...",
+      noChats: "ابھی کوئی سابقہ چیٹ نہیں ہے۔",
+      attach: "فائل منسلک کریں",
+      camera: "کیمرہ",
+      voice: "آواز سے ان پٹ",
+      send: "پیغام بھیجیں",
+      generateImage: "تصویر بنائیں",
+      generatingImage: "تصویر بن رہی ہے...",
+    },
+  };
+
+  const t = translations[language] || translations.English;
+
+  const ui = {
+    aurora: {
+      shell: "bg-[#070a14] text-slate-100",
+      sidebar: "border-cyan-400/10 bg-[#0b1120]/95",
+      header: "border-cyan-400/10 bg-[#070a14]/85",
+      surface: "border-white/10 bg-[#10192d]/85",
+      card: "border-white/10 bg-[#121c33]/85",
+      muted: "text-slate-400",
+      dock: "border-cyan-400/20 bg-[#0e1629]/95 shadow-cyan-950/30",
+      accentBtn: "from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500",
+      activeNav: "border-cyan-400/25 bg-cyan-500/10 text-cyan-200",
+      userBubble: "border-cyan-400/25 bg-gradient-to-br from-cyan-600/25 to-blue-600/15 text-white",
+    },
+    dark: {
+      shell: "bg-[#080b12] text-white",
+      sidebar: "border-white/[0.07] bg-[#0d131d]",
+      header: "border-white/[0.07] bg-[#080b12]/95",
+      surface: "border-white/10 bg-[#121824]",
+      card: "border-white/[0.08] bg-[#121824]",
+      muted: "text-slate-400",
+      dock: "border-white/[0.09] bg-[#121824]",
+      accentBtn: "from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500",
+      activeNav: "border-white/[0.08] bg-white/[0.08] text-white",
+      userBubble: "border-blue-500/25 bg-gradient-to-br from-blue-600/25 to-indigo-600/15 text-white",
+    },
+    light: {
+      shell: "bg-[#f4f7fb] text-slate-900",
+      sidebar: "border-slate-200 bg-white",
+      header: "border-slate-200 bg-white/90",
+      surface: "border-slate-200 bg-white text-slate-900",
+      card: "border-slate-200 bg-white text-slate-900",
+      muted: "text-slate-600",
+      dock: "border-slate-300 bg-white shadow-slate-200/70",
+      accentBtn: "from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500",
+      activeNav: "border-blue-200 bg-blue-50 text-blue-700",
+      userBubble: "border-blue-200 bg-blue-600 text-white",
+    },
+  }[theme];
+
+  const getToolLabel = (name: string) => {
+    if (name === "AI Chat") return t.chat;
+    if (name === "Image Studio") return t.image;
+    if (name === "Video Studio") return t.video;
+    if (name === "Music Studio") return t.music;
+    return name;
+  };
+
+  useEffect(() => {
+    let mounted = true;
+    supabase.auth.getSession().then(({ data: { session } }) => {
+      if (!mounted) return;
+      setUser(session?.user ?? null);
+      setCheckingSession(false);
+    });
+
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange((_event, session) => {
+      if (!mounted) return;
+      setUser(session?.user ?? null);
+      setCheckingSession(false);
+    });
+
+    return () => {
+      mounted = false;
+      subscription.unsubscribe();
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!user?.email) {
+      setCredits(null);
+      return;
+    }
+
+    let cancelled = false;
+    async function loadCredits() {
+      try {
+        const {
+          data: { session },
+        } = await supabase.auth.getSession();
+        if (!session?.access_token) return;
+
+        const res = await fetch(`${API_URL}/credits`, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${session.access_token}`,
+          },
+          body: JSON.stringify({ email: user.email }),
+        });
+
+        const data = await res.json().catch(() => ({}));
+        if (!cancelled && res.ok && typeof data.credits === "number") {
+          setCredits(data.credits);
+        }
+      } catch {
+        // Ignore transient credit fetch errors
+      }
+    }
+
+    loadCredits();
+    return () => {
+      cancelled = true;
+    };
+  }, [user]);
+
+  useEffect(() => {
+    chatEndRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
+  }, [chatMessages, chatLoading]);
+
+  const openLoginModal = () => {
+    setLoginError("");
+    setShowLoginModal(true);
+  };
+
+  const sendLoginOtp = async () => {
+    const cleanEmail = loginEmail.trim().toLowerCase();
+    if (!cleanEmail) {
+      setLoginError("Please enter your email address.");
+      return;
+    }
+    setLoginLoading(true);
+    setLoginError("");
+    try {
+      const { error: otpError } = await supabase.auth.signInWithOtp({
+        email: cleanEmail,
+        options: { shouldCreateUser: true },
+      });
+      if (otpError) throw otpError;
+      setLoginEmail(cleanEmail);
+      setOtpSent(true);
+    } catch (err: any) {
+      setLoginError(err?.message || "Unable to send OTP.");
+    } finally {
+      setLoginLoading(false);
+    }
+  };
+
+  const verifyLoginOtp = async () => {
+    const token = loginOtp.trim();
+    if (!token) {
+      setLoginError("Please enter the OTP from your email.");
+      return;
+    }
+    setLoginLoading(true);
+    setLoginError("");
+    try {
+      const { error: verifyError } = await supabase.auth.verifyOtp({
+        email: loginEmail.trim().toLowerCase(),
+        token,
+        type: "email",
+      });
+      if (verifyError) throw verifyError;
+      setShowLoginModal(false);
+      setOtpSent(false);
+      setLoginEmail("");
+      setLoginOtp("");
+    } catch (err: any) {
+      setLoginError(err?.message || "OTP verification failed.");
+    } finally {
+      setLoginLoading(false);
+    }
+  };
+
+  const startNewChat = () => {
+    setChatMessages([]);
+    setPrompt("");
+    setAttachedFile(null);
+    setError("");
+    setStatusMessage("");
+    setActiveTool("AI Chat");
+    setSidebarOpen(false);
+  };
+
+  const handleFileSelect = (file?: File) => {
+    if (!file) return;
+    if (!user?.email) {
+      openLoginModal();
+      return;
+    }
+    const allowedTypes = ["image/jpeg", "image/png", "image/webp", "application/pdf"];
+    if (!allowedTypes.includes(file.type)) {
+      setError("Please attach a JPG, PNG, WebP image or PDF file.");
+      return;
+    }
+    if (file.size > 20 * 1024 * 1024) {
+      setError("File size must be less than 20 MB.");
+      return;
+    }
+    setError("");
+    setAttachedFile(file);
+  };
+
+  const startVoiceInput = () => {
+    if (!user?.email) {
+      openLoginModal();
+      return;
+    }
+    const w = window as any;
+    const SpeechRecognition = w.SpeechRecognition || w.webkitSpeechRecognition;
+    if (!SpeechRecognition) {
+      setError("Voice input is not supported in this browser. Please use Chrome.");
+      return;
+    }
+    const recognition = new SpeechRecognition();
+    recognition.lang = speechLangMap[language] || "en-US";
+    recognition.interimResults = false;
+    recognition.continuous = false;
+    recognition.onstart = () => {
+      setIsListening(true);
+      setError("");
+    };
+    recognition.onresult = (event: any) => {
+      const transcript = event.results?.[0]?.[0]?.transcript || "";
+      if (transcript) {
+        setPrompt((prev) => (prev ? `${prev} ${transcript}` : transcript));
+      }
+    };
+    recognition.onerror = () => {
+      setError("Voice input failed. Please try again.");
+      setIsListening(false);
+    };
+    recognition.onend = () => setIsListening(false);
+    recognition.start();
+  };
+
+  const speakText = (content: string) => {
+    if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
+    window.speechSynthesis.cancel();
+    const utterance = new SpeechSynthesisUtterance(content);
+    utterance.lang = speechLangMap[language] || "en-US";
+    window.speechSynthesis.speak(utterance);
+  };
+
+  const copyText = async (content: string, index: number) => {
+    try {
+      await navigator.clipboard.writeText(content);
+      setCopiedIndex(index);
+      setTimeout(() => setCopiedIndex(null), 1500);
+    } catch {
+      // Ignore clipboard permission errors
+    }
+  };
+
+  const handleSendChat = async () => {
+    if ((!prompt.trim() && !attachedFile) || chatLoading) return;
+    if (!user?.email) {
+      openLoginModal();
+      return;
+    }
+
+    const currentPrompt = prompt.trim();
+    const currentFile = attachedFile;
+    setError("");
+    setStatusMessage("");
+    setChatLoading(true);
+    setChatMessages((prev) => [
+      ...prev,
+      {
+        role: "user",
+        content: currentPrompt || (currentFile ? `Attached file: ${currentFile.name}` : ""),
+      },
+    ]);
+    setPrompt("");
+    setAttachedFile(null);
+
+    try {
+      const {
+        data: { session },
+      } = await supabase.auth.getSession();
+      if (!session?.access_token || !session.user.email) {
+        setUser(null);
+        openLoginModal();
+        throw new Error("Your session has expired. Please login again.");
+      }
+
+      const formData = new FormData();
+      formData.append(
+        "prompt",
+        currentPrompt || "Please analyze the attached file and explain its contents."
+      );
+      formData.append("email", session.user.email);
+      formData.append("language", language);
+      if (currentFile) formData.append("file", currentFile);
+
+      const response = await fetch(`${API_URL}/chat`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${session.access_token}` },
+        body: formData,
+      });
+
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        const detail = typeof data.detail === "string" ? data.detail : data.message;
+        throw new Error(detail || "AI request failed.");
+      }
+
+      const reply =
+        data.reply || data.response || data.answer || data.message || "AI response received.";
+      setChatMessages((prev) => [...prev, { role: "assistant", content: String(reply) }]);
+
+      if (typeof data.remaining_credits === "number") {
+        setCredits(data.remaining_credits);
+      }
+    } catch (err: any) {
+      setError(err?.message || "Something went wrong.");
+      setChatMessages((prev) => [
+        ...prev,
+        {
+          role: "assistant",
+          content: "Sorry, I could not complete your request. Please try again.",
+        },
+      ]);
+    } finally {
+      setChatLoading(false);
+      chatInputRef.current?.focus();
+    }
+  };
+
+  const handleGenerateImage = async () => {
+    if (!imagePrompt.trim() || generatingImage) return;
+    if (!user?.email) {
+      openLoginModal();
+      return;
+    }
+
+    setGeneratingImage(true);
+    setError("");
+    setStatusMessage("");
+    setGeneratedImage("");
+
+    try {
+      const {
+        data: { session },
+      } = await supabase.auth.getSession();
+
+      const headers: Record<string, string> = {
+        "Content-Type": "application/json",
+      };
+      if (session?.access_token) {
+        headers.Authorization = `Bearer ${session.access_token}`;
+      }
+
+      const res = await fetch(`${API_URL}/generate-image-kie`, {
+        method: "POST",
+        headers,
+        body: JSON.stringify({
+          email: user.email,
+          prompt: imagePrompt.trim(),
+          resolution: imageResolution,
+          aspect_ratio: aspectRatio,
+          background: "auto",
+        }),
+      });
+
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || data.success === false || !data.image_url) {
+        throw new Error(data.detail || "Image generation failed.");
+      }
+
+      setGeneratedImage(data.image_url);
+      if (typeof data.remaining_credits === "number") {
+        setCredits(data.remaining_credits);
+      }
+      setStatusMessage("Image generated successfully.");
+    } catch (err: any) {
+      setError(err?.message || "Unable to generate image.");
+    } finally {
+      setGeneratingImage(false);
+    }
+  };
+
+  if (checkingSession) {
+    return (
+      <main className="flex h-screen items-center justify-center bg-[#070a14] text-white">
+        <Loader2 className="animate-spin text-cyan-400" size={32} />
+      </main>
+    );
+  }
+
+  return (
+    <main
+      dir={language === "Arabic" || language === "Urdu" ? "rtl" : "ltr"}
+      className={`h-screen w-screen overflow-hidden ${ui.shell}`}
+    >
+      <div className="flex h-full w-full overflow-hidden">
+        {sidebarOpen && (
+          <button
+            aria-label="Close menu"
+            onClick={() => setSidebarOpen(false)}
+            className="fixed inset-0 z-40 bg-black/70 backdrop-blur-sm lg:hidden"
+          />
+        )}
+
+        {/* SIDEBAR */}
+        <aside
+          className={`fixed inset-y-0 left-0 z-50 flex w-[270px] flex-col border-r transition-transform duration-300 lg:static lg:translate-x-0 ${
+            ui.sidebar
+          } ${sidebarOpen ? "translate-x-0" : "-translate-x-full"}`}
+        >
+          <div className="flex h-20 flex-shrink-0 items-center justify-between border-b border-white/10 px-5">
+            <Image
+              src="/kpspoint-logo.png"
+              alt="KPS POINT"
+              width={160}
+              height={72}
+              priority
+              className="h-auto max-h-12 w-auto object-contain"
+            />
+            <button
+              onClick={() => setSidebarOpen(false)}
+              className={`rounded-lg p-2 lg:hidden ${ui.muted}`}
+              aria-label="Close menu"
+            >
+              <X size={20} />
+            </button>
+          </div>
+
+          <div className="flex-shrink-0 px-4 pt-5">
+            <button
+              onClick={() => {
+                setActiveTool("AI Chat");
+                setSidebarOpen(false);
+              }}
+              className={`mb-2 flex w-full items-center gap-3 rounded-xl border px-3 py-3 text-sm font-medium transition ${ui.activeNav}`}
+            >
+              <LayoutDashboard size={18} />
+              {t.dashboard}
+            </button>
+
+            <nav className="mt-2 space-y-1">
+              {tools.map((tool) => {
+                const Icon = tool.icon;
+                const selected = activeTool === tool.name;
+                return (
+                  <button
+                    key={tool.name}
+                    onClick={() => {
+                      setActiveTool(tool.name);
+                      setSidebarOpen(false);
+                      setError("");
+                      setStatusMessage("");
+                    }}
+                    className={`flex w-full items-center gap-3 rounded-xl border px-3 py-3 text-sm transition ${
+                      selected
+                        ? ui.activeNav
+                        : `border-transparent ${ui.muted} hover:bg-white/5`
+                    }`}
+                  >
+                    <Icon size={18} />
+                    {getToolLabel(tool.name)}
+                  </button>
+                );
+              })}
+            </nav>
+          </div>
+
+          <div className="flex-1 overflow-y-auto px-4 pt-5">
+            <div className="mb-3 flex items-center justify-between">
+              <p className={`px-2 text-[10px] font-semibold uppercase tracking-[2px] ${ui.muted}`}>
+                {t.history}
+              </p>
+              <button
+                type="button"
+                onClick={startNewChat}
+                className="flex items-center gap-1 rounded-lg bg-cyan-500/10 px-2.5 py-1.5 text-xs text-cyan-300 transition hover:bg-cyan-500/20"
+              >
+                <Plus size={14} />
+                {t.newChat}
+              </button>
+            </div>
+            {chatMessages.length === 0 ? (
+              <p className={`px-2 text-xs ${ui.muted}`}>{t.noChats}</p>
+            ) : (
+              <button
+                onClick={() => setActiveTool("AI Chat")}
+                className="flex w-full items-center gap-2 rounded-lg bg-cyan-500/10 px-3 py-2.5 text-left text-xs text-cyan-300"
+              >
+                <MessageSquare size={15} />
+                <span className="truncate">Current Chat</span>
+              </button>
+            )}
+          </div>
+
+          <div className="flex-shrink-0 border-t border-white/10 p-4">
+            {user ? (
+              <div className="flex items-center justify-between">
+                <span className="max-w-[175px] truncate text-xs" title={user.email}>
+                  {user.email}
+                </span>
+                <button
+                  onClick={() => supabase.auth.signOut()}
+                  className="rounded p-1.5 text-slate-400 transition hover:text-red-400"
+                  title={t.logout}
+                >
+                  <LogOut size={16} />
+                </button>
+              </div>
+            ) : (
+              <button
+                onClick={openLoginModal}
+                className={`w-full rounded-xl border py-2.5 text-xs font-medium ${ui.surface}`}
+              >
+                Login with Email
+              </button>
+            )}
+          </div>
+        </aside>
+
+        {/* MAIN AREA */}
+        <div className="flex h-full flex-1 flex-col overflow-hidden">
+          <header
+            className={`flex h-20 flex-shrink-0 items-center justify-between border-b px-4 backdrop-blur-xl sm:px-6 ${ui.header}`}
+          >
+            <div className="flex items-center gap-3">
+              <button
+                onClick={() => setSidebarOpen(true)}
+                className={`rounded-lg p-2 lg:hidden ${ui.muted}`}
+                aria-label="Open menu"
+              >
+                <Menu size={20} />
+              </button>
+              <div>
+                <h1 className="text-base font-semibold sm:text-lg">{getToolLabel(activeTool)}</h1>
+                <p className={`hidden text-[11px] sm:block ${ui.muted}`}>
+                  KPS POINT AI Studio
+                </p>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2 sm:gap-3">
+              {user && credits !== null && (
+                <div className={`flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs ${ui.surface}`}>
+                  <Coins size={14} className="text-amber-400" />
+                  <span>{credits}</span>
+                </div>
+              )}
+
+              <select
+                value={theme}
+                onChange={(e) => setTheme(e.target.value as ThemeMode)}
+                aria-label="Theme"
+                className={`rounded-lg border px-2.5 py-2 text-xs outline-none ${ui.surface}`}
+              >
+                <option value="aurora">Aurora Dark</option>
+                <option value="dark">Obsidian</option>
+                <option value="light">Light</option>
+              </select>
+
+              <select
+                value={language}
+                onChange={(e) => setLanguage(e.target.value)}
+                aria-label="Language"
+                className={`rounded-lg border px-2.5 py-2 text-xs outline-none ${ui.surface}`}
+              >
+                <option value="English">English</option>
+                <option value="Malayalam">മലയാളം</option>
+                <option value="Hindi">हिन्दी</option>
+                <option value="Arabic">العربية</option>
+                <option value="Urdu">اردو</option>
+              </select>
+            </div>
+          </header>
+
+          <div className="relative flex flex-1 flex-col justify-between overflow-y-auto p-4 sm:p-6">
+            {theme !== "light" && (
+              <div className="pointer-events-none absolute inset-0 overflow-hidden">
+                <div className="absolute -left-24 top-10 h-72 w-72 rounded-full bg-cyan-500/10 blur-[120px]" />
+                <div className="absolute -right-24 bottom-16 h-72 w-72 rounded-full bg-indigo-500/10 blur-[120px]" />
+              </div>
+            )}
+
+            <div className="relative mx-auto w-full max-w-3xl">
+              {activeTool === "AI Chat" && (
+                <div className="space-y-5">
+                  {chatMessages.length === 0 && (
+                    <div className="py-10 text-center sm:py-14">
+                      <div className={`mx-auto mb-5 flex h-16 w-16 items-center justify-center rounded-2xl border shadow-lg ${ui.card}`}>
+                        <Image
+                          src="/kpspoint-logo.png"
+                          alt="KPS POINT"
+                          width={48}
+                          height={48}
+                          className="h-12 w-12 object-contain"
+                        />
+                      </div>
+                      <h2 className="mb-2 text-2xl font-bold tracking-tight">{t.welcome}</h2>
+                      <p className={`text-sm ${ui.muted}`}>{t.ask}</p>
+                      {!user && (
+                        <button
+                          onClick={openLoginModal}
+                          className={`mt-5 rounded-xl bg-gradient-to-r px-5 py-2.5 text-sm font-medium text-white ${ui.accentBtn}`}
+                        >
+                          Login to use AI
+                        </button>
+                      )}
+                    </div>
+                  )}
+
+                  {chatMessages.map((msg, index) => (
+                    <div
+                      key={index}
+                      className={`flex ${msg.role === "user" ? "justify-end" : "justify-start"}`}
+                    >
+                      <div
+                        className={`max-w-[90%] rounded-2xl border p-4 text-sm leading-7 sm:max-w-[85%] ${
+                          msg.role === "user"
+                            ? `rounded-br-md ${ui.userBubble}`
+                            : `rounded-bl-md ${ui.card}`
+                        }`}
+                      >
+                        {msg.role === "assistant" && (
+                          <div className="mb-2 flex items-center justify-between gap-3 text-xs font-medium text-cyan-400">
+                            <span className="flex items-center gap-1.5">
+                              <Sparkles size={14} />
+                              KPS POINT AI
+                            </span>
+                            <span className="flex items-center gap-1">
+                              <button
+                                type="button"
+                                onClick={() => speakText(msg.content)}
+                                className="rounded p-1 hover:bg-white/10"
+                                title="Listen"
+                              >
+                                <Volume2 size={14} />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => copyText(msg.content, index)}
+                                className="rounded p-1 hover:bg-white/10"
+                                title="Copy"
+                              >
+                                {copiedIndex === index ? <Check size={14} /> : <Copy size={14} />}
+                              </button>
+                            </span>
+                          </div>
+                        )}
+                        <p className="whitespace-pre-wrap break-words">{msg.content}</p>
+                      </div>
+                    </div>
+                  ))}
+
+                  {chatLoading && (
+                    <div className="flex justify-start">
+                      <div className={`flex items-center gap-3 rounded-2xl border px-4 py-3 text-sm ${ui.card} ${ui.muted}`}>
+                        <Loader2 size={17} className="animate-spin text-cyan-400" />
+                        {t.thinking}
+                      </div>
+                    </div>
+                  )}
+                  <div ref={chatEndRef} />
+                </div>
+              )}
+
+              {activeTool === "Image Studio" && (
+                <div className={`space-y-4 rounded-2xl border p-5 sm:p-6 ${ui.card}`}>
+                  <h2 className="text-xl font-bold">{t.image}</h2>
+                  <textarea
+                    rows={3}
+                    value={imagePrompt}
+                    onChange={(e) => setImagePrompt(e.target.value)}
+                    placeholder="Describe the image you want to generate..."
+                    className={`w-full rounded-xl border p-3.5 text-sm outline-none ${ui.surface}`}
+                  />
+                  <div className="flex flex-wrap gap-3">
+                    <select
+                      value={imageResolution}
+                      onChange={(e) => setImageResolution(e.target.value as "1K" | "2K")}
+                      className={`rounded-xl border px-3 py-2 text-xs outline-none ${ui.surface}`}
+                    >
+                      <option value="1K">1K</option>
+                      <option value="2K">2K</option>
+                    </select>
+                    <select
+                      value={aspectRatio}
+                      onChange={(e) => setAspectRatio(e.target.value as "1:1" | "16:9" | "9:16")}
+                      className={`rounded-xl border px-3 py-2 text-xs outline-none ${ui.surface}`}
+                    >
+                      <option value="1:1">1:1 Square</option>
+                      <option value="16:9">16:9 Landscape</option>
+                      <option value="9:16">9:16 Portrait</option>
+                    </select>
+                    <button
+                      type="button"
+                      onClick={handleGenerateImage}
+                      disabled={generatingImage || !imagePrompt.trim()}
+                      className={`ml-auto flex items-center gap-2 rounded-xl bg-gradient-to-r px-5 py-2.5 text-sm font-semibold text-white disabled:opacity-50 ${ui.accentBtn}`}
+                    >
+                      {generatingImage && <Loader2 size={16} className="animate-spin" />}
+                      {generatingImage ? t.generatingImage : t.generateImage}
+                    </button>
+                  </div>
+                  {generatedImage && (
+                    <div className="overflow-hidden rounded-xl border border-white/10">
+                      <img src={generatedImage} alt="Generated AI" className="h-auto w-full object-cover" />
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {activeTool === "Video Studio" && (
+                <div className={`space-y-3 rounded-2xl border p-8 text-center ${ui.card}`}>
+                  <Video size={36} className="mx-auto text-cyan-400" />
+                  <h2 className="text-xl font-bold">{t.video}</h2>
+                  <p className={`text-sm ${ui.muted}`}>Video generation endpoint will connect here.</p>
+                </div>
+              )}
+
+              {activeTool === "Music Studio" && (
+                <div className={`space-y-3 rounded-2xl border p-8 text-center ${ui.card}`}>
+                  <Music size={36} className="mx-auto text-indigo-400" />
+                  <h2 className="text-xl font-bold">{t.music}</h2>
+                  <p className={`text-sm ${ui.muted}`}>Music generation endpoint will connect here.</p>
+                </div>
+              )}
+
+              {statusMessage && (
+                <div className="mt-4 rounded-xl border border-emerald-500/25 bg-emerald-500/10 px-4 py-3 text-sm text-emerald-300">
+                  {statusMessage}
+                </div>
+              )}
+              {error && (
+                <div className="mt-4 rounded-xl border border-red-500/25 bg-red-500/10 px-4 py-3 text-sm text-red-300">
+                  {error}
+                </div>
+              )}
+            </div>
+
+            {activeTool === "AI Chat" && (
+              <div className="relative mx-auto w-full max-w-3xl pb-2 pt-4">
+                {attachedFile && (
+                  <div className={`mb-2 flex items-center justify-between rounded-xl border px-3 py-2.5 ${ui.card}`}>
+                    <div className="flex min-w-0 items-center gap-2">
+                      {attachedFile.type === "application/pdf" ? (
+                        <FileText size={18} className="flex-shrink-0 text-red-400" />
+                      ) : (
+                        <ImageIcon size={18} className="flex-shrink-0 text-cyan-400" />
+                      )}
+                      <span className="truncate text-xs">{attachedFile.name}</span>
+                      <span className={`flex-shrink-0 text-[10px] ${ui.muted}`}>
+                        {(attachedFile.size / 1024 / 1024).toFixed(2)} MB
+                      </span>
+                    </div>
+                    <button
+                      onClick={() => setAttachedFile(null)}
+                      className="ml-2 rounded-lg p-1.5 text-slate-400 hover:bg-red-500/10 hover:text-red-400"
+                      title="Remove attachment"
+                    >
+                      <Trash2 size={15} />
+                    </button>
+                  </div>
+                )}
+
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp,application/pdf"
+                  className="hidden"
+                  onChange={(e) => handleFileSelect(e.target.files?.[0])}
+                />
+                <input
+                  ref={cameraInputRef}
+                  type="file"
+                  accept="image/*"
+                  capture="environment"
+                  className="hidden"
+                  onChange={(e) => handleFileSelect(e.target.files?.[0])}
+                />
+
+                <div className={`flex items-center gap-1.5 rounded-2xl border p-2 shadow-xl backdrop-blur-xl sm:gap-2 ${ui.dock}`}>
+                  <button
+                    type="button"
+                    onClick={() => (!user ? openLoginModal() : fileInputRef.current?.click())}
+                    disabled={chatLoading}
+                    title={t.attach}
+                    className={`flex-shrink-0 rounded-xl p-2.5 transition hover:bg-white/5 ${ui.muted}`}
+                  >
+                    <Paperclip size={19} />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => (!user ? openLoginModal() : cameraInputRef.current?.click())}
+                    disabled={chatLoading}
+                    title={t.camera}
+                    className={`flex-shrink-0 rounded-xl p-2.5 transition hover:bg-white/5 ${ui.muted}`}
+                  >
+                    <Camera size={19} />
+                  </button>
+                  <input
+                    ref={chatInputRef}
+                    type="text"
+                    value={prompt}
+                    onChange={(e) => setPrompt(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" && !e.shiftKey) {
+                        e.preventDefault();
+                        handleSendChat();
+                      }
+                    }}
+                    placeholder={t.placeholder}
+                    disabled={chatLoading}
+                    className="min-w-0 flex-1 bg-transparent px-2 py-2 text-sm outline-none placeholder:text-slate-500"
+                  />
+                  <button
+                    type="button"
+                    onClick={startVoiceInput}
+                    disabled={chatLoading}
+                    title={t.voice}
+                    className={`flex-shrink-0 rounded-xl p-2.5 transition ${
+                      isListening ? "animate-pulse bg-red-500/15 text-red-400" : `${ui.muted} hover:bg-white/5`
+                    }`}
+                  >
+                    <Mic size={19} />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleSendChat}
+                    disabled={chatLoading || (!prompt.trim() && !attachedFile)}
+                    title={t.send}
+                    className={`flex-shrink-0 rounded-xl bg-gradient-to-br p-2.5 text-white transition disabled:cursor-not-allowed disabled:opacity-40 ${ui.accentBtn}`}
+                  >
+                    {chatLoading ? <Loader2 size={18} className="animate-spin" /> : <Send size={18} />}
+                  </button>
+                </div>
+                <p className={`mt-2 text-center text-[10px] ${ui.muted}`}>
+                  KPS POINT AI may make mistakes. Check important information.
+                </p>
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+
+      {/* EMAIL OTP LOGIN MODAL */}
+      {showLoginModal && (
+        <div
+          className="fixed inset-0 z-[100] flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="login-title"
+        >
+          <div className="w-full max-w-md rounded-2xl border border-white/10 bg-[#121824] p-6 text-white shadow-2xl">
+            <div className="mb-5 text-center">
+              <Image
+                src="/kpspoint-logo.png"
+                alt="KPS POINT"
+                width={160}
+                height={80}
+                className="mx-auto mb-4 h-auto w-36 object-contain"
+              />
+              <h2 id="login-title" className="text-xl font-bold">
+                Login to KPS POINT AI
+              </h2>
+              <p className="mt-2 text-sm text-slate-400">
+                Email verification is required to use AI services.
+              </p>
+            </div>
+
+            {!otpSent ? (
+              <>
+                <input
+                  type="email"
+                  autoComplete="email"
+                  value={loginEmail}
+                  onChange={(e) => setLoginEmail(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") sendLoginOtp();
+                  }}
+                  placeholder="Enter your email address"
+                  className="w-full rounded-xl border border-white/10 bg-[#080b12] px-4 py-3 text-sm text-white outline-none focus:border-cyan-400"
+                />
+                <button
+                  onClick={sendLoginOtp}
+                  disabled={loginLoading}
+                  className={`mt-4 w-full rounded-xl bg-gradient-to-r py-3 text-sm font-semibold text-white disabled:opacity-50 ${ui.accentBtn}`}
+                >
+                  {loginLoading ? "Sending OTP..." : "Send Email OTP"}
+                </button>
+              </>
+            ) : (
+              <>
+                <p className="mb-3 text-sm text-slate-300">OTP sent to {loginEmail}</p>
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  autoComplete="one-time-code"
+                  maxLength={8}
+                  value={loginOtp}
+                  onChange={(e) => setLoginOtp(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") verifyLoginOtp();
+                  }}
+                  placeholder="Enter OTP"
+                  className="w-full rounded-xl border border-white/10 bg-[#080b12] px-4 py-3 text-sm text-white outline-none focus:border-cyan-400"
+                />
+                <button
+                  onClick={verifyLoginOtp}
+                  disabled={loginLoading}
+                  className={`mt-4 w-full rounded-xl bg-gradient-to-r py-3 text-sm font-semibold text-white disabled:opacity-50 ${ui.accentBtn}`}
+                >
+                  {loginLoading ? "Verifying..." : "Verify OTP & Login"}
+                </button>
+                <button
+                  onClick={() => {
+                    setOtpSent(false);
+                    setLoginOtp("");
+                    setLoginError("");
+                  }}
+                  className="mt-3 w-full text-xs text-cyan-400 hover:text-cyan-300"
+                >
+                  Change email
+                </button>
+              </>
+            )}
+
+            {loginError && <p className="mt-3 text-center text-sm text-red-400">{loginError}</p>}
+
+            <button
+              onClick={() => {
+                setShowLoginModal(false);
+                setOtpSent(false);
+                setLoginOtp("");
+                setLoginError("");
+              }}
+              className="mt-4 w-full rounded-xl border border-white/10 py-3 text-sm text-slate-400 hover:bg-white/5"
+            >
+              Cancel
+            </button>
+          </div>
+        </div>
+      )}
+    </main>
+  );
+}
