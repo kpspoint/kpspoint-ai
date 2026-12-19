@@ -1,3 +1,4 @@
+
 import base64
 import io
 import os
@@ -15,21 +16,23 @@ from fastapi import (
     FastAPI, File, Form, HTTPException,
     UploadFile, Depends, BackgroundTasks
 )
-
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from fastapi.middleware.cors import CORSMiddleware
 
 from google import genai
 from google.genai import types
 from pydantic import BaseModel, EmailStr, Field
+
 import qrcode
 import replicate
 from supabase import Client, create_client
 
 
-# ---------------- APP / CONFIG ----------------
+# ==================================================
+# APP / CONFIG
+# ==================================================
 
-app = FastAPI(title="kpspoint AI API", version="1.1.0")
+app = FastAPI(title="kpspoint AI API", version="1.2.0")
 
 app.add_middleware(
     CORSMiddleware,
@@ -50,7 +53,9 @@ SUPABASE_URL = os.getenv("SUPABASE_URL")
 SUPABASE_KEY = os.getenv("SUPABASE_KEY")
 
 
-# ---------------- EMAIL CONFIG ----------------
+# ==================================================
+# EMAIL CONFIG
+# ==================================================
 
 SMTP_HOST = os.getenv("SMTP_HOST", "smtpout.secureserver.net")
 SMTP_PORT = int(os.getenv("SMTP_PORT", "465"))
@@ -60,7 +65,9 @@ SMTP_FROM_EMAIL = os.getenv("SMTP_FROM_EMAIL", "info@kpspoint.com")
 SMTP_FROM_NAME = os.getenv("SMTP_FROM_NAME", "KPS POINT AI Studio")
 
 
-# ---------------- ADMIN CONFIG ----------------
+# ==================================================
+# ADMIN CONFIG
+# ==================================================
 
 ADMIN_EMAILS = {
     e.strip().lower()
@@ -68,7 +75,6 @@ ADMIN_EMAILS = {
     if e.strip()
 }
 
-# Main Admin email
 ADMIN_EMAILS.add("houseyardcontact@gmail.com")
 
 
@@ -76,7 +82,9 @@ def is_admin_email(email: str) -> bool:
     return email.strip().lower() in ADMIN_EMAILS
 
 
-# ---------------- GEMINI CONFIG ----------------
+# ==================================================
+# GEMINI CONFIG
+# ==================================================
 
 GEMINI_MODEL_NAME = os.getenv(
     "GEMINI_MODEL_NAME",
@@ -100,7 +108,9 @@ if REPLICATE_API_TOKEN:
     os.environ["REPLICATE_API_TOKEN"] = REPLICATE_API_TOKEN
 
 
-# ---------------- REQUEST MODELS ----------------
+# ==================================================
+# REQUEST MODELS
+# ==================================================
 
 class EmailRequest(BaseModel):
     email: EmailStr
@@ -126,7 +136,7 @@ class ConversationCreateRequest(EmailRequest):
 
 
 class MemoryUpdateRequest(EmailRequest):
-    memory_text: str = Field(max_length=5000)
+    memory_text: str = Field(max_length=12000)
 
 
 class AdminNotificationRequest(BaseModel):
@@ -137,7 +147,9 @@ class AdminNotificationRequest(BaseModel):
     send_email: bool = True
 
 
-# ---------------- CLIENTS / AUTH ----------------
+# ==================================================
+# CLIENTS / AUTH
+# ==================================================
 
 def get_gemini_client() -> genai.Client:
     if not GEMINI_API_KEY:
@@ -203,7 +215,9 @@ def verify_email(request_email: str, auth_user) -> str:
     return verified_email
 
 
-# ---------------- CREDITS ----------------
+# ==================================================
+# CREDITS
+# ==================================================
 
 def get_user_credits(email: str) -> int:
     db = get_supabase()
@@ -218,12 +232,8 @@ def get_user_credits(email: str) -> int:
         )
 
         if result.data:
-            return max(
-                0,
-                int(result.data[0].get("credits", 0))
-            )
+            return max(0, int(result.data[0].get("credits", 0)))
 
-        # New user receives 10 credits
         try:
             db.table("users").insert({
                 "email": email,
@@ -242,10 +252,7 @@ def get_user_credits(email: str) -> int:
             )
 
             if result.data:
-                return max(
-                    0,
-                    int(result.data[0].get("credits", 0))
-                )
+                return max(0, int(result.data[0].get("credits", 0)))
 
             raise
 
@@ -267,7 +274,6 @@ def deduct_credits(email: str, amount: int) -> int:
             detail="Invalid credit amount"
         )
 
-    # ADMIN: Unlimited usage, no credit deduction
     if is_admin_email(email):
         return get_user_credits(email)
 
@@ -296,7 +302,6 @@ def deduct_credits(email: str, amount: int) -> int:
                     status_code=402,
                     detail="Insufficient credits"
                 )
-
             data = data[0]
 
         if isinstance(data, dict):
@@ -333,7 +338,9 @@ def deduct_credits(email: str, amount: int) -> int:
         )
 
 
-# ---------------- HELPERS ----------------
+# ==================================================
+# HELPERS
+# ==================================================
 
 def extract_media_url(output) -> str:
     item = (
@@ -396,9 +403,7 @@ def generate_upi_qr_base64() -> str:
 
 
 def db_error(label: str, exc: Exception):
-    print(
-        f"{label}: {type(exc).__name__}: {exc}"
-    )
+    print(f"{label}: {type(exc).__name__}: {exc}")
 
     raise HTTPException(
         status_code=500,
@@ -406,7 +411,9 @@ def db_error(label: str, exc: Exception):
     )
 
 
-# ---------------- EMAIL NOTIFICATION ----------------
+# ==================================================
+# EMAIL NOTIFICATION
+# ==================================================
 
 def send_notification_email(
     email: str,
@@ -419,7 +426,6 @@ def send_notification_email(
 
     try:
         msg = EmailMessage()
-
         msg["Subject"] = title
         msg["From"] = f"{SMTP_FROM_NAME} <{SMTP_FROM_EMAIL}>"
         msg["To"] = email
@@ -437,11 +443,7 @@ def send_notification_email(
             timeout=20
         ) as server:
 
-            server.login(
-                SMTP_USERNAME,
-                SMTP_PASSWORD
-            )
-
+            server.login(SMTP_USERNAME, SMTP_PASSWORD)
             server.send_message(msg)
 
     except Exception as exc:
@@ -466,6 +468,7 @@ def create_notification(
         "title": title,
         "message": message,
         "type": notification_type,
+        "is_read": False,
     }).execute()
 
     if send_email and background_tasks:
@@ -479,7 +482,61 @@ def create_notification(
     return result.data[0] if result.data else None
 
 
-# ---------------- HEALTH ----------------
+# ==================================================
+# BACKGROUND MEMORY UPDATE
+# ==================================================
+
+def update_user_memory_background(
+    email: str,
+    existing_memory: str,
+    prompt: str,
+    reply: str,
+    model: str
+):
+    try:
+        client = get_gemini_client()
+        db = get_supabase()
+
+        memory_prompt = (
+            "You are the long-term memory manager for KPS POINT AI. "
+            "Review existing memory and the latest exchange. "
+            "Preserve stable preferences, ongoing projects, goals, "
+            "useful non-sensitive details and explicit remember requests. "
+            "Do not invent facts. Do not save passwords, API keys, "
+            "financial secrets or sensitive personal information. "
+            "Remove outdated information. "
+            "Keep the most useful information. "
+            "Maximum 10000 characters. "
+            "Return only updated memory text, or NO_UPDATE.\n\n"
+            f"EXISTING MEMORY:\n{existing_memory[:12000]}\n\n"
+            f"LATEST USER MESSAGE:\n{prompt[:5000]}\n\n"
+            f"LATEST AI RESPONSE:\n{reply[:5000]}"
+        )
+
+        response = client.models.generate_content(
+            model=model,
+            contents=memory_prompt,
+        )
+
+        updated_memory = (response.text or "").strip()
+
+        if updated_memory and updated_memory != "NO_UPDATE":
+            db.table("user_memories").upsert({
+                "user_email": email,
+                "memory_text": updated_memory[:12000],
+                "updated_at": datetime.now(timezone.utc).isoformat(),
+            }).execute()
+
+    except Exception as exc:
+        print(
+            f"Background memory update error: "
+            f"{type(exc).__name__}: {exc}"
+        )
+
+
+# ==================================================
+# HEALTH
+# ==================================================
 
 @app.get("/")
 def health_check():
@@ -490,7 +547,9 @@ def health_check():
     }
 
 
-# ---------------- CREDITS API ----------------
+# ==================================================
+# CREDITS API
+# ==================================================
 
 @app.post("/credits")
 def check_credits(
@@ -503,7 +562,6 @@ def check_credits(
         "email": email,
         "credits": get_user_credits(email),
         "is_admin": is_admin_email(email),
-
         "recharge": {
             "price_inr": 100,
             "credits_added": 100,
@@ -515,7 +573,9 @@ def check_credits(
     }
 
 
-# ---------------- CONVERSATIONS ----------------
+# ==================================================
+# CONVERSATIONS
+# ==================================================
 
 @app.get("/conversations")
 def list_conversations(
@@ -624,7 +684,9 @@ def get_conversation_messages(
         db_error("Messages error", exc)
 
 
-# ---------------- USER MEMORY ----------------
+# ==================================================
+# USER MEMORY API
+# ==================================================
 
 @app.get("/memory")
 def get_user_memory(
@@ -690,10 +752,13 @@ def update_user_memory(
         db_error("Memory update error", exc)
 
 
-# ---------------- GEMINI CHAT ----------------
+# ==================================================
+# GEMINI CHAT
+# ==================================================
 
 @app.post("/chat")
 async def chat_endpoint(
+    background_tasks: BackgroundTasks,
     prompt: str = Form(...),
     email: EmailStr = Form(...),
     conversation_id: Optional[str] = Form(None),
@@ -712,13 +777,11 @@ async def chat_endpoint(
             detail="Please enter a message."
         )
 
-    
     if len(prompt) > 1000000:
         raise HTTPException(
             status_code=400,
-            detail="Message is too long. Maximum 100000 characters."
+            detail="Message is too long. Maximum 1000000 characters."
         )
-
 
     if language not in SUPPORTED_CHAT_LANGUAGES:
         raise HTTPException(
@@ -740,7 +803,6 @@ async def chat_endpoint(
             detail="This Gemini model is not available."
         )
 
-    # Admin bypasses balance check
     if (
         not is_admin_email(verified_email)
         and get_user_credits(verified_email) < 1
@@ -755,7 +817,6 @@ async def chat_endpoint(
 
     try:
         if conversation_id:
-
             owner = (
                 db.table("chat_conversations")
                 .select("id")
@@ -774,7 +835,6 @@ async def chat_endpoint(
             current_conversation_id = conversation_id
 
         else:
-
             created = db.table("chat_conversations").insert({
                 "user_email": verified_email,
                 "title": prompt[:80] or "New Chat",
@@ -808,17 +868,15 @@ async def chat_endpoint(
             .eq("conversation_id", current_conversation_id)
             .eq("user_email", verified_email)
             .order("created_at", desc=True)
-            .limit(20)
+            .limit(12)
             .execute()
         )
 
-        history = list(
-            reversed(history_result.data or [])
-        )
+        history = list(reversed(history_result.data or []))
 
         history_text = "\n".join(
             f"{'User' if item.get('role') == 'user' else 'Assistant'}: "
-            f"{str(item.get('content', ''))[:4000]}"
+            f"{str(item.get('content', ''))[:2500]}"
             for item in history
         )
 
@@ -828,7 +886,7 @@ async def chat_endpoint(
             f"You are KPS POINT AI Assistant. Always reply in {selected_language}, "
             "unless the user specifically requests another language. "
             "Be helpful, accurate and clear.\n\n"
-            f"Saved user memory:\n{memory_text[:5000]}\n\n"
+            f"Saved user memory:\n{memory_text[:12000]}\n\n"
             f"Recent conversation:\n{history_text}\n\n"
             f"Current user message:\n{prompt}"
         )
@@ -836,7 +894,6 @@ async def chat_endpoint(
         contents = [system_prompt]
 
         if file and file.filename:
-
             allowed_types = {
                 "application/pdf",
                 "image/jpeg",
@@ -881,12 +938,7 @@ async def chat_endpoint(
                 detail="Gemini returned an empty response."
             )
 
-        # Deduct only after successful response
-        # Admin deduction function returns existing balance
-        remaining = deduct_credits(
-            verified_email,
-            1
-        )
+        remaining = deduct_credits(verified_email, 1)
 
         db.table("chat_messages").insert({
             "conversation_id": current_conversation_id,
@@ -912,44 +964,15 @@ async def chat_endpoint(
             "user_email", verified_email
         ).execute()
 
-        # Best-effort memory update
-        try:
-
-            memory_prompt = (
-                "You are the memory manager for KPS POINT AI. Review the existing memory and "
-                "latest exchange. Keep only stable preferences, ongoing projects/goals, useful "
-                "non-sensitive details, and explicit remember requests. Preserve useful existing "
-                "memory; do not invent facts or store passwords, API keys, financial secrets, or "
-                "sensitive personal information. Remove outdated facts. Max 3000 characters. "
-                "Return only updated memory text, or NO_UPDATE.\n\n"
-                f"EXISTING MEMORY:\n{memory_text}\n\n"
-                f"LATEST USER MESSAGE:\n{prompt}\n\n"
-                f"LATEST AI RESPONSE:\n{reply}"
-            )
-
-            memory_response = await asyncio.to_thread(
-                client.models.generate_content,
-                model=selected_model,
-                contents=memory_prompt,
-            )
-
-            updated_memory = (
-                memory_response.text or ""
-            ).strip()
-
-            if updated_memory and updated_memory != "NO_UPDATE":
-
-                db.table("user_memories").upsert({
-                    "user_email": verified_email,
-                    "memory_text": updated_memory[:3000],
-                    "updated_at": datetime.now(timezone.utc).isoformat(),
-                }).execute()
-
-        except Exception as memory_error:
-            print(
-                f"Memory update skipped: "
-                f"{type(memory_error).__name__}: {memory_error}"
-            )
+        # Memory update runs after response, in background
+        background_tasks.add_task(
+            update_user_memory_background,
+            verified_email,
+            memory_text,
+            prompt,
+            reply,
+            selected_model,
+        )
 
         return {
             "success": True,
@@ -963,9 +986,7 @@ async def chat_endpoint(
         raise
 
     except Exception as exc:
-        print(
-            f"Chat error: {type(exc).__name__}: {exc}"
-        )
+        print(f"Chat error: {type(exc).__name__}: {exc}")
 
         raise HTTPException(
             status_code=500,
@@ -973,9 +994,9 @@ async def chat_endpoint(
         )
 
 
-# ==========================================
+# ==================================================
 # IMAGE GENERATION - REPLICATE
-# ==========================================
+# ==================================================
 
 @app.post("/generate-image")
 def generate_image(
@@ -1019,15 +1040,16 @@ def generate_image(
 
     except Exception as exc:
         print(f"Replicate image error: {type(exc).__name__}: {exc}")
+
         raise HTTPException(
             status_code=502,
             detail="Image generation failed. Check backend logs."
         )
 
 
-# ==========================================
+# ==================================================
 # NANO BANANA - KIE AI
-# ==========================================
+# ==================================================
 
 @app.post("/generate-image-kie")
 async def generate_image_kie(
@@ -1095,7 +1117,6 @@ async def generate_image_kie(
 
     try:
         async with httpx.AsyncClient(timeout=30) as client:
-
             create_response = await client.post(
                 "https://api.kie.ai/api/v1/jobs/createTask",
                 headers=headers,
@@ -1115,8 +1136,6 @@ async def generate_image_kie(
                     status_code=502,
                     detail="KIE task ID missing"
                 )
-
-            image_url = None
 
             for _ in range(60):
                 await asyncio.sleep(3)
@@ -1141,16 +1160,21 @@ async def generate_image_kie(
 
                     result_urls = result_json.get("resultUrls", [])
 
-                    if result_urls:
-                        first_result = result_urls[0]
+                    if not result_urls:
+                        raise HTTPException(
+                            status_code=502,
+                            detail="Generated image URL missing"
+                        )
 
-                        if isinstance(first_result, dict):
-                            image_url = (
-                                first_result.get("url")
-                                or first_result.get("imageUrl")
-                            )
-                        else:
-                            image_url = first_result
+                    first_result = result_urls[0]
+
+                    if isinstance(first_result, dict):
+                        image_url = (
+                            first_result.get("url")
+                            or first_result.get("imageUrl")
+                        )
+                    else:
+                        image_url = first_result
 
                     if not image_url:
                         raise HTTPException(
@@ -1183,6 +1207,7 @@ async def generate_image_kie(
 
     except httpx.HTTPError as exc:
         print(f"KIE HTTP error: {type(exc).__name__}: {exc}")
+
         raise HTTPException(
             status_code=502,
             detail="KIE API request failed"
@@ -1190,15 +1215,16 @@ async def generate_image_kie(
 
     except Exception as exc:
         print(f"KIE image error: {type(exc).__name__}: {exc}")
+
         raise HTTPException(
             status_code=502,
             detail="KIE image generation failed"
         )
 
 
-# ==========================================
+# ==================================================
 # VIDEO GENERATION - REPLICATE
-# ==========================================
+# ==================================================
 
 @app.post("/generate-video")
 def generate_video(
@@ -1242,25 +1268,27 @@ def generate_video(
 
     except Exception as exc:
         print(f"Replicate video error: {type(exc).__name__}: {exc}")
+
         raise HTTPException(
             status_code=502,
             detail="Video generation failed. Check backend logs."
         )
 
 
-# ==========================================
+# ==================================================
 # USER NOTIFICATIONS
-# ==========================================
+# ==================================================
 
 @app.get("/notifications")
 def get_notifications(
     auth_user=Depends(get_authenticated_user)
 ):
     email = auth_user.email.lower()
+    db = get_supabase()
 
     try:
         result = (
-            supabase.table("notifications")
+            db.table("notifications")
             .select("*")
             .eq("user_email", email)
             .order("created_at", desc=True)
@@ -1283,6 +1311,7 @@ def get_notifications(
 
     except Exception as exc:
         print(f"Get notifications error: {type(exc).__name__}: {exc}")
+
         raise HTTPException(
             status_code=500,
             detail="Could not load notifications"
@@ -1295,10 +1324,11 @@ def mark_notification_read(
     auth_user=Depends(get_authenticated_user)
 ):
     email = auth_user.email.lower()
+    db = get_supabase()
 
     try:
         result = (
-            supabase.table("notifications")
+            db.table("notifications")
             .update({"is_read": True})
             .eq("id", notification_id)
             .eq("user_email", email)
@@ -1318,19 +1348,21 @@ def mark_notification_read(
 
     except Exception as exc:
         print(f"Mark notification error: {type(exc).__name__}: {exc}")
+
         raise HTTPException(
             status_code=500,
             detail="Could not update notification"
         )
 
 
-# ==========================================
+# ==================================================
 # ADMIN - SEND NOTIFICATIONS
-# ==========================================
+# ==================================================
 
 @app.post("/admin/notifications")
 def admin_send_notification(
     req: AdminNotificationRequest,
+    background_tasks: BackgroundTasks,
     auth_user=Depends(get_authenticated_user)
 ):
     admin_email = auth_user.email.lower()
@@ -1341,13 +1373,15 @@ def admin_send_notification(
             detail="Admin access required"
         )
 
+    db = get_supabase()
+
     try:
         if req.user_email:
             recipients = [req.user_email.strip().lower()]
 
         else:
             users_result = (
-                supabase.table("users")
+                db.table("users")
                 .select("email")
                 .execute()
             )
@@ -1369,13 +1403,14 @@ def admin_send_notification(
                 "user_email": recipient,
                 "title": req.title,
                 "message": req.message,
+                "type": req.type,
                 "is_read": False
             }
             for recipient in recipients
         ]
 
         result = (
-            supabase.table("notifications")
+            db.table("notifications")
             .insert(notification_rows)
             .execute()
         )
@@ -1400,6 +1435,7 @@ def admin_send_notification(
 
     except Exception as exc:
         print(f"Admin notification error: {type(exc).__name__}: {exc}")
+
         raise HTTPException(
             status_code=500,
             detail="Could not send notifications"
