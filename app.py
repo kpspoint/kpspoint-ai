@@ -5,6 +5,7 @@ from email.message import EmailMessage
 import io
 import json
 import os
+import re
 import smtplib
 import ssl
 from typing import Optional
@@ -32,7 +33,7 @@ from supabase import Client, create_client
 # APP / CONFIG
 # ==================================================
 
-app = FastAPI(title="kpspoint AI API", version="1.3.0")
+app = FastAPI(title="kpspoint AI API", version="1.4.0")
 
 app.add_middleware(
     CORSMiddleware,
@@ -139,12 +140,17 @@ class ConversationCreateRequest(EmailRequest):
 
 
 class MemoryUpdateRequest(EmailRequest):
-    memory_text: str = Field(max_length=12000)
+    memory_text: str = Field(max_length=24000)
 
 
 class UtrSubmitRequest(EmailRequest):
     utr: str = Field(min_length=6, max_length=64)
     amount_inr: int = Field(default=RECHARGE_PRICE_INR, ge=1, le=100000)
+
+
+class ApproveUtrRequest(BaseModel):
+    utr: str = Field(min_length=6, max_length=64)
+    credits_to_add: int = Field(default=RECHARGE_CREDITS_ADDED, ge=1, le=100000)
 
 
 class AdminNotificationRequest(BaseModel):
@@ -284,7 +290,7 @@ def deduct_credits(email: str, amount: int) -> int:
 
 
 # ==================================================
-# HELPERS
+# HELPERS & LANGUAGE LOCK
 # ==================================================
 
 
@@ -325,14 +331,56 @@ def generate_upi_qr_base64(
     return base64.b64encode(buffer.getvalue()).decode("utf-8")
 
 
+def detect_language_override(text: str, current_language: str) -> str:
+    lowered = text.lower()
+    if re.search(r"\b(malayalam|മലയാളം)\b", lowered) and any(
+        k in lowered
+        for k in ("parayu", "mathi", "speak", "reply", "language", "ചോദ", "പറ")
+    ):
+        return "Malayalam"
+    if re.search(r"\b(english)\b", lowered) and any(
+        k in lowered for k in ("speak", "reply", "language", "mathi", "switch")
+    ):
+        return "English"
+    if re.search(r"\b(hindi|हिन्दी)\b", lowered) and any(
+        k in lowered for k in ("bolo", "speak", "reply", "language")
+    ):
+        return "Hindi"
+    if re.search(r"\b(arabic|العربية)\b", lowered) and any(
+        k in lowered for k in ("speak", "reply", "language")
+    ):
+        return "Arabic"
+    if re.search(r"\b(urdu|اردو)\b", lowered) and any(
+        k in lowered for k in ("speak", "reply", "language")
+    ):
+        return "Urdu"
+    return current_language
+
+
+def extract_locked_language(memory_text: str) -> Optional[str]:
+    match = re.search(r"Preferred Language:\s*([A-Za-z]+)", memory_text or "")
+    if match:
+        lang = match.group(1).strip().title()
+        if lang in SUPPORTED_CHAT_LANGUAGES:
+            return lang
+    return None
+
+
+def upsert_language_in_memory(memory_text: str, language: str) -> str:
+    cleaned = re.sub(
+        r"Preferred Language:\s*[A-Za-z]+\n?", "", memory_text or ""
+    ).strip()
+    return f"Preferred Language: {language}\n{cleaned}".strip()[:24000]
+
+
 def build_sticky_language_instruction(language: str) -> str:
-    target = SUPPORTED_CHAT_LANGUAGES.get(language, "English")
+    target = SUPPORTED_CHAT_LANGUAGES.get(language, "Malayalam")
     return (
         "You are KPS POINT AI Assistant. "
-        f"CRITICAL LANGUAGE LOCK: Always reply strictly in {target}. "
-        "Do NOT switch to English or any other language in follow-up messages, "
-        "even if the user includes English words, numbers, or technical terms. "
-        "ONLY switch languages if the user explicitly asks to change the response language."
+        f"STRICT LANGUAGE LOCK: Reply ONLY in {target} for every single turn in this "
+        "conversation and future conversations. Never drift back to English just because "
+        "the user types English words, numbers, code, or brand names. "
+        "Switch language ONLY if the user explicitly asks to change the language."
     )
 
 
@@ -412,19 +460,21 @@ def update_user_memory_background(
     try:
         client = get_gemini_client()
         db = get_supabase()
+        locked_lang = extract_locked_language(existing_memory) or "Malayalam"
 
         memory_prompt = (
             "You are the long-term memory manager for KPS POINT AI. "
             "Review existing memory and the latest exchange. "
+            f"Always preserve the first line 'Preferred Language: {locked_lang}'. "
             "Preserve stable preferences, ongoing projects, goals, "
             "useful non-sensitive details and explicit remember requests. "
             "Do not invent facts. Do not save passwords, API keys, "
             "financial secrets or sensitive personal information. "
             "Remove outdated information. "
             "Keep the most useful information. "
-            "Maximum 10000 characters. "
+            "Maximum 24000 characters. "
             "Return only updated memory text, or NO_UPDATE.\n\n"
-            f"EXISTING MEMORY:\n{existing_memory[:12000]}\n\n"
+            f"EXISTING MEMORY:\n{existing_memory[:24000]}\n\n"
             f"LATEST USER MESSAGE:\n{prompt[:5000]}\n\n"
             f"LATEST AI RESPONSE:\n{reply[:5000]}"
         )
@@ -436,10 +486,11 @@ def update_user_memory_background(
 
         updated_memory = (response.text or "").strip()
         if updated_memory and updated_memory != "NO_UPDATE":
+            final_memory = upsert_language_in_memory(updated_memory, locked_lang)
             db.table("user_memories").upsert(
                 {
                     "user_email": email,
-                    "memory_text": updated_memory[:12000],
+                    "memory_text": final_memory[:24000],
                     "updated_at": datetime.now(timezone.utc).isoformat(),
                 }
             ).execute()
@@ -532,6 +583,59 @@ def submit_upi_utr(
     )
 
     return {"success": True, "status": "pending", "utr": clean_utr}
+
+
+@app.post("/admin/approve-upi")
+def approve_upi_utr(
+    req: ApproveUtrRequest,
+    background_tasks: BackgroundTasks,
+    auth_user=Depends(get_authenticated_user),
+):
+    admin_email = (auth_user.email or "").strip().lower()
+    if not is_admin_email(admin_email):
+        raise HTTPException(status_code=403, detail="Admin access required")
+
+    clean_utr = req.utr.strip().upper()
+    db = get_supabase()
+
+    tx_res = (
+        db.table("upi_transactions")
+        .select("*")
+        .eq("utr", clean_utr)
+        .limit(1)
+        .execute()
+    )
+    if not tx_res.data:
+        raise HTTPException(status_code=404, detail="UTR not found")
+
+    tx = tx_res.data[0]
+    if tx.get("status") == "approved":
+        return {"success": True, "status": "already_approved", "utr": clean_utr}
+
+    user_email = tx["email"].strip().lower()
+    current_credits = get_user_credits(user_email)
+    new_credits = current_credits + req.credits_to_add
+
+    db.table("users").update({"credits": new_credits}).eq("email", user_email).execute()
+    db.table("upi_transactions").update({"status": "approved"}).eq(
+        "utr", clean_utr
+    ).execute()
+
+    create_notification(
+        user_email,
+        "Credits Approved",
+        f"Your UTR {clean_utr} is approved. {req.credits_to_add} credits added (Total: {new_credits}).",
+        notification_type="payment",
+        send_email=True,
+        background_tasks=background_tasks,
+    )
+
+    return {
+        "success": True,
+        "utr": clean_utr,
+        "email": user_email,
+        "new_credits": new_credits,
+    }
 
 
 # ==================================================
@@ -758,37 +862,65 @@ async def chat_endpoint(
                 )
             current_conversation_id = created.data[0]["id"]
 
-        memory_result = (
-            db.table("user_memories")
-            .select("memory_text")
-            .eq("user_email", verified_email)
-            .limit(1)
-            .execute()
+        def _fetch_memory():
+            return (
+                db.table("user_memories")
+                .select("memory_text")
+                .eq("user_email", verified_email)
+                .limit(1)
+                .execute()
+            )
+
+        def _fetch_history():
+            return (
+                db.table("chat_messages")
+                .select("role,content")
+                .eq("conversation_id", current_conversation_id)
+                .eq("user_email", verified_email)
+                .order("created_at", desc=True)
+                .limit(24)
+                .execute()
+            )
+
+        memory_result, history_result = await asyncio.gather(
+            asyncio.to_thread(_fetch_memory),
+            asyncio.to_thread(_fetch_history),
         )
+
         memory_text = (
             memory_result.data[0].get("memory_text", "")
             if memory_result.data
             else ""
         )
 
-        history_result = (
-            db.table("chat_messages")
-            .select("role,content")
-            .eq("conversation_id", current_conversation_id)
-            .eq("user_email", verified_email)
-            .order("created_at", desc=True)
-            .limit(12)
-            .execute()
+        locked_lang = extract_locked_language(memory_text)
+        effective_language = detect_language_override(
+            prompt, locked_lang or language
         )
+
+        if effective_language != locked_lang:
+            memory_text = upsert_language_in_memory(memory_text, effective_language)
+            await asyncio.to_thread(
+                lambda: db.table("user_memories")
+                .upsert(
+                    {
+                        "user_email": verified_email,
+                        "memory_text": memory_text,
+                        "updated_at": datetime.now(timezone.utc).isoformat(),
+                    }
+                )
+                .execute()
+            )
+
         history = list(reversed(history_result.data or []))
         history_text = "\n".join(
             f"{'User' if item.get('role') == 'user' else 'Assistant'}: "
-            f"{str(item.get('content', ''))[:2500]}"
+            f"{str(item.get('content', ''))[:2000]}"
             for item in history
         )
 
         context_payload = (
-            f"Saved user memory:\n{memory_text[:12000]}\n\n"
+            f"Saved user memory:\n{memory_text[:24000]}\n\n"
             f"Recent conversation:\n{history_text}\n\n"
             f"Current user message:\n{prompt}"
         )
@@ -824,8 +956,10 @@ async def chat_endpoint(
             model=selected_model,
             contents=contents,
             config=types.GenerateContentConfig(
-                system_instruction=build_sticky_language_instruction(language),
-                temperature=0.6,
+                system_instruction=build_sticky_language_instruction(
+                    effective_language
+                ),
+                temperature=0.5,
             ),
         )
 
@@ -835,33 +969,35 @@ async def chat_endpoint(
                 status_code=502, detail="Gemini returned an empty response."
             )
 
-        remaining = deduct_credits(verified_email, 1)
+        now_iso = datetime.now(timezone.utc).isoformat()
 
-        db.table("chat_messages").insert(
-            {
-                "conversation_id": current_conversation_id,
-                "user_email": verified_email,
-                "role": "user",
-                "content": prompt,
-                "model": selected_model,
-            }
-        ).execute()
+        def _insert_messages():
+            db.table("chat_messages").insert(
+                [
+                    {
+                        "conversation_id": current_conversation_id,
+                        "user_email": verified_email,
+                        "role": "user",
+                        "content": prompt,
+                        "model": selected_model,
+                    },
+                    {
+                        "conversation_id": current_conversation_id,
+                        "user_email": verified_email,
+                        "role": "assistant",
+                        "content": reply,
+                        "model": selected_model,
+                    },
+                ]
+            ).execute()
+            db.table("chat_conversations").update({"updated_at": now_iso}).eq(
+                "id", current_conversation_id
+            ).eq("user_email", verified_email).execute()
 
-        db.table("chat_messages").insert(
-            {
-                "conversation_id": current_conversation_id,
-                "user_email": verified_email,
-                "role": "assistant",
-                "content": reply,
-                "model": selected_model,
-            }
-        ).execute()
-
-        db.table("chat_conversations").update(
-            {"updated_at": datetime.now(timezone.utc).isoformat()}
-        ).eq("id", current_conversation_id).eq(
-            "user_email", verified_email
-        ).execute()
+        remaining, _ = await asyncio.gather(
+            asyncio.to_thread(deduct_credits, verified_email, 1),
+            asyncio.to_thread(_insert_messages),
+        )
 
         background_tasks.add_task(
             update_user_memory_background,
@@ -875,6 +1011,7 @@ async def chat_endpoint(
         return {
             "success": True,
             "reply": reply,
+            "language": effective_language,
             "model": selected_model,
             "conversation_id": current_conversation_id,
             "remaining_credits": remaining,
@@ -947,7 +1084,17 @@ async def generate_image_kie(
     if req.background not in {"auto", "transparent", "opaque"}:
         raise HTTPException(status_code=400, detail="Invalid background")
     if req.aspect_ratio not in {
-        "1:1", "16:9", "9:16", "4:3", "3:4", "3:2", "2:3", "5:4", "4:5", "21:9", "auto"
+        "1:1",
+        "16:9",
+        "9:16",
+        "4:3",
+        "3:4",
+        "3:2",
+        "2:3",
+        "5:4",
+        "4:5",
+        "21:9",
+        "auto",
     }:
         raise HTTPException(status_code=400, detail="Invalid aspect ratio")
 
@@ -1039,3 +1186,184 @@ async def generate_image_kie(
     except Exception as exc:
         print(f"KIE image error: {type(exc).__name__}: {exc}")
         raise HTTPException(status_code=502, detail="KIE image generation failed")
+
+
+# ==================================================
+# VIDEO GENERATION - REPLICATE
+# ==================================================
+
+
+@app.post("/generate-video")
+def generate_video(
+    req: VideoGenerateRequest,
+    auth_user=Depends(get_authenticated_user),
+):
+    verified_email = verify_email(str(req.email), auth_user)
+
+    if not REPLICATE_API_TOKEN:
+        raise HTTPException(
+            status_code=500, detail="REPLICATE_API_TOKEN is missing"
+        )
+
+    if not is_admin_email(verified_email) and get_user_credits(verified_email) < 5:
+        raise HTTPException(
+            status_code=402, detail="Insufficient credits (5 required)"
+        )
+
+    try:
+        output = replicate.run(
+            "anotherjesse/zeroscope-v2-xl:9f747673945c62801b13b84701c783929c0ee784e4748ec062204894dda1a351",
+            input={"prompt": req.prompt},
+        )
+        video_url = extract_media_url(output)
+        remaining = deduct_credits(verified_email, 5)
+        return {
+            "success": True,
+            "video_url": video_url,
+            "remaining_credits": remaining,
+        }
+    except HTTPException:
+        raise
+    except Exception as exc:
+        print(f"Replicate video error: {type(exc).__name__}: {exc}")
+        raise HTTPException(
+            status_code=502, detail="Video generation failed. Check backend logs."
+        )
+
+
+# ==================================================
+# USER NOTIFICATIONS
+# ==================================================
+
+
+@app.get("/notifications")
+def get_notifications(auth_user=Depends(get_authenticated_user)):
+    email = (auth_user.email or "").strip().lower()
+    db = get_supabase()
+
+    try:
+        result = (
+            db.table("notifications")
+            .select("*")
+            .eq("user_email", email)
+            .order("created_at", desc=True)
+            .limit(50)
+            .execute()
+        )
+        notifications = result.data or []
+        unread_count = sum(
+            1 for item in notifications if not item.get("is_read", False)
+        )
+        return {
+            "success": True,
+            "notifications": notifications,
+            "unread_count": unread_count,
+        }
+    except Exception as exc:
+        print(f"Get notifications error: {type(exc).__name__}: {exc}")
+        raise HTTPException(
+            status_code=500, detail="Could not load notifications"
+        )
+
+
+@app.put("/notifications/{notification_id}/read")
+def mark_notification_read(
+    notification_id: str,
+    auth_user=Depends(get_authenticated_user),
+):
+    email = (auth_user.email or "").strip().lower()
+    db = get_supabase()
+
+    try:
+        result = (
+            db.table("notifications")
+            .update({"is_read": True})
+            .eq("id", notification_id)
+            .eq("user_email", email)
+            .execute()
+        )
+        if not result.data:
+            raise HTTPException(status_code=404, detail="Notification not found")
+        return {"success": True}
+    except HTTPException:
+        raise
+    except Exception as exc:
+        print(f"Mark notification error: {type(exc).__name__}: {exc}")
+        raise HTTPException(
+            status_code=500, detail="Could not update notification"
+        )
+
+
+# ==================================================
+# ADMIN - SEND NOTIFICATIONS
+# ==================================================
+
+
+@app.post("/admin/notifications")
+def admin_send_notification(
+    req: AdminNotificationRequest,
+    background_tasks: BackgroundTasks,
+    auth_user=Depends(get_authenticated_user),
+):
+    admin_email = (auth_user.email or "").strip().lower()
+
+    if not is_admin_email(admin_email):
+        raise HTTPException(status_code=403, detail="Admin access required")
+
+    db = get_supabase()
+
+    try:
+        if req.user_email:
+            recipients = [req.user_email.strip().lower()]
+        else:
+            users_result = db.table("users").select("email").execute()
+            recipients = list(
+                {
+                    item["email"].strip().lower()
+                    for item in (users_result.data or [])
+                    if item.get("email")
+                }
+            )
+
+        if not recipients:
+            raise HTTPException(status_code=404, detail="No users found")
+
+        notification_rows = [
+            {
+                "user_email": recipient,
+                "title": req.title,
+                "message": req.message,
+                "type": req.type,
+                "is_read": False,
+            }
+            for recipient in recipients
+        ]
+
+        result = db.table("notifications").insert(notification_rows).execute()
+        if not result.data:
+            raise HTTPException(
+                status_code=500,
+                detail="Notifications were not saved in database",
+            )
+
+        if req.send_email:
+            for recipient in recipients:
+                background_tasks.add_task(
+                    send_notification_email,
+                    recipient,
+                    req.title,
+                    req.message,
+                )
+
+        return {
+            "success": True,
+            "recipient_count": len(recipients),
+            "notifications_created": len(result.data),
+        }
+    except HTTPException:
+        raise
+    except Exception as exc:
+        print(f"Admin notification error: {type(exc).__name__}: {exc}")
+        raise HTTPException(
+            status_code=500, detail="Could not send notifications"
+        )
