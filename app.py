@@ -712,11 +712,13 @@ async def chat_endpoint(
             detail="Please enter a message."
         )
 
-    if len(prompt) > 100000:
+    
+if len(prompt) > 100000:
     raise HTTPException(
         status_code=400,
         detail="Message is too long. Maximum 100000 characters."
     )
+
 
     if language not in SUPPORTED_CHAT_LANGUAGES:
         raise HTTPException(
