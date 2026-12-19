@@ -1029,7 +1029,7 @@ def generate_image(
 
 @app.post("/generate-image-kie")
 async def generate_image_kie(
-    req: KieImageRequest,
+    req: NanoBananaRequest,
     auth_user=Depends(get_authenticated_user)
 ):
     verified_email = verify_email(str(req.email), auth_user)
