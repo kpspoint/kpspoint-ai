@@ -366,12 +366,12 @@ def extract_locked_language(memory_text: str) -> Optional[str]:
 
 def upsert_language_in_memory(memory_text: str, language: str) -> str:
     cleaned = re.sub(
-        r"(?im)^\\s*Preferred Language:\\s*[A-Za-z]+\\s*\\n?",
+        r"(?im)^\s*Preferred Language:\s*[A-Za-z]+\s*\n?",
         "",
         memory_text or "",
     ).strip()
     if cleaned:
-        return f"Preferred Language: {language}\\n\\n{cleaned}"
+        return f"Preferred Language: {language}\n\n{cleaned}"
     return f"Preferred Language: {language}"
 
 
