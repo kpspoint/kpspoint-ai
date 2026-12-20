@@ -31,13 +31,25 @@ import { supabase } from "@/lib/supabase";
 const API_URL = "https://api.kpspoint.com";
 
 type ThemeMode = "aurora" | "dark" | "light";
-type ChatMessage = { role: "user" | "assistant"; content: string };
+
+type ChatMessage = {
+  role: "user" | "assistant";
+  content: string;
+};
+
+type Conversation = {
+  id: string;
+  title: string;
+  summary?: string;
+  created_at: string;
+  updated_at: string;
+};
 
 const tools = [
-  { name: "AI Chat", icon: MessageSquare, description: "Chat with AI and explore ideas." },
-  { name: "Image Studio", icon: ImageIcon, description: "Create beautiful AI images." },
-  { name: "Video Studio", icon: Video, description: "Bring your ideas to life." },
-  { name: "Music Studio", icon: Music, description: "Explore AI music creation." },
+  { name: "AI Chat", icon: MessageSquare },
+  { name: "Image Studio", icon: ImageIcon },
+  { name: "Video Studio", icon: Video },
+  { name: "Music Studio", icon: Music },
 ];
 
 const speechLangMap: Record<string, string> = {
@@ -64,19 +76,11 @@ export default function Home() {
 
   const [theme, setTheme] = useState<ThemeMode>("aurora");
 
-  // Restore saved language when the page loads.
   const [language, setLanguage] = useState(() => {
     if (typeof window !== "undefined") {
-      const savedLanguage = localStorage.getItem("kpspoint_language");
-
-      if (
-        savedLanguage &&
-        supportedLanguages.includes(savedLanguage)
-      ) {
-        return savedLanguage;
-      }
+      const saved = localStorage.getItem("kpspoint_language");
+      if (saved && supportedLanguages.includes(saved)) return saved;
     }
-
     return "English";
   });
 
@@ -90,6 +94,12 @@ export default function Home() {
   const [isListening, setIsListening] = useState(false);
   const [copiedIndex, setCopiedIndex] = useState<number | null>(null);
 
+  // Chat history state
+  const [conversations, setConversations] = useState<Conversation[]>([]);
+  const [currentConversationId, setCurrentConversationId] = useState<string | null>(null);
+  const [historyLoading, setHistoryLoading] = useState(false);
+  const [openingConversation, setOpeningConversation] = useState(false);
+
   // Image Studio state
   const [imagePrompt, setImagePrompt] = useState("");
   const [imageResolution, setImageResolution] = useState<"1K" | "2K">("1K");
@@ -101,7 +111,7 @@ export default function Home() {
   const [error, setError] = useState("");
   const [statusMessage, setStatusMessage] = useState("");
 
-  // Email OTP modal states
+  // Login
   const [showLoginModal, setShowLoginModal] = useState(false);
   const [loginEmail, setLoginEmail] = useState("");
   const [loginOtp, setLoginOtp] = useState("");
@@ -276,13 +286,15 @@ export default function Home() {
     return name;
   };
 
-  // Save selected language.
+  // Save language
   useEffect(() => {
     localStorage.setItem("kpspoint_language", language);
   }, [language]);
 
+  // Supabase session
   useEffect(() => {
     let mounted = true;
+
     supabase.auth.getSession().then(({ data: { session } }) => {
       if (!mounted) return;
       setUser(session?.user ?? null);
@@ -303,6 +315,7 @@ export default function Home() {
     };
   }, []);
 
+  // Credits
   useEffect(() => {
     if (!user?.email) {
       setCredits(null);
@@ -310,11 +323,13 @@ export default function Home() {
     }
 
     let cancelled = false;
+
     async function loadCredits() {
       try {
         const {
           data: { session },
         } = await supabase.auth.getSession();
+
         if (!session?.access_token) return;
 
         const res = await fetch(`${API_URL}/credits`, {
@@ -327,43 +342,164 @@ export default function Home() {
         });
 
         const data = await res.json().catch(() => ({}));
+
         if (!cancelled && res.ok && typeof data.credits === "number") {
           setCredits(data.credits);
         }
       } catch {
-        // Ignore transient credit fetch errors
+        // Ignore temporary errors
       }
     }
 
     loadCredits();
+
     return () => {
       cancelled = true;
     };
   }, [user]);
 
+  // Load chat history
   useEffect(() => {
-    chatEndRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
+    if (user?.email) {
+      loadConversations();
+    } else {
+      setConversations([]);
+      setCurrentConversationId(null);
+      setChatMessages([]);
+    }
+  }, [user?.email]);
+
+  // Scroll chat
+  useEffect(() => {
+    chatEndRef.current?.scrollIntoView({
+      behavior: "smooth",
+      block: "end",
+    });
   }, [chatMessages, chatLoading]);
+
+  // Load conversation list
+  const loadConversations = async () => {
+    if (!user?.email) {
+      setConversations([]);
+      return;
+    }
+
+    setHistoryLoading(true);
+
+    try {
+      const {
+        data: { session },
+      } = await supabase.auth.getSession();
+
+      if (!session?.access_token) return;
+
+      const response = await fetch(
+        `${API_URL}/conversations?email=${encodeURIComponent(user.email)}`,
+        {
+          headers: {
+            Authorization: `Bearer ${session.access_token}`,
+          },
+        }
+      );
+
+      const data = await response.json().catch(() => ({}));
+
+      if (!response.ok) {
+        throw new Error(data.detail || "Unable to load chat history.");
+      }
+
+      setConversations(
+        Array.isArray(data.conversations) ? data.conversations : []
+      );
+    } catch (err) {
+      console.error("Chat history error:", err);
+    } finally {
+      setHistoryLoading(false);
+    }
+  };
+
+  // Open old conversation
+  const openConversation = async (conversationId: string) => {
+    if (!user?.email || openingConversation) return;
+
+    setOpeningConversation(true);
+    setError("");
+    setStatusMessage("");
+
+    try {
+      const {
+        data: { session },
+      } = await supabase.auth.getSession();
+
+      if (!session?.access_token) {
+        openLoginModal();
+        return;
+      }
+
+      const response = await fetch(
+        `${API_URL}/conversations/${encodeURIComponent(conversationId)}/messages?email=${encodeURIComponent(user.email)}`,
+        {
+          headers: {
+            Authorization: `Bearer ${session.access_token}`,
+          },
+        }
+      );
+
+      const data = await response.json().catch(() => ({}));
+
+      if (!response.ok) {
+        throw new Error(data.detail || "Unable to open this conversation.");
+      }
+
+      const messages: ChatMessage[] = (data.messages || [])
+        .filter(
+          (message: any) =>
+            (message.role === "user" || message.role === "assistant") &&
+            typeof message.content === "string"
+        )
+        .map((message: any) => ({
+          role: message.role,
+          content: message.content,
+        }));
+
+      setCurrentConversationId(conversationId);
+      setChatMessages(messages);
+      setPrompt("");
+      setAttachedFile(null);
+      setActiveTool("AI Chat");
+      setSidebarOpen(false);
+    } catch (err: any) {
+      setError(err?.message || "Unable to open chat.");
+    } finally {
+      setOpeningConversation(false);
+    }
+  };
 
   const openLoginModal = () => {
     setLoginError("");
     setShowLoginModal(true);
   };
 
+  // Send OTP
   const sendLoginOtp = async () => {
     const cleanEmail = loginEmail.trim().toLowerCase();
+
     if (!cleanEmail) {
       setLoginError("Please enter your email address.");
       return;
     }
+
     setLoginLoading(true);
     setLoginError("");
+
     try {
       const { error: otpError } = await supabase.auth.signInWithOtp({
         email: cleanEmail,
         options: { shouldCreateUser: true },
       });
+
       if (otpError) throw otpError;
+
       setLoginEmail(cleanEmail);
       setOtpSent(true);
     } catch (err: any) {
@@ -373,21 +509,27 @@ export default function Home() {
     }
   };
 
+  // Verify OTP
   const verifyLoginOtp = async () => {
     const token = loginOtp.trim();
+
     if (!token) {
       setLoginError("Please enter the OTP from your email.");
       return;
     }
+
     setLoginLoading(true);
     setLoginError("");
+
     try {
       const { error: verifyError } = await supabase.auth.verifyOtp({
         email: loginEmail.trim().toLowerCase(),
         token,
         type: "email",
       });
+
       if (verifyError) throw verifyError;
+
       setShowLoginModal(false);
       setOtpSent(false);
       setLoginEmail("");
@@ -399,7 +541,9 @@ export default function Home() {
     }
   };
 
+  // New chat
   const startNewChat = () => {
+    setCurrentConversationId(null);
     setChatMessages([]);
     setPrompt("");
     setAttachedFile(null);
@@ -409,78 +553,110 @@ export default function Home() {
     setSidebarOpen(false);
   };
 
+  // File selection
   const handleFileSelect = (file?: File) => {
     if (!file) return;
+
     if (!user?.email) {
       openLoginModal();
       return;
     }
-    const allowedTypes = ["image/jpeg", "image/png", "image/webp", "application/pdf"];
+
+    const allowedTypes = [
+      "image/jpeg",
+      "image/png",
+      "image/webp",
+      "application/pdf",
+    ];
+
     if (!allowedTypes.includes(file.type)) {
       setError("Please attach a JPG, PNG, WebP image or PDF file.");
       return;
     }
+
     if (file.size > 20 * 1024 * 1024) {
       setError("File size must be less than 20 MB.");
       return;
     }
+
     setError("");
     setAttachedFile(file);
   };
 
+  // Voice input
   const startVoiceInput = () => {
     if (!user?.email) {
       openLoginModal();
       return;
     }
+
     const w = window as any;
-    const SpeechRecognition = w.SpeechRecognition || w.webkitSpeechRecognition;
+    const SpeechRecognition =
+      w.SpeechRecognition || w.webkitSpeechRecognition;
+
     if (!SpeechRecognition) {
-      setError("Voice input is not supported in this browser. Please use Chrome.");
+      setError("Voice input is not supported. Please use Chrome.");
       return;
     }
+
     const recognition = new SpeechRecognition();
     recognition.lang = speechLangMap[language] || "en-US";
     recognition.interimResults = false;
     recognition.continuous = false;
+
     recognition.onstart = () => {
       setIsListening(true);
       setError("");
     };
+
     recognition.onresult = (event: any) => {
       const transcript = event.results?.[0]?.[0]?.transcript || "";
+
       if (transcript) {
-        setPrompt((prev) => (prev ? `${prev} ${transcript}` : transcript));
+        setPrompt((prev) =>
+          prev ? `${prev} ${transcript}` : transcript
+        );
       }
     };
+
     recognition.onerror = () => {
       setError("Voice input failed. Please try again.");
       setIsListening(false);
     };
+
     recognition.onend = () => setIsListening(false);
     recognition.start();
   };
 
+  // Read answer aloud
   const speakText = (content: string) => {
-    if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
+    if (typeof window === "undefined" || !("speechSynthesis" in window)) {
+      return;
+    }
+
     window.speechSynthesis.cancel();
+
     const utterance = new SpeechSynthesisUtterance(content);
     utterance.lang = speechLangMap[language] || "en-US";
+
     window.speechSynthesis.speak(utterance);
   };
 
+  // Copy answer
   const copyText = async (content: string, index: number) => {
     try {
       await navigator.clipboard.writeText(content);
       setCopiedIndex(index);
       setTimeout(() => setCopiedIndex(null), 1500);
     } catch {
-      // Ignore clipboard permission errors
+      // Clipboard permission error
     }
   };
 
+  // Send chat
   const handleSendChat = async () => {
     if ((!prompt.trim() && !attachedFile) || chatLoading) return;
+
     if (!user?.email) {
       openLoginModal();
       return;
@@ -488,16 +664,21 @@ export default function Home() {
 
     const currentPrompt = prompt.trim();
     const currentFile = attachedFile;
+
     setError("");
     setStatusMessage("");
     setChatLoading(true);
+
     setChatMessages((prev) => [
       ...prev,
       {
         role: "user",
-        content: currentPrompt || (currentFile ? `Attached file: ${currentFile.name}` : ""),
+        content:
+          currentPrompt ||
+          (currentFile ? `Attached file: ${currentFile.name}` : ""),
       },
     ]);
+
     setPrompt("");
     setAttachedFile(null);
 
@@ -505,6 +686,7 @@ export default function Home() {
       const {
         data: { session },
       } = await supabase.auth.getSession();
+
       if (!session?.access_token || !session.user.email) {
         setUser(null);
         openLoginModal();
@@ -512,40 +694,76 @@ export default function Home() {
       }
 
       const formData = new FormData();
+
       formData.append(
         "prompt",
-        currentPrompt || "Please analyze the attached file and explain its contents."
+        currentPrompt ||
+          "Please analyze the attached file and explain its contents."
       );
+
       formData.append("email", session.user.email);
       formData.append("language", language);
-      if (currentFile) formData.append("file", currentFile);
+
+      if (currentConversationId) {
+        formData.append("conversation_id", currentConversationId);
+      }
+
+      if (currentFile) {
+        formData.append("file", currentFile);
+      }
 
       const response = await fetch(`${API_URL}/chat`, {
         method: "POST",
-        headers: { Authorization: `Bearer ${session.access_token}` },
+        headers: {
+          Authorization: `Bearer ${session.access_token}`,
+        },
         body: formData,
       });
 
       const data = await response.json().catch(() => ({}));
+
       if (!response.ok) {
-        const detail = typeof data.detail === "string" ? data.detail : data.message;
+        const detail =
+          typeof data.detail === "string"
+            ? data.detail
+            : data.message;
+
         throw new Error(detail || "AI request failed.");
       }
 
       const reply =
-        data.reply || data.response || data.answer || data.message || "AI response received.";
-      setChatMessages((prev) => [...prev, { role: "assistant", content: String(reply) }]);
+        data.reply ||
+        data.response ||
+        data.answer ||
+        data.message ||
+        "AI response received.";
 
-      if (typeof data.remaining_credits === "number") {
-        setCredits(data.remaining_credits);
-      }
-    } catch (err: any) {
-      setError(err?.message || "Something went wrong.");
       setChatMessages((prev) => [
         ...prev,
         {
           role: "assistant",
-          content: "Sorry, I could not complete your request. Please try again.",
+          content: String(reply),
+        },
+      ]);
+
+      if (data.conversation_id) {
+        setCurrentConversationId(data.conversation_id);
+      }
+
+      if (typeof data.remaining_credits === "number") {
+        setCredits(data.remaining_credits);
+      }
+
+      await loadConversations();
+    } catch (err: any) {
+      setError(err?.message || "Something went wrong.");
+
+      setChatMessages((prev) => [
+        ...prev,
+        {
+          role: "assistant",
+          content:
+            "Sorry, I could not complete your request. Please try again.",
         },
       ]);
     } finally {
@@ -554,8 +772,10 @@ export default function Home() {
     }
   };
 
+  // Generate image
   const handleGenerateImage = async () => {
     if (!imagePrompt.trim() || generatingImage) return;
+
     if (!user?.email) {
       openLoginModal();
       return;
@@ -574,6 +794,7 @@ export default function Home() {
       const headers: Record<string, string> = {
         "Content-Type": "application/json",
       };
+
       if (session?.access_token) {
         headers.Authorization = `Bearer ${session.access_token}`;
       }
@@ -591,14 +812,17 @@ export default function Home() {
       });
 
       const data = await res.json().catch(() => ({}));
+
       if (!res.ok || data.success === false || !data.image_url) {
         throw new Error(data.detail || "Image generation failed.");
       }
 
       setGeneratedImage(data.image_url);
+
       if (typeof data.remaining_credits === "number") {
         setCredits(data.remaining_credits);
       }
+
       setStatusMessage("Image generated successfully.");
     } catch (err: any) {
       setError(err?.message || "Unable to generate image.");
@@ -644,6 +868,7 @@ export default function Home() {
               priority
               className="h-auto max-h-16 w-auto object-contain"
             />
+
             <button
               onClick={() => setSidebarOpen(false)}
               className={`rounded-lg p-2 lg:hidden ${ui.muted}`}
@@ -669,6 +894,7 @@ export default function Home() {
               {tools.map((tool) => {
                 const Icon = tool.icon;
                 const selected = activeTool === tool.name;
+
                 return (
                   <button
                     key={tool.name}
@@ -692,11 +918,15 @@ export default function Home() {
             </nav>
           </div>
 
+          {/* CHAT HISTORY */}
           <div className="flex-1 overflow-y-auto px-4 pt-5">
             <div className="mb-3 flex items-center justify-between">
-              <p className={`px-2 text-[10px] font-semibold uppercase tracking-[2px] ${ui.muted}`}>
+              <p
+                className={`px-2 text-[10px] font-semibold uppercase tracking-[2px] ${ui.muted}`}
+              >
                 {t.history}
               </p>
+
               <button
                 type="button"
                 onClick={startNewChat}
@@ -706,25 +936,69 @@ export default function Home() {
                 {t.newChat}
               </button>
             </div>
-            {chatMessages.length === 0 ? (
-              <p className={`px-2 text-xs ${ui.muted}`}>{t.noChats}</p>
+
+            {!user?.email ? (
+              <p className={`px-2 text-xs ${ui.muted}`}>
+                Login to view your chat history.
+              </p>
+            ) : historyLoading ? (
+              <div className={`flex items-center gap-2 px-2 py-3 text-xs ${ui.muted}`}>
+                <Loader2 size={14} className="animate-spin" />
+                Loading chats...
+              </div>
+            ) : conversations.length === 0 ? (
+              <p className={`px-2 text-xs ${ui.muted}`}>
+                {t.noChats}
+              </p>
             ) : (
-              <button
-                onClick={() => setActiveTool("AI Chat")}
-                className="flex w-full items-center gap-2 rounded-lg bg-cyan-500/10 px-3 py-2.5 text-left text-xs text-cyan-300"
-              >
-                <MessageSquare size={15} />
-                <span className="truncate">Current Chat</span>
-              </button>
+              <div className="space-y-1">
+                {conversations.map((conversation) => {
+                  const selected =
+                    currentConversationId === conversation.id;
+
+                  return (
+                    <button
+                      key={conversation.id}
+                      type="button"
+                      disabled={openingConversation}
+                      onClick={() =>
+                        openConversation(conversation.id)
+                      }
+                      className={`flex w-full items-center gap-2 rounded-lg border px-3 py-2.5 text-left text-xs transition ${
+                        selected
+                          ? "border-cyan-400/20 bg-cyan-500/15 text-cyan-300"
+                          : `border-transparent ${ui.muted} hover:bg-white/5`
+                      }`}
+                    >
+                      <MessageSquare
+                        size={15}
+                        className="flex-shrink-0"
+                      />
+
+                      <span className="min-w-0 flex-1 truncate">
+                        {conversation.title || "New Chat"}
+                      </span>
+
+                      {selected && (
+                        <span className="h-1.5 w-1.5 flex-shrink-0 rounded-full bg-cyan-400" />
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
             )}
           </div>
 
           <div className="flex-shrink-0 border-t border-white/10 p-4">
             {user ? (
               <div className="flex items-center justify-between">
-                <span className="max-w-[175px] truncate text-xs" title={user.email}>
+                <span
+                  className="max-w-[175px] truncate text-xs"
+                  title={user.email}
+                >
                   {user.email}
                 </span>
+
                 <button
                   onClick={() => supabase.auth.signOut()}
                   className="rounded p-1.5 text-slate-400 transition hover:text-red-400"
@@ -757,8 +1031,11 @@ export default function Home() {
               >
                 <Menu size={20} />
               </button>
+
               <div>
-                <h1 className="text-base font-semibold sm:text-lg">{getToolLabel(activeTool)}</h1>
+                <h1 className="text-base font-semibold sm:text-lg">
+                  {getToolLabel(activeTool)}
+                </h1>
                 <p className={`hidden text-[11px] sm:block ${ui.muted}`}>
                   KPS POINT AI Studio
                 </p>
@@ -767,7 +1044,9 @@ export default function Home() {
 
             <div className="flex items-center gap-2 sm:gap-3">
               {user && credits !== null && (
-                <div className={`flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs ${ui.surface}`}>
+                <div
+                  className={`flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs ${ui.surface}`}
+                >
                   <Coins size={14} className="text-amber-400" />
                   <span>{credits}</span>
                 </div>
@@ -775,7 +1054,9 @@ export default function Home() {
 
               <select
                 value={theme}
-                onChange={(e) => setTheme(e.target.value as ThemeMode)}
+                onChange={(e) =>
+                  setTheme(e.target.value as ThemeMode)
+                }
                 aria-label="Theme"
                 className={`rounded-lg border px-2.5 py-2 text-xs outline-none ${ui.surface}`}
               >
@@ -808,11 +1089,14 @@ export default function Home() {
             )}
 
             <div className="relative mx-auto w-full max-w-3xl">
+              {/* AI CHAT */}
               {activeTool === "AI Chat" && (
                 <div className="space-y-5">
                   {chatMessages.length === 0 && (
                     <div className="py-10 text-center sm:py-14">
-                      <div className={`mx-auto mb-5 flex h-16 w-16 items-center justify-center rounded-2xl border shadow-lg ${ui.card}`}>
+                      <div
+                        className={`mx-auto mb-5 flex h-16 w-16 items-center justify-center rounded-2xl border shadow-lg ${ui.card}`}
+                      >
                         <Image
                           src="/kpspoint-logo.png"
                           alt="KPS POINT"
@@ -821,8 +1105,15 @@ export default function Home() {
                           className="h-12 w-12 object-contain"
                         />
                       </div>
-                      <h2 className="mb-2 text-2xl font-bold tracking-tight">{t.welcome}</h2>
-                      <p className={`text-sm ${ui.muted}`}>{t.ask}</p>
+
+                      <h2 className="mb-2 text-2xl font-bold tracking-tight">
+                        {t.welcome}
+                      </h2>
+
+                      <p className={`text-sm ${ui.muted}`}>
+                        {t.ask}
+                      </p>
+
                       {!user && (
                         <button
                           onClick={openLoginModal}
@@ -836,8 +1127,12 @@ export default function Home() {
 
                   {chatMessages.map((msg, index) => (
                     <div
-                      key={index}
-                      className={`flex ${msg.role === "user" ? "justify-end" : "justify-start"}`}
+                      key={`${currentConversationId || "new"}-${index}`}
+                      className={`flex ${
+                        msg.role === "user"
+                          ? "justify-end"
+                          : "justify-start"
+                      }`}
                     >
                       <div
                         className={`max-w-[90%] rounded-2xl border p-4 text-sm leading-7 sm:max-w-[85%] ${
@@ -852,6 +1147,7 @@ export default function Home() {
                               <Sparkles size={14} />
                               KPS POINT AI
                             </span>
+
                             <span className="flex items-center gap-1">
                               <button
                                 type="button"
@@ -861,37 +1157,57 @@ export default function Home() {
                               >
                                 <Volume2 size={14} />
                               </button>
+
                               <button
                                 type="button"
-                                onClick={() => copyText(msg.content, index)}
+                                onClick={() =>
+                                  copyText(msg.content, index)
+                                }
                                 className="rounded p-1 hover:bg-white/10"
                                 title="Copy"
                               >
-                                {copiedIndex === index ? <Check size={14} /> : <Copy size={14} />}
+                                {copiedIndex === index ? (
+                                  <Check size={14} />
+                                ) : (
+                                  <Copy size={14} />
+                                )}
                               </button>
                             </span>
                           </div>
                         )}
-                        <p className="whitespace-pre-wrap break-words">{msg.content}</p>
+
+                        <p className="whitespace-pre-wrap break-words">
+                          {msg.content}
+                        </p>
                       </div>
                     </div>
                   ))}
 
                   {chatLoading && (
                     <div className="flex justify-start">
-                      <div className={`flex items-center gap-3 rounded-2xl border px-4 py-3 text-sm ${ui.card} ${ui.muted}`}>
-                        <Loader2 size={17} className="animate-spin text-cyan-400" />
+                      <div
+                        className={`flex items-center gap-3 rounded-2xl border px-4 py-3 text-sm ${ui.card} ${ui.muted}`}
+                      >
+                        <Loader2
+                          size={17}
+                          className="animate-spin text-cyan-400"
+                        />
                         {t.thinking}
                       </div>
                     </div>
                   )}
+
                   <div ref={chatEndRef} />
                 </div>
               )}
 
+              {/* IMAGE STUDIO */}
               {activeTool === "Image Studio" && (
-                <div className={`space-y-4 rounded-2xl border p-5 sm:p-6 ${ui.card}`}>
+                <div
+                  className={`space-y-4 rounded-2xl border p-5 sm:p-6 ${ui.card}`}
+                >
                   <h2 className="text-xl font-bold">{t.image}</h2>
+
                   <textarea
                     rows={3}
                     value={imagePrompt}
@@ -899,55 +1215,83 @@ export default function Home() {
                     placeholder="Describe the image you want to generate..."
                     className={`w-full rounded-xl border p-3.5 text-sm outline-none ${ui.surface}`}
                   />
+
                   <div className="flex flex-wrap gap-3">
                     <select
                       value={imageResolution}
-                      onChange={(e) => setImageResolution(e.target.value as "1K" | "2K")}
+                      onChange={(e) =>
+                        setImageResolution(e.target.value as "1K" | "2K")
+                      }
                       className={`rounded-xl border px-3 py-2 text-xs outline-none ${ui.surface}`}
                     >
                       <option value="1K">1K</option>
                       <option value="2K">2K</option>
                     </select>
+
                     <select
                       value={aspectRatio}
-                      onChange={(e) => setAspectRatio(e.target.value as "1:1" | "16:9" | "9:16")}
+                      onChange={(e) =>
+                        setAspectRatio(
+                          e.target.value as "1:1" | "16:9" | "9:16"
+                        )
+                      }
                       className={`rounded-xl border px-3 py-2 text-xs outline-none ${ui.surface}`}
                     >
                       <option value="1:1">1:1 Square</option>
                       <option value="16:9">16:9 Landscape</option>
                       <option value="9:16">9:16 Portrait</option>
                     </select>
+
                     <button
                       type="button"
                       onClick={handleGenerateImage}
                       disabled={generatingImage || !imagePrompt.trim()}
                       className={`ml-auto flex items-center gap-2 rounded-xl bg-gradient-to-r px-5 py-2.5 text-sm font-semibold text-white disabled:opacity-50 ${ui.accentBtn}`}
                     >
-                      {generatingImage && <Loader2 size={16} className="animate-spin" />}
-                      {generatingImage ? t.generatingImage : t.generateImage}
+                      {generatingImage && (
+                        <Loader2 size={16} className="animate-spin" />
+                      )}
+                      {generatingImage
+                        ? t.generatingImage
+                        : t.generateImage}
                     </button>
                   </div>
+
                   {generatedImage && (
                     <div className="overflow-hidden rounded-xl border border-white/10">
-                      <img src={generatedImage} alt="Generated AI" className="h-auto w-full object-cover" />
+                      <img
+                        src={generatedImage}
+                        alt="Generated AI"
+                        className="h-auto w-full object-cover"
+                      />
                     </div>
                   )}
                 </div>
               )}
 
+              {/* VIDEO STUDIO */}
               {activeTool === "Video Studio" && (
-                <div className={`space-y-3 rounded-2xl border p-8 text-center ${ui.card}`}>
+                <div
+                  className={`space-y-3 rounded-2xl border p-8 text-center ${ui.card}`}
+                >
                   <Video size={36} className="mx-auto text-cyan-400" />
                   <h2 className="text-xl font-bold">{t.video}</h2>
-                  <p className={`text-sm ${ui.muted}`}>Video generation endpoint will connect here.</p>
+                  <p className={`text-sm ${ui.muted}`}>
+                    Video generation endpoint will connect here.
+                  </p>
                 </div>
               )}
 
+              {/* MUSIC STUDIO */}
               {activeTool === "Music Studio" && (
-                <div className={`space-y-3 rounded-2xl border p-8 text-center ${ui.card}`}>
+                <div
+                  className={`space-y-3 rounded-2xl border p-8 text-center ${ui.card}`}
+                >
                   <Music size={36} className="mx-auto text-indigo-400" />
                   <h2 className="text-xl font-bold">{t.music}</h2>
-                  <p className={`text-sm ${ui.muted}`}>Music generation endpoint will connect here.</p>
+                  <p className={`text-sm ${ui.muted}`}>
+                    Music generation endpoint will connect here.
+                  </p>
                 </div>
               )}
 
@@ -956,6 +1300,7 @@ export default function Home() {
                   {statusMessage}
                 </div>
               )}
+
               {error && (
                 <div className="mt-4 rounded-xl border border-red-500/25 bg-red-500/10 px-4 py-3 text-sm text-red-300">
                   {error}
@@ -963,21 +1308,35 @@ export default function Home() {
               )}
             </div>
 
+            {/* CHAT INPUT */}
             {activeTool === "AI Chat" && (
               <div className="relative mx-auto w-full max-w-3xl pb-2 pt-4">
                 {attachedFile && (
-                  <div className={`mb-2 flex items-center justify-between rounded-xl border px-3 py-2.5 ${ui.card}`}>
+                  <div
+                    className={`mb-2 flex items-center justify-between rounded-xl border px-3 py-2.5 ${ui.card}`}
+                  >
                     <div className="flex min-w-0 items-center gap-2">
                       {attachedFile.type === "application/pdf" ? (
-                        <FileText size={18} className="flex-shrink-0 text-red-400" />
+                        <FileText
+                          size={18}
+                          className="flex-shrink-0 text-red-400"
+                        />
                       ) : (
-                        <ImageIcon size={18} className="flex-shrink-0 text-cyan-400" />
+                        <ImageIcon
+                          size={18}
+                          className="flex-shrink-0 text-cyan-400"
+                        />
                       )}
-                      <span className="truncate text-xs">{attachedFile.name}</span>
+
+                      <span className="truncate text-xs">
+                        {attachedFile.name}
+                      </span>
+
                       <span className={`flex-shrink-0 text-[10px] ${ui.muted}`}>
                         {(attachedFile.size / 1024 / 1024).toFixed(2)} MB
                       </span>
                     </div>
+
                     <button
                       onClick={() => setAttachedFile(null)}
                       className="ml-2 rounded-lg p-1.5 text-slate-400 hover:bg-red-500/10 hover:text-red-400"
@@ -993,36 +1352,55 @@ export default function Home() {
                   type="file"
                   accept="image/jpeg,image/png,image/webp,application/pdf"
                   className="hidden"
-                  onChange={(e) => handleFileSelect(e.target.files?.[0])}
+                  onChange={(e) => {
+                    handleFileSelect(e.target.files?.[0]);
+                    e.currentTarget.value = "";
+                  }}
                 />
+
                 <input
                   ref={cameraInputRef}
                   type="file"
                   accept="image/*"
                   capture="environment"
                   className="hidden"
-                  onChange={(e) => handleFileSelect(e.target.files?.[0])}
+                  onChange={(e) => {
+                    handleFileSelect(e.target.files?.[0]);
+                    e.currentTarget.value = "";
+                  }}
                 />
 
-                <div className={`flex items-center gap-1.5 rounded-2xl border p-2 shadow-xl backdrop-blur-xl sm:gap-2 ${ui.dock}`}>
+                <div
+                  className={`flex items-center gap-1.5 rounded-2xl border p-2 shadow-xl backdrop-blur-xl sm:gap-2 ${ui.dock}`}
+                >
                   <button
                     type="button"
-                    onClick={() => (!user ? openLoginModal() : fileInputRef.current?.click())}
+                    onClick={() =>
+                      !user
+                        ? openLoginModal()
+                        : fileInputRef.current?.click()
+                    }
                     disabled={chatLoading}
                     title={t.attach}
                     className={`flex-shrink-0 rounded-xl p-2.5 transition hover:bg-white/5 ${ui.muted}`}
                   >
                     <Paperclip size={19} />
                   </button>
+
                   <button
                     type="button"
-                    onClick={() => (!user ? openLoginModal() : cameraInputRef.current?.click())}
+                    onClick={() =>
+                      !user
+                        ? openLoginModal()
+                        : cameraInputRef.current?.click()
+                    }
                     disabled={chatLoading}
                     title={t.camera}
                     className={`flex-shrink-0 rounded-xl p-2.5 transition hover:bg-white/5 ${ui.muted}`}
                   >
                     <Camera size={19} />
                   </button>
+
                   <input
                     ref={chatInputRef}
                     type="text"
@@ -1038,27 +1416,39 @@ export default function Home() {
                     disabled={chatLoading}
                     className="min-w-0 flex-1 bg-transparent px-2 py-2 text-sm outline-none placeholder:text-slate-500"
                   />
+
                   <button
                     type="button"
                     onClick={startVoiceInput}
                     disabled={chatLoading}
                     title={t.voice}
                     className={`flex-shrink-0 rounded-xl p-2.5 transition ${
-                      isListening ? "animate-pulse bg-red-500/15 text-red-400" : `${ui.muted} hover:bg-white/5`
+                      isListening
+                        ? "animate-pulse bg-red-500/15 text-red-400"
+                        : `${ui.muted} hover:bg-white/5`
                     }`}
                   >
                     <Mic size={19} />
                   </button>
+
                   <button
                     type="button"
                     onClick={handleSendChat}
-                    disabled={chatLoading || (!prompt.trim() && !attachedFile)}
+                    disabled={
+                      chatLoading ||
+                      (!prompt.trim() && !attachedFile)
+                    }
                     title={t.send}
                     className={`flex-shrink-0 rounded-xl bg-gradient-to-br p-2.5 text-white transition disabled:cursor-not-allowed disabled:opacity-40 ${ui.accentBtn}`}
                   >
-                    {chatLoading ? <Loader2 size={18} className="animate-spin" /> : <Send size={18} />}
+                    {chatLoading ? (
+                      <Loader2 size={18} className="animate-spin" />
+                    ) : (
+                      <Send size={18} />
+                    )}
                   </button>
                 </div>
+
                 <p className={`mt-2 text-center text-[10px] ${ui.muted}`}>
                   KPS POINT AI may make mistakes. Check important information.
                 </p>
@@ -1107,9 +1497,11 @@ export default function Home() {
                 height={80}
                 className="mx-auto mb-4 h-auto w-36 object-contain"
               />
+
               <h2 id="login-title" className="text-xl font-bold">
                 Login to KPS POINT AI
               </h2>
+
               <p className="mt-2 text-sm text-slate-400">
                 Email verification is required to use AI services.
               </p>
@@ -1128,6 +1520,7 @@ export default function Home() {
                   placeholder="Enter your email address"
                   className="w-full rounded-xl border border-white/10 bg-[#080b12] px-4 py-3 text-sm text-white outline-none focus:border-cyan-400"
                 />
+
                 <button
                   onClick={sendLoginOtp}
                   disabled={loginLoading}
@@ -1138,7 +1531,10 @@ export default function Home() {
               </>
             ) : (
               <>
-                <p className="mb-3 text-sm text-slate-300">OTP sent to {loginEmail}</p>
+                <p className="mb-3 text-sm text-slate-300">
+                  OTP sent to {loginEmail}
+                </p>
+
                 <input
                   type="text"
                   inputMode="numeric"
@@ -1152,6 +1548,7 @@ export default function Home() {
                   placeholder="Enter OTP"
                   className="w-full rounded-xl border border-white/10 bg-[#080b12] px-4 py-3 text-sm text-white outline-none focus:border-cyan-400"
                 />
+
                 <button
                   onClick={verifyLoginOtp}
                   disabled={loginLoading}
@@ -1159,6 +1556,7 @@ export default function Home() {
                 >
                   {loginLoading ? "Verifying..." : "Verify OTP & Login"}
                 </button>
+
                 <button
                   onClick={() => {
                     setOtpSent(false);
@@ -1172,7 +1570,11 @@ export default function Home() {
               </>
             )}
 
-            {loginError && <p className="mt-3 text-center text-sm text-red-400">{loginError}</p>}
+            {loginError && (
+              <p className="mt-3 text-center text-sm text-red-400">
+                {loginError}
+              </p>
+            )}
 
             <button
               onClick={() => {
