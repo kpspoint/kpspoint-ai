@@ -1,3 +1,4 @@
+
 "use client";
 
 import { useEffect, useRef, useState } from "react";
@@ -47,6 +48,14 @@ const speechLangMap: Record<string, string> = {
   Urdu: "ur-PK",
 };
 
+const supportedLanguages = [
+  "English",
+  "Malayalam",
+  "Hindi",
+  "Arabic",
+  "Urdu",
+];
+
 export default function Home() {
   const [user, setUser] = useState<any>(null);
   const [checkingSession, setCheckingSession] = useState(true);
@@ -54,7 +63,23 @@ export default function Home() {
   const [sidebarOpen, setSidebarOpen] = useState(false);
 
   const [theme, setTheme] = useState<ThemeMode>("aurora");
-  const [language, setLanguage] = useState("English");
+
+  // Restore saved language when the page loads.
+  const [language, setLanguage] = useState(() => {
+    if (typeof window !== "undefined") {
+      const savedLanguage = localStorage.getItem("kpspoint_language");
+
+      if (
+        savedLanguage &&
+        supportedLanguages.includes(savedLanguage)
+      ) {
+        return savedLanguage;
+      }
+    }
+
+    return "English";
+  });
+
   const [credits, setCredits] = useState<number | null>(null);
 
   // Chat state
@@ -250,6 +275,11 @@ export default function Home() {
     if (name === "Music Studio") return t.music;
     return name;
   };
+
+  // Save selected language.
+  useEffect(() => {
+    localStorage.setItem("kpspoint_language", language);
+  }, [language]);
 
   useEffect(() => {
     let mounted = true;
@@ -605,14 +635,14 @@ export default function Home() {
             ui.sidebar
           } ${sidebarOpen ? "translate-x-0" : "-translate-x-full"}`}
         >
-          <div className="flex h-20 flex-shrink-0 items-center justify-between border-b border-white/10 px-5">
+          <div className="flex h-24 flex-shrink-0 items-center justify-between border-b border-white/10 px-5">
             <Image
               src="/kpspoint-logo.png"
               alt="KPS POINT"
-              width={160}
-              height={72}
+              width={190}
+              height={86}
               priority
-              className="h-auto max-h-12 w-auto object-contain"
+              className="h-auto max-h-16 w-auto object-contain"
             />
             <button
               onClick={() => setSidebarOpen(false)}
@@ -1034,6 +1064,28 @@ export default function Home() {
                 </p>
               </div>
             )}
+
+            {/* FOOTER */}
+            <footer className="relative mx-auto mt-8 w-full max-w-3xl border-t border-white/10 px-2 py-5 text-center">
+              <p className={`text-xs ${ui.muted}`}>
+                Powered by AI ·{" "}
+                <a
+                  href="https://kpspoint.com"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="font-medium text-cyan-400 hover:text-cyan-300"
+                >
+                  kpspoint.com
+                </a>
+              </p>
+
+              <a
+                href="/privacy-policy"
+                className={`mt-2 inline-block text-xs underline underline-offset-4 ${ui.muted} hover:text-cyan-400`}
+              >
+                Privacy Policy
+              </a>
+            </footer>
           </div>
         </div>
       </div>
