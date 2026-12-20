@@ -366,7 +366,16 @@ def extract_locked_language(memory_text: str) -> Optional[str]:
 
 def upsert_language_in_memory(memory_text: str, language: str) -> str:
     cleaned = re.sub(
-        r"Preferred Language:\s*[A-Za-z]+\def build_sticky_language_instruction(language: str) -> str:
+        r"(?im)^\\s*Preferred Language:\\s*[A-Za-z]+\\s*\\n?",
+        "",
+        memory_text or "",
+    ).strip()
+    if cleaned:
+        return f"Preferred Language: {language}\\n\\n{cleaned}"
+    return f"Preferred Language: {language}"
+
+
+def build_sticky_language_instruction(language: str) -> str:
     target = SUPPORTED_CHAT_LANGUAGES.get(language, "Malayalam")
     script_rules = {
         "Malayalam": "Write Malayalam using Malayalam script only. Do not use Manglish or Latin transliteration, except for unavoidable product names, URLs, code, and technical identifiers.",
@@ -383,12 +392,6 @@ def upsert_language_in_memory(memory_text: str, language: str) -> str:
         "numbers, code, or brand names. Change language only when the user explicitly "
         "asks you to do so. Preserve the language choice across the conversation."
     )
-
-
-code, or brand names. "
-        "Switch language ONLY if the user explicitly asks to change the language."
-    )
-
 
 def db_error(label: str, exc: Exception):
     print(f"{label}: {type(exc).__name__}: {exc}")
