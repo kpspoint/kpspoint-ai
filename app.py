@@ -140,7 +140,7 @@ class ConversationCreateRequest(EmailRequest):
 
 
 class MemoryUpdateRequest(EmailRequest):
-    memory_text: str = Field(max_length=24000)
+    memory_text: str = Field(max_length=50000)
 
 
 class UtrSubmitRequest(EmailRequest):
@@ -482,9 +482,9 @@ def update_user_memory_background(
             "financial secrets or sensitive personal information. "
             "Remove outdated information. "
             "Keep the most useful information. "
-            "Maximum 24000 characters. "
+            "Maximum 50000 characters. "
             "Return only updated memory text, or NO_UPDATE.\n\n"
-            f"EXISTING MEMORY:\n{existing_memory[:24000]}\n\n"
+            f"EXISTING MEMORY:\n{existing_memory[:50000]}\n\n"
             f"LATEST USER MESSAGE:\n{prompt[:5000]}\n\n"
             f"LATEST AI RESPONSE:\n{reply[:5000]}"
         )
@@ -500,7 +500,7 @@ def update_user_memory_background(
             db.table("user_memories").upsert(
                 {
                     "user_email": email,
-                    "memory_text": final_memory[:24000],
+                    "memory_text": final_memory[:50000],
                     "updated_at": datetime.now(timezone.utc).isoformat(),
                 }
             ).execute()
@@ -558,6 +558,12 @@ def submit_upi_utr(
     auth_user=Depends(get_authenticated_user),
 ):
     verified_email = verify_email(str(req.email), auth_user)
+    if req.amount_inr != RECHARGE_PRICE_INR:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Recharge amount must be INR {RECHARGE_PRICE_INR}.",
+        )
+
     clean_utr = req.utr.strip().upper()
     db = get_supabase()
 
@@ -930,7 +936,7 @@ async def chat_endpoint(
         )
 
         context_payload = (
-            f"Saved user memory:\n{memory_text[:24000]}\n\n"
+            f"Saved user memory:\n{memory_text[:50000]}\n\n"
             f"Recent conversation:\n{history_text}\n\n"
             f"Current user message:\n{prompt}"
         )
