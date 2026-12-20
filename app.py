@@ -377,13 +377,33 @@ def upsert_language_in_memory(memory_text: str, language: str) -> str:
     return f"Preferred Language: {language}\n{cleaned}".strip()[:24000]
 
 
+
 def build_sticky_language_instruction(language: str) -> str:
     target = SUPPORTED_CHAT_LANGUAGES.get(language, "Malayalam")
+
+    if target.lower() == "malayalam":
+        return (
+            "You are KPS POINT AI Assistant. "
+            "STRICT LANGUAGE LOCK: Reply ONLY in Malayalam language "
+            "using proper Malayalam script (മലയാളം ലിപി) in every turn. "
+            "You MUST write all Malayalam words in Malayalam characters. "
+            "NEVER use Manglish, Malayalam transliteration, or Malayalam "
+            "written with English letters. "
+            "If the user asks in Manglish, understand the question and "
+            "reply in Malayalam script only. "
+            "Use natural, grammatically correct Malayalam. "
+            "English is allowed only for technical terms, code, URLs, "
+            "brand names, and when the user explicitly requests English. "
+            "Do not drift into English or Manglish in future turns. "
+            "Switch language ONLY if the user explicitly asks to change it."
+        )
+
     return (
         "You are KPS POINT AI Assistant. "
-        f"STRICT LANGUAGE LOCK: Reply ONLY in {target} for every single turn in this "
-        "conversation and future conversations. Never drift back to English just because "
-        "the user types English words, numbers, code, or brand names. "
+        f"STRICT LANGUAGE LOCK: Reply ONLY in {target} for every single turn "
+        "in this conversation and future conversations. "
+        "Never drift back to English just because the user types English "
+        "words, numbers, code, or brand names. "
         "Switch language ONLY if the user explicitly asks to change the language."
     )
 
