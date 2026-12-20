@@ -498,7 +498,7 @@ def update_user_memory_background(
         if updated_memory and updated_memory != "NO_UPDATE":
             final_memory = upsert_language_in_memory(updated_memory, locked_lang)
             db.table("user_memories").upsert(
-                {
+                                {
                     "user_email": email,
                     "memory_text": final_memory[:50000],
                     "updated_at": datetime.now(timezone.utc).isoformat(),
@@ -782,11 +782,12 @@ def update_user_memory(
         result = (
             db.table("user_memories")
             .upsert(
-                {
+                                {
                     "user_email": verified_email,
                     "memory_text": req.memory_text,
                     "updated_at": datetime.now(timezone.utc).isoformat(),
-                }
+                },
+                on_conflict="user_email",
             )
             .execute()
         )
@@ -919,11 +920,12 @@ async def chat_endpoint(
             await asyncio.to_thread(
                 lambda: db.table("user_memories")
                 .upsert(
-                    {
+                                    {
                         "user_email": verified_email,
                         "memory_text": memory_text,
                         "updated_at": datetime.now(timezone.utc).isoformat(),
-                    }
+                    },
+                    on_conflict="user_email",
                 )
                 .execute()
             )
