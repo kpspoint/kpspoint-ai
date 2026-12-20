@@ -1,6 +1,7 @@
 name: Backend Build Check
 
 on:
+  workflow_dispatch:
   push:
     branches:
       - codex/kpspoint-api-language-context
