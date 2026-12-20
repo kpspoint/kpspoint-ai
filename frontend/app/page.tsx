@@ -88,24 +88,21 @@ export default function Home() {
   const [user, setUser] = useState<any>(null);
 
 
-  // Account / UPI state
-  const [accountOpen, setAccountOpen] = useState(false);
-  const [isAdmin, setIsAdmin] = useState(false);
+ 
+// Account / UPI state
+const [accountOpen, setAccountOpen] = useState(false);
+const [isAdmin, setIsAdmin] = useState(false);
 
 const [recharge, setRecharge] = useState<any>(null);
 const [utr, setUtr] = useState("");
-const [rechargeAmount, setRechargeAmount] = useState(100);
+const [rechargeAmountInput, setRechargeAmountInput] = useState("100");
+
+const rechargeAmount = Number(rechargeAmountInput);
 
 const validRechargeAmount =
-  Number.isInteger(rechargeAmount) && rechargeAmount >= 100;
-
-const increaseAmount = () => {
-  setRechargeAmount((prev) => prev + 1);
-};
-
-const decreaseAmount = () => {
-  setRechargeAmount((prev) => Math.max(100, prev - 1));
-};
+  rechargeAmountInput.trim() !== "" &&
+  Number.isInteger(rechargeAmount) &&
+  rechargeAmount >= 100;
 
 const rechargeUpiLink =
   recharge?.upi_id && validRechargeAmount
@@ -1290,8 +1287,8 @@ useEffect(() => {
               </select>
 
               <select
-                value={language}
-                onChange={(e) => setLanguage(e.target.value)}
+                value={rechargeAmountInput}
+                onChange={(e) => setRechargeAmountInput(e.target.value)}
                 aria-label="Language"
                 className={`rounded-lg border px-2.5 py-2 text-xs outline-none ${ui.surface}`}
               >
