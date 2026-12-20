@@ -145,9 +145,15 @@ class MemoryUpdateRequest(EmailRequest):
     memory_text: str = Field(max_length=24000)
 
 
+
 class UtrSubmitRequest(EmailRequest):
     utr: str = Field(min_length=6, max_length=64)
-    amount_inr: int = Field(ge=100, le=100000)
+    amount_inr: int = Field(ge=100)
+
+
+class UpiQrRequest(EmailRequest):
+    amount_inr: int = Field(ge=100)
+
 
 
 class UpiQrRequest(EmailRequest):
