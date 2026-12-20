@@ -1525,68 +1525,65 @@ useEffect(() => {
       ) : (
         <>
          
+
 {/* RECHARGE AMOUNT */}
 <div className="mb-5">
   <div className={`rounded-2xl border p-5 ${ui.surface}`}>
     <p className={`mb-4 text-center text-sm font-semibold ${ui.muted}`}>
-      Select Recharge Amount
+      Enter Recharge Amount
     </p>
 
-    <div className="flex items-center justify-center gap-5">
-      <button
-        type="button"
-        onClick={decreaseAmount}
-        disabled={rechargeAmount <= 100}
-        className="flex h-12 w-12 items-center justify-center rounded-xl border text-2xl font-bold disabled:opacity-40"
-      >
-        −
-      </button>
+    <input
+      type="number"
+      min="100"
+      step="1"
+      value={rechargeAmountInput}
+      onChange={(e) => setRechargeAmountInput(e.target.value)}
+      className="w-full rounded-xl border bg-transparent px-4 py-3 text-lg font-bold outline-none"
+      placeholder="Minimum ₹100"
+    />
 
-      <div className="min-w-[130px] text-center">
-        <p className="text-3xl font-bold">
-          ₹{rechargeAmount.toLocaleString("en-IN")}
-        </p>
-        <p className={`mt-1 text-sm ${ui.muted}`}>
-          {rechargeAmount.toLocaleString("en-IN")} Credits
-        </p>
-      </div>
+    <p className={`mt-2 text-center text-sm ${ui.muted}`}>
+      Minimum ₹100 · ₹1 = 1 Credit
+    </p>
 
-      <button
-        type="button"
-        onClick={increaseAmount}
-        className="flex h-12 w-12 items-center justify-center rounded-xl border text-2xl font-bold"
-      >
-        +
-      </button>
+    <div className="mt-4 text-center">
+      <p className="text-3xl font-bold">
+        {validRechargeAmount
+          ? `₹${rechargeAmount.toLocaleString("en-IN")}`
+          : "—"}
+      </p>
+
+      <p className={`mt-1 text-sm ${ui.muted}`}>
+        {validRechargeAmount
+          ? `${rechargeAmount.toLocaleString("en-IN")} Credits`
+          : "Enter a valid amount"}
+      </p>
     </div>
-
-    <p className={`mt-4 text-center text-xs ${ui.muted}`}>
-      Minimum ₹100 · 1 Rupee = 1 Credit
-    </p>
   </div>
 </div>
 
+{/* AMOUNT AND CREDITS */}
+<div className="grid grid-cols-2 gap-3">
+  <div className={`rounded-xl border p-4 ${ui.surface}`}>
+    <p className={`text-xs ${ui.muted}`}>
+      Payment Amount
+    </p>
+    <p className="mt-2 text-2xl font-bold">
+      ₹{validRechargeAmount ? rechargeAmount : 0}
+    </p>
+  </div>
 
-          {/* AMOUNT AND CREDITS */}
-          <div className="grid grid-cols-2 gap-3">
-            <div className={`rounded-xl border p-4 ${ui.surface}`}>
-              <p className={`text-xs ${ui.muted}`}>
-                Payment Amount
-              </p>
-              <p className="mt-2 text-2xl font-bold">
-                ₹{validRechargeAmount ? rechargeAmount : 0}
-              </p>
-            </div>
-
-            <div className={`rounded-xl border p-4 ${ui.surface}`}>
-              <p className={`text-xs ${ui.muted}`}>
-                Credits You Get
-              </p>
-              <p className="mt-2 text-2xl font-bold text-cyan-400">
-                {validRechargeAmount ? rechargeAmount : 0}
-              </p>
-            </div>
-          </div>
+  <div className={`rounded-xl border p-4 ${ui.surface}`}>
+    <p className={`text-xs ${ui.muted}`}>
+      Credits You Get
+    </p>
+    <p className="mt-2 text-2xl font-bold text-cyan-400">
+      {validRechargeAmount ? rechargeAmount : 0}
+    </p>
+  </div>
+</div>
+          
 
           <div className="mt-5">
             <label className={`mb-2 block text-xs ${ui.muted}`}>
@@ -1714,44 +1711,41 @@ useEffect(() => {
                       Loading QR Code...
                     </div>
                   ) : (
-                    <>
-                  {/* QR PAGE RECHARGE AMOUNT */}
+                    <> 
+                      
+                {/* QR PAGE RECHARGE AMOUNT */}
 <div className={`mb-5 rounded-2xl border p-5 ${ui.surface}`}>
   <p className={`mb-4 text-sm font-semibold ${ui.muted}`}>
-    Select Recharge Amount
+    Enter Recharge Amount
   </p>
 
-  <div className="flex items-center justify-center gap-5">
-    <button
-      type="button"
-      onClick={decreaseAmount}
-      disabled={rechargeAmount <= 100}
-      className="flex h-12 w-12 items-center justify-center rounded-xl border text-2xl font-bold disabled:opacity-40"
-    >
-      −
-    </button>
+  <input
+    type="number"
+    min="100"
+    step="1"
+    value={rechargeAmountInput}
+    onChange={(e) => setRechargeAmountInput(e.target.value)}
+    className="w-full rounded-xl border bg-transparent px-4 py-3 text-lg font-bold outline-none"
+    placeholder="Minimum ₹100"
+  />
 
-    <div className="min-w-[130px] text-center">
-      <p className="text-3xl font-bold">
-        ₹{rechargeAmount.toLocaleString("en-IN")}
-      </p>
-      <p className={`mt-1 text-sm ${ui.muted}`}>
-        {rechargeAmount.toLocaleString("en-IN")} Credits
-      </p>
-    </div>
-
-    <button
-      type="button"
-      onClick={increaseAmount}
-      className="flex h-12 w-12 items-center justify-center rounded-xl border text-2xl font-bold"
-    >
-      +
-    </button>
-  </div>
-
-  <p className={`mt-3 text-xs ${ui.muted}`}>
-    Minimum ₹100 · 1 Rupee = 1 Credit
+  <p className={`mt-3 text-sm ${ui.muted}`}>
+    Minimum ₹100 · ₹1 = 1 Credit
   </p>
+
+  <p className="mt-3 text-2xl font-bold">
+    {validRechargeAmount
+      ? `₹${rechargeAmount.toLocaleString("en-IN")}`
+      : "—"}
+  </p>
+
+  <p className="mt-1 text-sm font-semibold text-cyan-400">
+    {validRechargeAmount
+      ? `${rechargeAmount.toLocaleString("en-IN")} Credits`
+      : "Enter a valid amount"}
+  </p>
+</div>
+
 </div>
 
 {/* DYNAMIC QR CODE */}
