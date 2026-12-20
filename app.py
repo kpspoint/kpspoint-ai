@@ -54,9 +54,11 @@ SUPABASE_URL = os.getenv("SUPABASE_URL")
 SUPABASE_KEY = os.getenv("SUPABASE_KEY")
 
 UPI_ID = os.getenv("UPI_ID", "kalathingalpalliyali@federal")
-PAYEE_NAME = os.getenv("PAYEE_NAME", "KPSPOINT")
-RECHARGE_PRICE_INR = int(os.getenv("RECHARGE_PRICE_INR", "100"))
-RECHARGE_CREDITS_ADDED = int(os.getenv("RECHARGE_CREDITS_ADDED", "100"))
+PAYEE_NAME = os.getenv("PAYEE_NAME", "ai.kpspoint")
+
+RECHARGE_PRICE_INR = 100
+RECHARGE_CREDITS_ADDED = 100
+MIN_RECHARGE_INR = 100
 
 # ==================================================
 # EMAIL CONFIG
@@ -145,13 +147,14 @@ class MemoryUpdateRequest(EmailRequest):
 
 class UtrSubmitRequest(EmailRequest):
     utr: str = Field(min_length=6, max_length=64)
-    amount_inr: int = Field(default=RECHARGE_PRICE_INR, ge=1, le=100000)
+    amount_inr: int = Field(ge=100, le=100000)
 
+
+class UpiQrRequest(EmailRequest):
+    amount_inr: int = Field(ge=100, le=100000)
 
 class ApproveUtrRequest(BaseModel):
     utr: str = Field(min_length=6, max_length=64)
-    credits_to_add: int = Field(default=RECHARGE_CREDITS_ADDED, ge=1, le=100000)
-
 
 class AdminNotificationRequest(BaseModel):
     user_email: Optional[EmailStr] = None
@@ -312,22 +315,17 @@ def generate_upi_qr_base64(
     amount_inr: int = RECHARGE_PRICE_INR,
     credits_added: int = RECHARGE_CREDITS_ADDED,
 ) -> str:
-    note = f"{credits_added} Credits"
-    upi_link = (
-        f"upi://pay?pa={UPI_ID}"
-        f"&pn={PAYEE_NAME}"
-        f"&am={amount_inr}"
-        f"&cu=INR"
-        f"&tn={note}"
-    )
 
-    qr = qrcode.QRCode(version=1, box_size=10, border=2)
+    upi_link = generate_upi_link(amount_inr)
+
+    qr = qrcode.QRCode(version=None, box_size=10, border=2)
     qr.add_data(upi_link)
     qr.make(fit=True)
 
     image = qr.make_image(fill_color="black", back_color="white")
     buffer = io.BytesIO()
     image.save(buffer, format="PNG")
+
     return base64.b64encode(buffer.getvalue()).decode("utf-8")
 
 
@@ -512,19 +510,29 @@ def health_check():
     }
 
 
+def generate_upi_link(amount_inr: int) -> str:
+    from urllib.parse import quote
+
+    note = f"{amount_inr} INR KPS POINT AI Credits"
+
+    return (
+        f"upi://pay?pa={UPI_ID}"
+        f"&pn={quote(PAYEE_NAME)}"
+        f"&am={amount_inr}"
+        f"&cu=INR"
+        f"&tn={quote(note)}"
+    )
+
+
 @app.post("/credits")
 def check_credits(
     req: EmailRequest,
     auth_user=Depends(get_authenticated_user),
 ):
     email = verify_email(str(req.email), auth_user)
-    upi_link = (
-        f"upi://pay?pa={UPI_ID}"
-        f"&pn={PAYEE_NAME}"
-        f"&am={RECHARGE_PRICE_INR}"
-        f"&cu=INR"
-        f"&tn={RECHARGE_CREDITS_ADDED}%20Credits"
-    )
+
+    upi_link = generate_upi_link(RECHARGE_PRICE_INR)
+
     return {
         "email": email,
         "credits": get_user_credits(email),
@@ -538,6 +546,37 @@ def check_credits(
             "whatsapp": "+91 88487 03120",
             "qr_base64_png": generate_upi_qr_base64(),
         },
+    }
+
+
+@app.post("/upi-qr")
+def get_upi_qr(
+    req: UpiQrRequest,
+    auth_user=Depends(get_authenticated_user),
+):
+    email = verify_email(str(req.email), auth_user)
+
+    amount = req.amount_inr
+
+    if amount < MIN_RECHARGE_INR:
+        raise HTTPException(
+            status_code=400,
+            detail="Minimum recharge amount is ₹100",
+        )
+
+    credits = int(
+        amount * RECHARGE_CREDITS_ADDED / RECHARGE_PRICE_INR
+    )
+
+    return {
+        "success": True,
+        "email": email,
+        "amount_inr": amount,
+        "credits_added": credits,
+        "upi_id": UPI_ID,
+        "payee_name": PAYEE_NAME,
+        "upi_link": generate_upi_link(amount),
+        "qr_base64_png": generate_upi_qr_base64(amount, credits),
     }
 
 
@@ -612,9 +651,27 @@ def approve_upi_utr(
     if tx.get("status") == "approved":
         return {"success": True, "status": "already_approved", "utr": clean_utr}
 
+    if tx.get("status") != "pending":
+        raise HTTPException(
+            status_code=400,
+            detail="This payment is not pending approval",
+        )
+
+    amount_paid = int(tx["amount_inr"])
+
+    if amount_paid < MIN_RECHARGE_INR:
+        raise HTTPException(
+            status_code=400,
+            detail="Invalid recharge amount",
+        )
+
+    credits_to_add = int(
+        amount_paid * RECHARGE_CREDITS_ADDED / RECHARGE_PRICE_INR
+    )
+
     user_email = tx["email"].strip().lower()
     current_credits = get_user_credits(user_email)
-    new_credits = current_credits + req.credits_to_add
+    new_credits = current_credits + credits_to_add
 
     db.table("users").update({"credits": new_credits}).eq("email", user_email).execute()
     db.table("upi_transactions").update({"status": "approved"}).eq(
@@ -624,7 +681,7 @@ def approve_upi_utr(
     create_notification(
         user_email,
         "Credits Approved",
-        f"Your UTR {clean_utr} is approved. {req.credits_to_add} credits added (Total: {new_credits}).",
+        f"Your UTR {clean_utr} is approved. {credits_to_add} credits added (Total: {new_credits}).",
         notification_type="payment",
         send_email=True,
         background_tasks=background_tasks,
@@ -670,9 +727,11 @@ def create_conversation(
     auth_user=Depends(get_authenticated_user),
 ):
     verified_email = verify_email(str(req.email), auth_user)
+
     db = get_supabase()
     try:
         get_user_credits(verified_email)
+
         result = (
             db.table("chat_conversations")
             .insert(
@@ -683,16 +742,19 @@ def create_conversation(
             )
             .execute()
         )
+
         if not result.data:
             raise HTTPException(
-                status_code=500, detail="Could not create conversation"
+                status_code=500,
+                detail="Could not create conversation",
             )
+
         return {"success": True, "conversation": result.data[0]}
+
     except HTTPException:
         raise
     except Exception as exc:
         db_error("Create conversation error", exc)
-
 
 @app.get("/conversations/{conversation_id}/messages")
 def get_conversation_messages(
