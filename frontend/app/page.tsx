@@ -1746,7 +1746,6 @@ useEffect(() => {
   </p>
 </div>
 
-</div>
 
 {/* DYNAMIC QR CODE */}
 {dynamicQrUrl ? (
