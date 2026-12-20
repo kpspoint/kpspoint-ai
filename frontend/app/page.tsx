@@ -25,6 +25,11 @@ import {
   Copy,
   Check,
   Coins,
+  Wallet,
+  CreditCard,
+  QrCode,
+  ChevronDown,
+  ExternalLink,
 } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 
@@ -52,6 +57,17 @@ const tools = [
   { name: "Music Studio", icon: Music },
 ];
 
+const getToolLabel = (name: string) => {
+  if (name === "AI Chat") return "AI Chat";
+  if (name === "Image Studio") return "Image Studio";
+  if (name === "Video Studio") return "Video Studio";
+  if (name === "Music Studio") return "Music Studio";
+  if (name === "UPI Details") return "UPI Details";
+  if (name === "QR Code") return "QR Code";
+
+  return name;
+};
+
 const speechLangMap: Record<string, string> = {
   Malayalam: "ml-IN",
   English: "en-US",
@@ -70,6 +86,16 @@ const supportedLanguages = [
 
 export default function Home() {
   const [user, setUser] = useState<any>(null);
+
+
+  // Account / UPI state
+  const [accountOpen, setAccountOpen] = useState(false);
+  const [isAdmin, setIsAdmin] = useState(false);
+
+  const [recharge, setRecharge] = useState<any>(null);
+  const [utr, setUtr] = useState("");
+  const [submittingUtr, setSubmittingUtr] = useState(false);
+  const [copiedUpi, setCopiedUpi] = useState(false);
   const [checkingSession, setCheckingSession] = useState(true);
   const [activeTool, setActiveTool] = useState("AI Chat");
   const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -315,10 +341,12 @@ export default function Home() {
     };
   }, []);
 
-  // Credits
+   // Credits + Account / UPI details
   useEffect(() => {
     if (!user?.email) {
       setCredits(null);
+      setRecharge(null);
+      setIsAdmin(false);
       return;
     }
 
@@ -343,11 +371,20 @@ export default function Home() {
 
         const data = await res.json().catch(() => ({}));
 
-        if (!cancelled && res.ok && typeof data.credits === "number") {
+        if (!res.ok) {
+          throw new Error(data.detail || "Unable to load account.");
+        }
+
+        if (cancelled) return;
+
+        if (typeof data.credits === "number") {
           setCredits(data.credits);
         }
-      } catch {
-        // Ignore temporary errors
+
+        setRecharge(data.recharge || null);
+        setIsAdmin(data.is_admin === true);
+      } catch (err) {
+        console.error("Account loading error:", err);
       }
     }
 
@@ -357,6 +394,7 @@ export default function Home() {
       cancelled = true;
     };
   }, [user]);
+  
 
   // Load chat history
   useEffect(() => {
@@ -538,6 +576,85 @@ export default function Home() {
       setLoginError(err?.message || "OTP verification failed.");
     } finally {
       setLoginLoading(false);
+    }
+  };
+
+  // Copy Admin UPI ID
+  const copyUpiId = async () => {
+    if (!recharge?.upi_id) return;
+
+    try {
+      await navigator.clipboard.writeText(recharge.upi_id);
+      setCopiedUpi(true);
+      setTimeout(() => setCopiedUpi(false), 2000);
+    } catch {
+      setError("Unable to copy UPI ID. Please copy it manually.");
+    }
+  };
+
+  // Submit UPI UTR
+  const submitUpiUtr = async () => {
+    const cleanUtr = utr.trim().toUpperCase();
+
+    if (!user?.email) {
+      openLoginModal();
+      return;
+    }
+
+    if (!cleanUtr || cleanUtr.length < 6) {
+      setError("Please enter a valid UPI UTR / Transaction ID.");
+      return;
+    }
+
+    if (!recharge) {
+      setError("UPI payment details are not available. Please refresh.");
+      return;
+    }
+
+    setSubmittingUtr(true);
+    setError("");
+    setStatusMessage("");
+
+    try {
+      const {
+        data: { session },
+      } = await supabase.auth.getSession();
+
+      if (!session?.access_token) {
+        openLoginModal();
+        throw new Error("Your login session has expired.");
+      }
+
+      const response = await fetch(`${API_URL}/submit-upi-utr`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${session.access_token}`,
+        },
+        body: JSON.stringify({
+          email: user.email,
+          utr: cleanUtr,
+          amount_inr: recharge.price_inr,
+        }),
+      });
+
+      const data = await response.json().catch(() => ({}));
+
+      if (!response.ok) {
+        throw new Error(
+          data.detail || "Unable to submit UTR. Please try again."
+        );
+      }
+
+      setUtr("");
+
+      setStatusMessage(
+        `UTR ${data.utr || cleanUtr} submitted successfully. Your payment is pending Admin verification. Credits will be added after approval.`
+      );
+    } catch (err: any) {
+      setError(err?.message || "Unable to submit UTR.");
+    } finally {
+      setSubmittingUtr(false);
     }
   };
 
@@ -916,6 +1033,80 @@ export default function Home() {
                 );
               })}
             </nav>
+            
+                        {/* ACCOUNT MENU */}
+            <div className="mt-3">
+              <button
+                type="button"
+                onClick={() => setAccountOpen((prev) => !prev)}
+                className={`flex w-full items-center justify-between rounded-xl border px-3 py-3 text-sm transition ${
+                  activeTool === "UPI Details" || activeTool === "QR Code"
+                    ? ui.activeNav
+                    : `border-transparent ${ui.muted} hover:bg-white/5`
+                }`}
+              >
+                <span className="flex items-center gap-3">
+                  <Wallet size={18} />
+                  Account
+                </span>
+
+                <ChevronDown
+                  size={16}
+                  className={`transition-transform ${
+                    accountOpen ? "rotate-180" : ""
+                  }`}
+                />
+              </button>
+
+              {accountOpen && (
+                <div className="ml-4 mt-1 space-y-1 border-l border-white/10 pl-3">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (!user) {
+                        openLoginModal();
+                        return;
+                      }
+                      setActiveTool("UPI Details");
+                      setSidebarOpen(false);
+                      setError("");
+                      setStatusMessage("");
+                    }}
+                    className={`flex w-full items-center gap-3 rounded-lg border px-3 py-2.5 text-xs transition ${
+                      activeTool === "UPI Details"
+                        ? ui.activeNav
+                        : `border-transparent ${ui.muted} hover:bg-white/5`
+                    }`}
+                  >
+                    <CreditCard size={16} />
+                    UPI Details
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (!user) {
+                        openLoginModal();
+                        return;
+                      }
+                      setActiveTool("QR Code");
+                      setSidebarOpen(false);
+                      setError("");
+                      setStatusMessage("");
+                    }}
+                    className={`flex w-full items-center gap-3 rounded-lg border px-3 py-2.5 text-xs transition ${
+                      activeTool === "QR Code"
+                        ? ui.activeNav
+                        : `border-transparent ${ui.muted} hover:bg-white/5`
+                    }`}
+                  >
+                    <QrCode size={16} />
+                    QR Code
+                  </button>
+                </div>
+              )}
+            </div>
+            
           </div>
 
           {/* CHAT HISTORY */}
@@ -1089,6 +1280,7 @@ export default function Home() {
             )}
 
             <div className="relative mx-auto w-full max-w-3xl">
+              
               {/* AI CHAT */}
               {activeTool === "AI Chat" && (
                 <div className="space-y-5">
@@ -1265,6 +1457,224 @@ export default function Home() {
                         className="h-auto w-full object-cover"
                       />
                     </div>
+                  )}
+                </div>
+              )}
+
+                            {/* UPI DETAILS */}
+              {activeTool === "UPI Details" && (
+                <div className="space-y-5">
+                  <div className={`rounded-2xl border p-5 sm:p-6 ${ui.card}`}>
+                    <div className="mb-4 flex items-center gap-3">
+                      <div className="rounded-xl bg-cyan-500/10 p-3 text-cyan-400">
+                        <Wallet size={24} />
+                      </div>
+
+                      <div>
+                        <h2 className="text-xl font-bold">
+                          Account / UPI Details
+                        </h2>
+                        <p className={`text-xs ${ui.muted}`}>
+                          Recharge your KPS POINT AI credits
+                        </p>
+                      </div>
+                    </div>
+
+                    {!user ? (
+                      <button
+                        onClick={openLoginModal}
+                        className={`rounded-xl bg-gradient-to-r px-5 py-3 text-sm font-semibold text-white ${ui.accentBtn}`}
+                      >
+                        Login to recharge
+                      </button>
+                    ) : !recharge ? (
+                      <div className={`flex items-center gap-2 text-sm ${ui.muted}`}>
+                        <Loader2 size={17} className="animate-spin" />
+                        Loading UPI details...
+                      </div>
+                    ) : (
+                      <>
+                        <div className="grid grid-cols-2 gap-3">
+                          <div className={`rounded-xl border p-4 ${ui.surface}`}>
+                            <p className={`text-xs ${ui.muted}`}>
+                              Payment Amount
+                            </p>
+                            <p className="mt-2 text-2xl font-bold">
+                              ₹{recharge.price_inr}
+                            </p>
+                          </div>
+
+                          <div className={`rounded-xl border p-4 ${ui.surface}`}>
+                            <p className={`text-xs ${ui.muted}`}>
+                              Credits You Get
+                            </p>
+                            <p className="mt-2 text-2xl font-bold text-cyan-400">
+                              {recharge.credits_added}
+                            </p>
+                          </div>
+                        </div>
+
+                        <div className="mt-5">
+                          <label className={`mb-2 block text-xs ${ui.muted}`}>
+                            Admin UPI ID
+                          </label>
+
+                          <div className={`flex items-center gap-2 rounded-xl border p-3 ${ui.surface}`}>
+                            <span className="min-w-0 flex-1 break-all text-sm font-semibold">
+                              {recharge.upi_id}
+                            </span>
+
+                            <button
+                              type="button"
+                              onClick={copyUpiId}
+                              className="flex flex-shrink-0 items-center gap-1 rounded-lg bg-cyan-500/10 px-3 py-2 text-xs text-cyan-400"
+                            >
+                              {copiedUpi ? (
+                                <Check size={15} />
+                              ) : (
+                                <Copy size={15} />
+                              )}
+                              {copiedUpi ? "Copied" : "Copy"}
+                            </button>
+                          </div>
+                        </div>
+
+                        <div className="mt-5 grid gap-3 sm:grid-cols-2">
+                          <button
+                            type="button"
+                            onClick={() => setActiveTool("QR Code")}
+                            className={`flex items-center justify-center gap-2 rounded-xl border px-4 py-3 text-sm ${ui.surface}`}
+                          >
+                            <QrCode size={18} />
+                            View QR Code
+                          </button>
+
+                          <a
+                            href={recharge.upi_link}
+                            className={`flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r px-4 py-3 text-sm font-semibold text-white ${ui.accentBtn}`}
+                          >
+                            Pay using UPI App
+                            <ExternalLink size={16} />
+                          </a>
+                        </div>
+
+                        <div className={`mt-5 rounded-xl border p-4 ${ui.surface}`}>
+                          <h3 className="font-semibold">
+                            Payment Instructions
+                          </h3>
+
+                          <ol className={`mt-3 list-inside list-decimal space-y-2 text-sm ${ui.muted}`}>
+                            <li>Pay ₹{recharge.price_inr} to the Admin UPI ID.</li>
+                            <li>After payment, open your UPI app transaction details.</li>
+                            <li>Copy the UTR / Transaction Reference ID.</li>
+                            <li>Enter the UTR below and submit it.</li>
+                            <li>Admin will verify the payment and approve your credits.</li>
+                          </ol>
+                        </div>
+                      </>
+                    )}
+                  </div>
+
+                  {user && recharge && (
+                    <div className={`rounded-2xl border p-5 sm:p-6 ${ui.card}`}>
+                      <h3 className="mb-2 text-lg font-bold">
+                        Submit Payment UTR
+                      </h3>
+
+                      <p className={`mb-4 text-xs ${ui.muted}`}>
+                        Enter the UTR only after completing your UPI payment.
+                      </p>
+
+                      <input
+                        type="text"
+                        value={utr}
+                        onChange={(e) => setUtr(e.target.value.toUpperCase())}
+                        placeholder="Enter UPI UTR / Transaction ID"
+                        maxLength={64}
+                        className={`w-full rounded-xl border p-3.5 text-sm uppercase outline-none ${ui.surface}`}
+                      />
+
+                      <button
+                        type="button"
+                        onClick={submitUpiUtr}
+                        disabled={submittingUtr || !utr.trim()}
+                        className={`mt-3 flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r px-5 py-3 text-sm font-semibold text-white disabled:opacity-50 ${ui.accentBtn}`}
+                      >
+                        {submittingUtr && (
+                          <Loader2 size={17} className="animate-spin" />
+                        )}
+                        {submittingUtr ? "Submitting UTR..." : "Submit UTR for Verification"}
+                      </button>
+
+                      <p className={`mt-3 text-xs ${ui.muted}`}>
+                        Credits are not added automatically. They will be
+                        added after Admin verifies your payment.
+                      </p>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* QR CODE */}
+              {activeTool === "QR Code" && (
+                <div className={`rounded-2xl border p-5 text-center sm:p-7 ${ui.card}`}>
+                  <div className="mb-4 flex items-center justify-center gap-2">
+                    <QrCode size={23} className="text-cyan-400" />
+                    <h2 className="text-xl font-bold">UPI QR Code</h2>
+                  </div>
+
+                  {!user ? (
+                    <button
+                      onClick={openLoginModal}
+                      className={`rounded-xl bg-gradient-to-r px-5 py-3 text-sm font-semibold text-white ${ui.accentBtn}`}
+                    >
+                      Login to view QR
+                    </button>
+                  ) : !recharge ? (
+                    <div className={`flex items-center justify-center gap-2 text-sm ${ui.muted}`}>
+                      <Loader2 size={17} className="animate-spin" />
+                      Loading QR Code...
+                    </div>
+                  ) : (
+                    <>
+                      {recharge.qr_base64_png ? (
+                        <div className="mx-auto w-fit rounded-2xl bg-white p-4">
+                          <img
+                            src={`data:image/png;base64,${recharge.qr_base64_png}`}
+                            alt="KPS POINT UPI Payment QR Code"
+                            className="mx-auto h-64 w-64 object-contain"
+                          />
+                        </div>
+                      ) : (
+                        <p className="text-sm text-red-400">
+                          QR Code is not available.
+                        </p>
+                      )}
+
+                      <p className="mt-4 text-sm font-semibold">
+                        ₹{recharge.price_inr} Payment
+                      </p>
+
+                      <p className={`mt-1 break-all text-xs ${ui.muted}`}>
+                        {recharge.upi_id}
+                      </p>
+
+                      <button
+                        type="button"
+                        onClick={copyUpiId}
+                        className="mt-4 rounded-xl border border-cyan-400/20 bg-cyan-500/10 px-4 py-2.5 text-sm text-cyan-400"
+                      >
+                        {copiedUpi ? "UPI ID Copied" : "Copy UPI ID"}
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => setActiveTool("UPI Details")}
+                        className={`mt-3 block w-full rounded-xl border px-4 py-3 text-sm ${ui.surface}`}
+                      >
+                        Back to UPI Details / Submit UTR
+                      </button>
+                    </>
                   )}
                 </div>
               )}
