@@ -33,7 +33,7 @@ from supabase import Client, create_client
 # APP / CONFIG
 # ==================================================
 
-app = FastAPI(title="kpspoint AI API", version="1.4.0")
+app = FastAPI(title="kpspoint AI API", version="1.5.0")
 
 app.add_middleware(
     CORSMiddleware,
@@ -332,28 +332,26 @@ def generate_upi_qr_base64(
 
 
 def detect_language_override(text: str, current_language: str) -> str:
-    lowered = text.lower()
-    if re.search(r"\b(malayalam|മലയാളം)\b", lowered) and any(
-        k in lowered
-        for k in ("parayu", "mathi", "speak", "reply", "language", "ചോദ", "പറ")
-    ):
-        return "Malayalam"
-    if re.search(r"\b(english)\b", lowered) and any(
-        k in lowered for k in ("speak", "reply", "language", "mathi", "switch")
-    ):
-        return "English"
-    if re.search(r"\b(hindi|हिन्दी)\b", lowered) and any(
-        k in lowered for k in ("bolo", "speak", "reply", "language")
-    ):
-        return "Hindi"
-    if re.search(r"\b(arabic|العربية)\b", lowered) and any(
-        k in lowered for k in ("speak", "reply", "language")
-    ):
-        return "Arabic"
-    if re.search(r"\b(urdu|اردو)\b", lowered) and any(
-        k in lowered for k in ("speak", "reply", "language")
-    ):
-        return "Urdu"
+    """Detect explicit user requests to change the response language."""
+    lowered = (text or "").lower()
+    requests = (
+        ("Malayalam", r"\b(malayalam|malayalathil|malayalathilekku)\b|മലയാളം"),
+        ("English", r"\b(english)\b"),
+        ("Hindi", r"\b(hindi|hindiyil)\b|हिन्दी|हिंदी"),
+        ("Arabic", r"\b(arabic|arabiyil)\b|العربية|عربي"),
+        ("Urdu", r"\b(urdu)\b|اردو"),
+    )
+    change_words = (
+        "speak", "reply", "answer", "language", "switch", "change",
+        "parayu", "parayuka", "samsarikk", "ezhuthu", "bolo", "likho",
+        "use", "please", "mathi", "venam", "മാത്രം", "പറയൂ", "എഴുതൂ",
+        "സംസാരിക്കൂ", "മലയാളത്തിൽ", "ഇംഗ്ലീഷിൽ", "ഹിന്ദിയിൽ",
+        "അറബിയിൽ", "ഉർദുവിൽ",
+    )
+    for language, pattern in requests:
+        if re.search(pattern, lowered, flags=re.IGNORECASE):
+            if any(word in lowered for word in change_words) or language != current_language:
+                return language
     return current_language
 
 
@@ -368,18 +366,26 @@ def extract_locked_language(memory_text: str) -> Optional[str]:
 
 def upsert_language_in_memory(memory_text: str, language: str) -> str:
     cleaned = re.sub(
-        r"Preferred Language:\s*[A-Za-z]+\n?", "", memory_text or ""
-    ).strip()
-    return f"Preferred Language: {language}\n{cleaned}".strip()[:24000]
-
-
-def build_sticky_language_instruction(language: str) -> str:
+        r"Preferred Language:\s*[A-Za-z]+\def build_sticky_language_instruction(language: str) -> str:
     target = SUPPORTED_CHAT_LANGUAGES.get(language, "Malayalam")
+    script_rules = {
+        "Malayalam": "Write Malayalam using Malayalam script only. Do not use Manglish or Latin transliteration, except for unavoidable product names, URLs, code, and technical identifiers.",
+        "Hindi": "Write Hindi using Devanagari script. Do not write Hindi in Latin transliteration.",
+        "Arabic": "Write Arabic using Arabic script. Do not transliterate Arabic into Latin letters.",
+        "Urdu": "Write Urdu using Urdu script. Do not transliterate Urdu into Latin letters.",
+        "English": "Write clear English using Latin script.",
+    }
     return (
         "You are KPS POINT AI Assistant. "
-        f"STRICT LANGUAGE LOCK: Reply ONLY in {target} for every single turn in this "
-        "conversation and future conversations. Never drift back to English just because "
-        "the user types English words, numbers, code, or brand names. "
+        f"STRICT LANGUAGE LOCK: Reply only in {target} on every turn. "
+        f"{script_rules.get(language, script_rules['Malayalam'])} "
+        "Do not switch languages merely because the user includes English words, "
+        "numbers, code, or brand names. Change language only when the user explicitly "
+        "asks you to do so. Preserve the language choice across the conversation."
+    )
+
+
+code, or brand names. "
         "Switch language ONLY if the user explicitly asks to change the language."
     )
 
@@ -456,11 +462,12 @@ def update_user_memory_background(
     prompt: str,
     reply: str,
     model: str,
+    preferred_language: str,
 ):
     try:
         client = get_gemini_client()
         db = get_supabase()
-        locked_lang = extract_locked_language(existing_memory) or "Malayalam"
+        locked_lang = (preferred_language if preferred_language in SUPPORTED_CHAT_LANGUAGES else extract_locked_language(existing_memory) or "Malayalam")
 
         memory_prompt = (
             "You are the long-term memory manager for KPS POINT AI. "
@@ -1006,6 +1013,7 @@ async def chat_endpoint(
             prompt,
             reply,
             selected_model,
+            effective_language,
         )
 
         return {
