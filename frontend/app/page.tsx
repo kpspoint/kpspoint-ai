@@ -85,6 +85,9 @@ export default function Home() {
   // Chat state
   const [prompt, setPrompt] = useState("");
   const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
+  const [activeConversationId, setActiveConversationId] = useState<string | null>(null);
+  const [conversations, setConversations] = useState<any[]>([]);
+  const [historyLoading, setHistoryLoading] = useState(false);
   const [chatLoading, setChatLoading] = useState(false);
   const [attachedFile, setAttachedFile] = useState<File | null>(null);
   const [isListening, setIsListening] = useState(false);
@@ -342,6 +345,15 @@ export default function Home() {
   }, [user]);
 
   useEffect(() => {
+    if (user?.email) loadConversations();
+    else {
+      setConversations([]);
+      setActiveConversationId(null);
+      setChatMessages([]);
+    }
+  }, [user?.email]);
+
+  useEffect(() => {
     chatEndRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
   }, [chatMessages, chatLoading]);
 
@@ -399,7 +411,64 @@ export default function Home() {
     }
   };
 
+  const loadConversations = async () => {
+    if (!user?.email) {
+      setConversations([]);
+      return;
+    }
+    try {
+      const { data: { session } } = await supabase.auth.getSession();
+      if (!session?.access_token) return;
+      const params = new URLSearchParams({ email: user.email });
+      const response = await fetch(`${API_URL}/conversations?${params.toString()}`, {
+        headers: { Authorization: `Bearer ${session.access_token}` },
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.detail || "Could not load chat history.");
+      setConversations(Array.isArray(data.conversations) ? data.conversations : []);
+    } catch (err: any) {
+      setError(err?.message || "Could not load chat history.");
+    }
+  };
+
+  const openConversation = async (conversationId: string) => {
+    if (!user?.email || historyLoading || chatLoading) return;
+    setHistoryLoading(true);
+    setError("");
+    setStatusMessage("");
+    try {
+      const { data: { session } } = await supabase.auth.getSession();
+      if (!session?.access_token) {
+        openLoginModal();
+        return;
+      }
+      const params = new URLSearchParams({ email: user.email });
+      const response = await fetch(
+        `${API_URL}/conversations/${encodeURIComponent(conversationId)}/messages?${params.toString()}`,
+        { headers: { Authorization: `Bearer ${session.access_token}` } }
+      );
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.detail || "Could not open this conversation.");
+      setActiveConversationId(conversationId);
+      setChatMessages(
+        (Array.isArray(data.messages) ? data.messages : []).map((item: any) => ({
+          role: item.role === "assistant" ? "assistant" : "user",
+          content: String(item.content ?? ""),
+        }))
+      );
+      setPrompt("");
+      setAttachedFile(null);
+      setActiveTool("AI Chat");
+      setSidebarOpen(false);
+    } catch (err: any) {
+      setError(err?.message || "Could not open this conversation.");
+    } finally {
+      setHistoryLoading(false);
+    }
+  };
+
   const startNewChat = () => {
+    setActiveConversationId(null);
     setChatMessages([]);
     setPrompt("");
     setAttachedFile(null);
@@ -518,6 +587,7 @@ export default function Home() {
       );
       formData.append("email", session.user.email);
       formData.append("language", language);
+      if (activeConversationId) formData.append("conversation_id", activeConversationId);
       if (currentFile) formData.append("file", currentFile);
 
       const response = await fetch(`${API_URL}/chat`, {
@@ -532,6 +602,7 @@ export default function Home() {
         throw new Error(detail || "AI request failed.");
       }
 
+      if (data.conversation_id) setActiveConversationId(String(data.conversation_id));
       const reply =
         data.reply || data.response || data.answer || data.message || "AI response received.";
       setChatMessages((prev) => [...prev, { role: "assistant", content: String(reply) }]);
@@ -539,6 +610,7 @@ export default function Home() {
       if (typeof data.remaining_credits === "number") {
         setCredits(data.remaining_credits);
       }
+      await loadConversations();
     } catch (err: any) {
       setError(err?.message || "Something went wrong.");
       setChatMessages((prev) => [
@@ -706,16 +778,30 @@ export default function Home() {
                 {t.newChat}
               </button>
             </div>
-            {chatMessages.length === 0 ? (
-              <p className={`px-2 text-xs ${ui.muted}`}>{t.noChats}</p>
+            {historyLoading && (
+              <p className={`px-2 py-2 text-xs ${ui.muted}`}>Loading history...</p>
+            )}
+            {!historyLoading && conversations.length === 0 ? (
+              <p className={`px-2 py-2 text-xs ${ui.muted}`}>{t.noChats}</p>
             ) : (
-              <button
-                onClick={() => setActiveTool("AI Chat")}
-                className="flex w-full items-center gap-2 rounded-lg bg-cyan-500/10 px-3 py-2.5 text-left text-xs text-cyan-300"
-              >
-                <MessageSquare size={15} />
-                <span className="truncate">Current Chat</span>
-              </button>
+              <div className="space-y-1">
+                {conversations.map((conversation) => (
+                  <button
+                    key={conversation.id}
+                    type="button"
+                    disabled={historyLoading || chatLoading}
+                    onClick={() => openConversation(String(conversation.id))}
+                    className={`flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left text-xs transition disabled:opacity-50 ${
+                      activeConversationId === String(conversation.id)
+                        ? "bg-cyan-500/15 text-cyan-300"
+                        : `${ui.muted} hover:bg-white/5`
+                    }`}
+                  >
+                    <MessageSquare size={15} className="flex-shrink-0" />
+                    <span className="truncate">{conversation.title || "New Chat"}</span>
+                  </button>
+                ))}
+              </div>
             )}
           </div>
 
