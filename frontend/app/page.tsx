@@ -1286,12 +1286,12 @@ useEffect(() => {
                 <option value="light">Light</option>
               </select>
 
-              <select
-                value={rechargeAmountInput}
-                onChange={(e) => setRechargeAmountInput(e.target.value)}
-                aria-label="Language"
-                className={`rounded-lg border px-2.5 py-2 text-xs outline-none ${ui.surface}`}
-              >
+             <select
+  value={language}
+  onChange={(e) => setLanguage(e.target.value)}
+  aria-label="Language"
+  className={`rounded-lg border px-2.5 py-2 text-xs outline-none ${ui.surface}`}
+>
                 <option value="English">English</option>
                 <option value="Malayalam">മലയാളം</option>
                 <option value="Hindi">हिन्दी</option>
