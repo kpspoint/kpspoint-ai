@@ -776,26 +776,35 @@ useEffect(() => {
   };
 
   // Read answer aloud
-  const speakText = (content: string) => {
-    if (typeof window === "undefined" || !("speechSynthesis" in window)) {
-      return;
+ const detectSpeechLanguage = (content: string) => {
+  if (/[\u0D00-\u0D7F]/.test(content)) return "ml-IN";
+  if (/[\u0900-\u097F]/.test(content)) return "hi-IN";
+
+  if (/[\u0600-\u06FF]/.test(content)) {
+    if (/[\u0679\u0688\u0691\u06BA\u06BE\u06C1\u06D2]/.test(content)) {
+      return "ur-PK";
     }
+    return "ar-SA";
+  }
 
-    window.speechSynthesis.cancel();
+  return "en-US";
+};
 
-    const utterance = new SpeechSynthesisUtterance(content);
-    utterance.lang = speechLangMap[language] || "en-US";
+const speakText = (content: string) => {
+  if (
+    typeof window === "undefined" ||
+    !("speechSynthesis" in window)
+  ) {
+    return;
+  }
 
-    window.speechSynthesis.speak(utterance);
-  };
+  window.speechSynthesis.cancel();
 
-  // Copy answer
-  const copyText = async (content: string, index: number) => {
-    try {
-      await navigator.clipboard.writeText(content);
-      setCopiedIndex(index);
-      setTimeout(() => setCopiedIndex(null), 1500);
-    } catch {
+  const utterance = new SpeechSynthesisUtterance(content);
+  utterance.lang = detectSpeechLanguage(content);
+
+  window.speechSynthesis.speak(utterance);
+};
       // Clipboard permission error
     }
   };
