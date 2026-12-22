@@ -656,9 +656,9 @@ def get_upi_qr(
             detail="Minimum recharge amount is ₹100",
         )
 
-    credits = int(
-        amount * RECHARGE_CREDITS_ADDED / RECHARGE_PRICE_INR
-    )
+   credits = money(
+    amount * RECHARGE_CREDITS_ADDED / RECHARGE_PRICE_INR
+)
 
     return {
         "success": True,
@@ -757,13 +757,12 @@ def approve_upi_utr(
             detail="Invalid recharge amount",
         )
 
-    credits_to_add = int(
-        amount_paid * RECHARGE_CREDITS_ADDED / RECHARGE_PRICE_INR
-    )
-
+  credits_to_add = money(
+    amount_paid * RECHARGE_CREDITS_ADDED / RECHARGE_PRICE_INR
+)
     user_email = tx["email"].strip().lower()
     current_credits = get_user_credits(user_email)
-    new_credits = current_credits + credits_to_add
+    new_credits = money(current_credits + credits_to_add)
 
     db.table("users").update({"credits": new_credits}).eq("email", user_email).execute()
     db.table("upi_transactions").update({"status": "approved"}).eq(
@@ -1180,7 +1179,35 @@ async def chat_endpoint(
 
 
 # ==================================================
+# IMAGE PRICING
+# API cost + 50% markup
+# USD/INR conversion assumption: ₹95
+# ==================================================
+
+USD_TO_INR = 95.0
+PROFIT_MARKUP = 1.50
+
+SDXL_API_COST_USD = 0.0012
+
+NANO_BANANA_API_COST_USD = {
+    "1K": 0.02,
+    "2K": 0.03,
+    "4K": 0.045,
+    "8K": 0.09,
+}
+
+
+def calculate_image_charge(api_cost_usd: float) -> float:
+    return money(
+        api_cost_usd * USD_TO_INR * PROFIT_MARKUP
+    )
+
+
+
+
+# ==================================================
 # IMAGE GENERATION - REPLICATE & KIE AI
+# API COST + 50% MARKUP
 # ==================================================
 
 
@@ -1190,13 +1217,22 @@ def generate_image(
     auth_user=Depends(get_authenticated_user),
 ):
     verified_email = verify_email(str(req.email), auth_user)
+
     if not REPLICATE_API_TOKEN:
         raise HTTPException(
-            status_code=500, detail="REPLICATE_API_TOKEN is missing"
+            status_code=500,
+            detail="REPLICATE_API_TOKEN is missing",
         )
-    if not is_admin_email(verified_email) and get_user_credits(verified_email) < 1:
+
+    charge = calculate_image_charge(SDXL_API_COST_USD)
+
+    if (
+        not is_admin_email(verified_email)
+        and get_user_credits(verified_email) < charge
+    ):
         raise HTTPException(
-            status_code=402, detail="Insufficient credits (1 required)"
+            status_code=402,
+            detail=f"Insufficient credits ({charge} required)",
         )
 
     try:
@@ -1204,19 +1240,32 @@ def generate_image(
             "stability-ai/sdxl:39ed52f2a78e934b3ba6e2a89f5b1c712de7dfea535525255b1aa35c5565e08b",
             input={"prompt": req.prompt},
         )
+
         image_url = extract_media_url(output)
-        remaining = deduct_credits(verified_email, 1)
+
+        remaining = deduct_credits(
+            verified_email,
+            charge,
+        )
+
         return {
             "success": True,
             "image_url": image_url,
+            "charged_credits": charge,
             "remaining_credits": remaining,
         }
+
     except HTTPException:
         raise
+
     except Exception as exc:
-        print(f"Replicate image error: {type(exc).__name__}: {exc}")
+        print(
+            f"Replicate image error: {type(exc).__name__}: {exc}"
+        )
+
         raise HTTPException(
-            status_code=502, detail="Image generation failed. Check backend logs."
+            status_code=502,
+            detail="Image generation failed. Check backend logs.",
         )
 
 
@@ -1226,17 +1275,25 @@ async def generate_image_kie(
     auth_user=Depends(get_authenticated_user),
 ):
     verified_email = verify_email(str(req.email), auth_user)
+
     if not KIE_API_KEY:
-        raise HTTPException(status_code=500, detail="KIE_API_KEY is missing")
-    if not is_admin_email(verified_email) and get_user_credits(verified_email) < 1:
         raise HTTPException(
-            status_code=402, detail="Insufficient credits (1 required)"
+            status_code=500,
+            detail="KIE_API_KEY is missing",
         )
 
     if req.resolution not in {"1K", "2K", "4K", "8K"}:
-        raise HTTPException(status_code=400, detail="Invalid resolution")
+        raise HTTPException(
+            status_code=400,
+            detail="Invalid resolution",
+        )
+
     if req.background not in {"auto", "transparent", "opaque"}:
-        raise HTTPException(status_code=400, detail="Invalid background")
+        raise HTTPException(
+            status_code=400,
+            detail="Invalid background",
+        )
+
     if req.aspect_ratio not in {
         "1:1",
         "16:9",
@@ -1250,12 +1307,28 @@ async def generate_image_kie(
         "21:9",
         "auto",
     }:
-        raise HTTPException(status_code=400, detail="Invalid aspect ratio")
+        raise HTTPException(
+            status_code=400,
+            detail="Invalid aspect ratio",
+        )
+
+    api_cost_usd = NANO_BANANA_API_COST_USD[req.resolution]
+    charge = calculate_image_charge(api_cost_usd)
+
+    if (
+        not is_admin_email(verified_email)
+        and get_user_credits(verified_email) < charge
+    ):
+        raise HTTPException(
+            status_code=402,
+            detail=f"Insufficient credits ({charge} required)",
+        )
 
     headers = {
         "Authorization": f"Bearer {KIE_API_KEY}",
         "Content-Type": "application/json",
     }
+
     payload = {
         "model": "nano-banana-3",
         "input": {
@@ -1273,6 +1346,7 @@ async def generate_image_kie(
                 headers=headers,
                 json=payload,
             )
+
             create_response.raise_for_status()
             create_data = create_response.json()
 
@@ -1280,66 +1354,105 @@ async def generate_image_kie(
                 create_data.get("data", {}).get("taskId")
                 or create_data.get("taskId")
             )
+
             if not task_id:
-                raise HTTPException(status_code=502, detail="KIE task ID missing")
+                raise HTTPException(
+                    status_code=502,
+                    detail="KIE task ID missing",
+                )
 
             for _ in range(60):
                 await asyncio.sleep(3)
+
                 status_response = await client.get(
                     "https://api.kie.ai/api/v1/jobs/recordInfo",
                     headers=headers,
                     params={"taskId": task_id},
                 )
+
                 status_response.raise_for_status()
                 status_data = status_response.json()
-
                 task_data = status_data.get("data", {})
                 state = task_data.get("state")
 
                 if state == "success":
                     result_json = task_data.get("resultJson", {})
+
                     if isinstance(result_json, str):
                         result_json = json.loads(result_json)
 
                     result_urls = result_json.get("resultUrls", [])
+
                     if not result_urls:
                         raise HTTPException(
-                            status_code=502, detail="Generated image URL missing"
+                            status_code=502,
+                            detail="Generated image URL missing",
                         )
 
                     first_result = result_urls[0]
+
                     image_url = (
-                        first_result.get("url") or first_result.get("imageUrl")
+                        (
+                            first_result.get("url")
+                            or first_result.get("imageUrl")
+                        )
                         if isinstance(first_result, dict)
                         else first_result
                     )
+
                     if not image_url:
                         raise HTTPException(
-                            status_code=502, detail="Generated image URL missing"
+                            status_code=502,
+                            detail="Generated image URL missing",
                         )
 
-                    remaining = deduct_credits(verified_email, 1)
+                    remaining = deduct_credits(
+                        verified_email,
+                        charge,
+                    )
+
                     return {
                         "success": True,
                         "model": "nano-banana-3",
+                        "resolution": req.resolution,
                         "image_url": image_url,
+                        "charged_credits": charge,
                         "remaining_credits": remaining,
                     }
 
                 if state in {"fail", "failed", "error"}:
                     raise HTTPException(
-                        status_code=502, detail="KIE image generation failed"
+                        status_code=502,
+                        detail="KIE image generation failed",
                     )
 
-            raise HTTPException(status_code=504, detail="Image generation timed out")
+            raise HTTPException(
+                status_code=504,
+                detail="Image generation timed out",
+            )
+
     except HTTPException:
         raise
+
     except httpx.HTTPError as exc:
-        print(f"KIE HTTP error: {type(exc).__name__}: {exc}")
-        raise HTTPException(status_code=502, detail="KIE API request failed")
+        print(
+            f"KIE HTTP error: {type(exc).__name__}: {exc}"
+        )
+
+        raise HTTPException(
+            status_code=502,
+            detail="KIE API request failed",
+        )
+
     except Exception as exc:
-        print(f"KIE image error: {type(exc).__name__}: {exc}")
-        raise HTTPException(status_code=502, detail="KIE image generation failed")
+        print(
+            f"KIE image error: {type(exc).__name__}: {exc}"
+        )
+
+        raise HTTPException(
+            status_code=502,
+            detail="KIE image generation failed",
+        )
 
 
 # ==================================================
