@@ -151,10 +151,6 @@ class UtrSubmitRequest(EmailRequest):
     amount_inr: int = Field(ge=100)
 
 
-class UpiQrRequest(EmailRequest):
-    amount_inr: int = Field(ge=100)
-
-
 
 class UpiQrRequest(EmailRequest):
     amount_inr: int = Field(ge=100, le=100000)
@@ -756,9 +752,9 @@ def approve_upi_utr(
             detail="Invalid recharge amount",
         )
 
-  credits_to_add = money(
-    amount_paid * RECHARGE_CREDITS_ADDED / RECHARGE_PRICE_INR
-)
+    credits_to_add = money(
+        amount_paid * RECHARGE_CREDITS_ADDED / RECHARGE_PRICE_INR
+    )
     user_email = tx["email"].strip().lower()
     current_credits = get_user_credits(user_email)
     new_credits = money(current_credits + credits_to_add)
