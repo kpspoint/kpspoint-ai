@@ -1131,43 +1131,63 @@ async def chat_endpoint(
             )
 
        
-        now_iso = datetime.now(timezone.utc).isoformat()
+        # Ensure admin has a credits record.
+        is_admin = is_admin_email(verified_email)
 
-        def _insert_messages():
-            db.table("chat_messages").insert(
-                [
-                    {
-                        "conversation_id": current_conversation_id,
-                        "user_email": verified_email,
-                        "role": "user",
-                        "content": prompt,
-                        "model": selected_model,
-                    },
-                    {
-                        "conversation_id": current_conversation_id,
-                        "user_email": verified_email,
-                        "role": "assistant",
-                        "content": reply,
-                        "model": selected_model,
-                    },
-                ]
+        if is_admin:
+            await asyncio.to_thread(
+                get_user_credits,
+                verified_email,
+            )
+
+        def _complete_chat_transaction():
+            return db.rpc(
+                "complete_chat_and_deduct_credits",
+                {
+                    "p_email": verified_email,
+                    "p_conversation_id": current_conversation_id,
+                    "p_prompt": prompt,
+                    "p_reply": reply,
+                    "p_model": selected_model,
+                    "p_amount": CHAT_CREDIT_PER_MESSAGE,
+                    "p_deduct": not is_admin,
+                },
             ).execute()
 
-            db.table("chat_conversations").update(
-                {"updated_at": now_iso}
-            ).eq(
-                "id", current_conversation_id
-            ).eq(
-                "user_email", verified_email
-            ).execute()
+        try:
+            transaction_result = await asyncio.to_thread(
+                _complete_chat_transaction
+            )
 
-        remaining = await asyncio.to_thread(
-            deduct_credits,
-            verified_email,
-            CHAT_CREDIT_PER_MESSAGE,
-        )
+            if transaction_result.data is None:
+                raise HTTPException(
+                    status_code=500,
+                    detail="Chat transaction returned no result.",
+                )
 
-        await asyncio.to_thread(_insert_messages)
+            remaining = money(transaction_result.data)
+
+        except HTTPException:
+            raise
+
+        except Exception as exc:
+            error_message = str(exc).lower()
+
+            if "insufficient credits" in error_message:
+                raise HTTPException(
+                    status_code=402,
+                    detail="Insufficient credits. Please recharge to continue.",
+                )
+
+            print(
+                f"Chat transaction error: {type(exc).__name__}: {exc}"
+            )
+
+            raise HTTPException(
+                status_code=500,
+                detail="Could not save chat or update credits.",
+            )
+
 
 
         background_tasks.add_task(
