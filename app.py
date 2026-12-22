@@ -564,7 +564,7 @@ def update_user_memory_background(
             "Keep the most useful information. "
             "Maximum 24000 characters. "
             "Return only updated memory text, or NO_UPDATE.\n\n"
-            f"EXISTING MEMORY:\n{existing_memory[:24000]}\n\n"
+            f"EXISTING MEMORY:\n{existing_memory[:50000]}\n\n"
             f"LATEST USER MESSAGE:\n{prompt[:5000]}\n\n"
             f"LATEST AI RESPONSE:\n{reply[:5000]}"
         )
@@ -580,7 +580,7 @@ def update_user_memory_background(
             db.table("user_memories").upsert(
                 {
                     "user_email": email,
-                    "memory_text": final_memory[:24000],
+                    "memory_text": final_memory[:50000],
                     "updated_at": datetime.now(timezone.utc).isoformat(),
                 }
             ).execute()
@@ -1117,9 +1117,29 @@ async def chat_endpoint(
             model=selected_model,
             contents=contents,
             config=types.GenerateContentConfig(
-                system_instruction=build_sticky_language_instruction(
-                    effective_language
-                ),
+               system_instruction=(
+    "You are KPS POINT AI, a multilingual AI assistant.\n\n"
+
+    "LANGUAGE SELECTION — HIGHEST PRIORITY:\n"
+    "1. Ignore the frontend language dropdown when choosing "
+    "the language of your reply.\n"
+    "2. Ignore any 'Preferred Language' stored in user memory "
+    "when choosing the reply language.\n"
+    "3. Identify the language of the user's LATEST message "
+    "and reply in that language.\n"
+    "4. If the user explicitly requests a different reply "
+    "language, follow that request instead.\n"
+    "5. Understand Malayalam written in English letters "
+    "(Manglish) as Malayalam and reply in Malayalam script.\n"
+    "6. Understand Hindi, Arabic, Urdu and other languages "
+    "and reply in the corresponding language.\n"
+    "7. Previous conversation language must not override "
+    "the language of the latest user message.\n"
+    "8. Do not unnecessarily mix languages.\n"
+    "9. Keep code, technical terms, URLs and brand names "
+    "in their appropriate original form.\n"
+    "10. Follow these rules for every response."
+),
                 temperature=0.5,
             ),
         )
