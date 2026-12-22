@@ -212,6 +212,7 @@ def verify_email(request_email: str, auth_user) -> str:
 
 
 
+
 # ==================================================
 # CREDITS - FRACTIONAL BILLING
 # 1 credit = ₹1
@@ -219,7 +220,7 @@ def verify_email(request_email: str, auth_user) -> str:
 
 from decimal import Decimal, ROUND_HALF_UP
 
-
+CHAT_CREDIT_PER_MESSAGE = 0.04
 def money(value) -> float:
     return float(
         Decimal(str(value)).quantize(
@@ -248,17 +249,20 @@ def get_user_credits(email: str) -> float:
                 money(result.data[0].get("credits", 0)),
             )
 
+        db.table("users").insert(
+            {
+                "email": email,
+                "credits": 100.00,
+            }
+        ).execute()
+
+        return 100.00
+
+    except HTTPException:
+        raise
+
+    except Exception:
         try:
-            db.table("users").insert(
-                {
-                    "email": email,
-                    "credits": 10.00,
-                }
-            ).execute()
-
-            return 10.00
-
-        except Exception:
             result = (
                 db.table("users")
                 .select("credits")
@@ -275,14 +279,14 @@ def get_user_credits(email: str) -> float:
 
             raise
 
-    except HTTPException:
-        raise
+        except HTTPException:
+            raise
 
-    except Exception as exc:
-        raise HTTPException(
-            status_code=500,
-            detail=f"Credits database error: {exc}",
-        )
+        except Exception as exc:
+            raise HTTPException(
+                status_code=500,
+                detail=f"Credits database error: {exc}",
+            )
 
 
 def deduct_credits(email: str, amount: float) -> float:
@@ -967,16 +971,24 @@ async def chat_endpoint(
     )
     selected_model = model or default_model
 
+    
     if selected_model not in ALLOWED_GEMINI_MODELS:
         raise HTTPException(
             status_code=400, detail="This Gemini model is not available."
         )
 
-    if not is_admin_email(verified_email) and get_user_credits(verified_email) < 1:
-        raise HTTPException(status_code=402, detail="Insufficient credits.")
+    if (
+        not is_admin_email(verified_email)
+        and get_user_credits(verified_email) < CHAT_CREDIT_PER_MESSAGE
+    ):
+        raise HTTPException(
+            status_code=402,
+            detail="Insufficient credits. Please recharge to continue.",
+        )
 
     client = get_gemini_client()
     db = get_supabase()
+
 
     try:
         if conversation_id:
@@ -1043,11 +1055,13 @@ async def chat_endpoint(
 
         locked_lang = extract_locked_language(memory_text)
         effective_language = detect_language_override(
-            prompt, locked_lang or language
+            prompt, language
         )
 
         if effective_language != locked_lang:
-            memory_text = upsert_language_in_memory(memory_text, effective_language)
+            memory_text = upsert_language_in_memory(
+                memory_text, effective_language
+            )
             await asyncio.to_thread(
                 lambda: db.table("user_memories")
                 .upsert(
@@ -1059,7 +1073,6 @@ async def chat_endpoint(
                 )
                 .execute()
             )
-
         history = list(reversed(history_result.data or []))
         history_text = "\n".join(
             f"{'User' if item.get('role') == 'user' else 'Assistant'}: "
@@ -1117,6 +1130,7 @@ async def chat_endpoint(
                 status_code=502, detail="Gemini returned an empty response."
             )
 
+       
         now_iso = datetime.now(timezone.utc).isoformat()
 
         def _insert_messages():
@@ -1138,14 +1152,23 @@ async def chat_endpoint(
                     },
                 ]
             ).execute()
-            db.table("chat_conversations").update({"updated_at": now_iso}).eq(
-                "id", current_conversation_id
-            ).eq("user_email", verified_email).execute()
 
-        remaining, _ = await asyncio.gather(
-            asyncio.to_thread(deduct_credits, verified_email, 1),
-            asyncio.to_thread(_insert_messages),
+            db.table("chat_conversations").update(
+                {"updated_at": now_iso}
+            ).eq(
+                "id", current_conversation_id
+            ).eq(
+                "user_email", verified_email
+            ).execute()
+
+        remaining = await asyncio.to_thread(
+            deduct_credits,
+            verified_email,
+            CHAT_CREDIT_PER_MESSAGE,
         )
+
+        await asyncio.to_thread(_insert_messages)
+
 
         background_tasks.add_task(
             update_user_memory_background,
