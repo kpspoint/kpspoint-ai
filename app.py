@@ -550,12 +550,10 @@ def update_user_memory_background(
     try:
         client = get_gemini_client()
         db = get_supabase()
-        locked_lang = extract_locked_language(existing_memory) or "Malayalam"
 
         memory_prompt = (
             "You are the long-term memory manager for KPS POINT AI. "
             "Review existing memory and the latest exchange. "
-            f"Always preserve the first line 'Preferred Language: {locked_lang}'. "
             "Preserve stable preferences, ongoing projects, goals, "
             "useful non-sensitive details and explicit remember requests. "
             "Do not invent facts. Do not save passwords, API keys, "
@@ -575,15 +573,22 @@ def update_user_memory_background(
         )
 
         updated_memory = (response.text or "").strip()
+      
         if updated_memory and updated_memory != "NO_UPDATE":
-            final_memory = upsert_language_in_memory(updated_memory, locked_lang)
+            final_memory = re.sub(
+                r"(?im)^Preferred Language:\s*[^\r\n]*\r?\n?",
+                "",
+                updated_memory,
+            ).strip()
+
             db.table("user_memories").upsert(
                 {
                     "user_email": email,
-                    "memory_text": final_memory[:50000],
+                    "memory_text": final_memory[:24000],
                     "updated_at": datetime.now(timezone.utc).isoformat(),
                 }
             ).execute()
+
     except Exception as exc:
         print(f"Background memory update error: {type(exc).__name__}: {exc}")
 
@@ -1053,26 +1058,15 @@ async def chat_endpoint(
             else ""
         )
 
-        locked_lang = extract_locked_language(memory_text)
-        effective_language = detect_language_override(
-            prompt, language
-        )
+    
+        # Website dropdown language must not control AI replies.
+        # Remove any old saved language preference from AI context.
+        memory_text = re.sub(
+            r"(?im)^Preferred Language:\s*[^\r\n]*\r?\n?",
+            "",
+            memory_text or "",
+        ).strip()
 
-        if effective_language != locked_lang:
-            memory_text = upsert_language_in_memory(
-                memory_text, effective_language
-            )
-            await asyncio.to_thread(
-                lambda: db.table("user_memories")
-                .upsert(
-                    {
-                        "user_email": verified_email,
-                        "memory_text": memory_text,
-                        "updated_at": datetime.now(timezone.utc).isoformat(),
-                    }
-                )
-                .execute()
-            )
         history = list(reversed(history_result.data or []))
         history_text = "\n".join(
             f"{'User' if item.get('role') == 'user' else 'Assistant'}: "
@@ -1138,7 +1132,13 @@ async def chat_endpoint(
     "8. Do not unnecessarily mix languages.\n"
     "9. Keep code, technical terms, URLs and brand names "
     "in their appropriate original form.\n"
-    "10. Follow these rules for every response."
+    "10. Follow these rules for every response.\n"
+    "11. Determine the reply language from the current user message, "
+    "not from the website interface language.\n"
+    "12. If the current message is Manglish, reply in Malayalam script.\n"
+    "13. If the message is too short to identify its language, use "
+    "the language of the surrounding conversation.\n"
+                   
 ),
                 temperature=0.5,
             ),
@@ -1222,7 +1222,7 @@ async def chat_endpoint(
         return {
             "success": True,
             "reply": reply,
-            "language": effective_language,
+            "language": language,
             "model": selected_model,
             "conversation_id": current_conversation_id,
             "remaining_credits": remaining,
