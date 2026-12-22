@@ -775,40 +775,54 @@ useEffect(() => {
     recognition.start();
   };
 
-  // Read answer aloud
- const detectSpeechLanguage = (content: string) => {
-  if (/[\u0D00-\u0D7F]/.test(content)) return "ml-IN";
-  if (/[\u0900-\u097F]/.test(content)) return "hi-IN";
+  // Detect language from AI response for Read Aloud
+  const detectSpeechLanguage = (content: string) => {
+    if (/[\u0D00-\u0D7F]/.test(content)) return "ml-IN";
+    if (/[\u0900-\u097F]/.test(content)) return "hi-IN";
 
-  if (/[\u0600-\u06FF]/.test(content)) {
-    if (/[\u0679\u0688\u0691\u06BA\u06BE\u06C1\u06D2]/.test(content)) {
-      return "ur-PK";
+    if (/[\u0600-\u06FF]/.test(content)) {
+      if (/[\u0679\u0688\u0691\u06BA\u06BE\u06C1\u06D2]/.test(content)) {
+        return "ur-PK";
+      }
+      return "ar-SA";
     }
-    return "ar-SA";
-  }
 
-  return "en-US";
-};
+    return "en-US";
+  };
 
-const speakText = (content: string) => {
-  if (
-    typeof window === "undefined" ||
-    !("speechSynthesis" in window)
-  ) {
-    return;
-  }
+  // Read answer aloud
+  const speakText = (content: string) => {
+    if (
+      typeof window === "undefined" ||
+      !("speechSynthesis" in window)
+    ) {
+      return;
+    }
 
-  window.speechSynthesis.cancel();
+    window.speechSynthesis.cancel();
 
-  const utterance = new SpeechSynthesisUtterance(content);
-  utterance.lang = detectSpeechLanguage(content);
+    const utterance = new SpeechSynthesisUtterance(content);
+    utterance.lang = detectSpeechLanguage(content);
 
-  window.speechSynthesis.speak(utterance);
-};
-      // Clipboard permission error
+    window.speechSynthesis.speak(utterance);
+  };
+
+  // Copy AI response
+  const copyText = async (content: string, index: number) => {
+    try {
+      await navigator.clipboard.writeText(content);
+
+      setCopiedIndex(index);
+
+      window.setTimeout(() => {
+        setCopiedIndex(null);
+      }, 2000);
+    } catch {
+      setError("Unable to copy text. Please try again.");
     }
   };
 
+  // Send chat
   // Send chat
   const handleSendChat = async () => {
     if ((!prompt.trim() && !attachedFile) || chatLoading) return;
