@@ -1,4 +1,4 @@
-tsx
+
 export default function PrivacyPolicyPage() {
   return (
     <main className="min-h-screen bg-[#070a14] px-4 py-10 text-slate-100 sm:px-8">
