@@ -215,13 +215,28 @@ def verify_email(request_email: str, auth_user) -> str:
     return verified_email
 
 
+
 # ==================================================
-# CREDITS
+# CREDITS - FRACTIONAL BILLING
+# 1 credit = ₹1
 # ==================================================
 
+from decimal import Decimal, ROUND_HALF_UP
 
-def get_user_credits(email: str) -> int:
+
+def money(value) -> float:
+    return float(
+        Decimal(str(value)).quantize(
+            Decimal("0.01"),
+            rounding=ROUND_HALF_UP,
+        )
+    )
+
+
+def get_user_credits(email: str) -> float:
     db = get_supabase()
+    email = email.strip().lower()
+
     try:
         result = (
             db.table("users")
@@ -230,12 +245,23 @@ def get_user_credits(email: str) -> int:
             .limit(1)
             .execute()
         )
+
         if result.data:
-            return max(0, int(result.data[0].get("credits", 0)))
+            return max(
+                0.0,
+                money(result.data[0].get("credits", 0)),
+            )
 
         try:
-            db.table("users").insert({"email": email, "credits": 10}).execute()
-            return 10
+            db.table("users").insert(
+                {
+                    "email": email,
+                    "credits": 10.00,
+                }
+            ).execute()
+
+            return 10.00
+
         except Exception:
             result = (
                 db.table("users")
@@ -244,58 +270,98 @@ def get_user_credits(email: str) -> int:
                 .limit(1)
                 .execute()
             )
+
             if result.data:
-                return max(0, int(result.data[0].get("credits", 0)))
+                return max(
+                    0.0,
+                    money(result.data[0].get("credits", 0)),
+                )
+
             raise
+
     except HTTPException:
         raise
+
     except Exception as exc:
         raise HTTPException(
-            status_code=500, detail=f"Credits database error: {exc}"
+            status_code=500,
+            detail=f"Credits database error: {exc}",
         )
 
 
-def deduct_credits(email: str, amount: int) -> int:
+def deduct_credits(email: str, amount: float) -> float:
+    amount = money(amount)
+    email = email.strip().lower()
+
     if amount <= 0:
-        raise HTTPException(status_code=400, detail="Invalid credit amount")
+        raise HTTPException(
+            status_code=400,
+            detail="Invalid credit amount",
+        )
 
     if is_admin_email(email):
         return get_user_credits(email)
 
     db = get_supabase()
+
     try:
         result = db.rpc(
             "deduct_user_credits",
-            {"p_email": email, "p_amount": amount},
+            {
+                "p_email": email,
+                "p_amount": amount,
+            },
         ).execute()
 
         data = result.data
+
         if data is None:
-            raise HTTPException(status_code=402, detail="Insufficient credits")
+            raise HTTPException(
+                status_code=402,
+                detail="Insufficient credits",
+            )
 
         if isinstance(data, list):
             if not data:
-                raise HTTPException(status_code=402, detail="Insufficient credits")
+                raise HTTPException(
+                    status_code=402,
+                    detail="Insufficient credits",
+                )
             data = data[0]
 
         if isinstance(data, dict):
-            value = data.get("remaining_credits", data.get("credits"))
+            value = data.get(
+                "remaining_credits",
+                data.get("credits"),
+            )
         else:
             value = data
 
         if value is None:
-            raise HTTPException(status_code=402, detail="Insufficient credits")
+            raise HTTPException(
+                status_code=402,
+                detail="Insufficient credits",
+            )
 
-        return int(value)
+        return money(value)
+
     except HTTPException:
         raise
+
     except Exception as exc:
         message = str(exc).lower()
+
         if "insufficient" in message or "no rows" in message:
-            raise HTTPException(status_code=402, detail="Insufficient credits")
+            raise HTTPException(
+                status_code=402,
+                detail="Insufficient credits",
+            )
+
         raise HTTPException(
-            status_code=500, detail=f"Credit deduction error: {exc}"
+            status_code=500,
+            detail=f"Credit deduction error: {exc}",
         )
+
 
 
 # ==================================================
