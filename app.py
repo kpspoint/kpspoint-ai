@@ -123,6 +123,10 @@ class EmailRequest(BaseModel):
     email: EmailStr
 
 
+class VideoGenerateRequest(EmailRequest):
+    prompt: str = Field(min_length=1, max_length=32000)
+
+
 class ImageGenerateRequest(EmailRequest):
     prompt: str = Field(min_length=1, max_length=20000)
 
@@ -1916,7 +1920,6 @@ async def generate_video_studio(
     req: VideoStudioGenerateRequest,
     auth_user=Depends(get_authenticated_user),
 ):
-
     verified_email = verify_email(str(req.email), auth_user)
 
     resolution = validate_video_settings(req)
