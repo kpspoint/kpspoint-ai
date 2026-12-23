@@ -153,11 +153,22 @@ const dynamicQrUrl = rechargeUpiLink
 
   // Image Studio state
   const [imagePrompt, setImagePrompt] = useState("");
+  const [generatingImage, setGeneratingImage] = useState(false);
+  const [generatedImage, setGeneratedImage] = useState("");
   const [imageResolution, setImageResolution] = useState<"1K" | "2K">("1K");
   const [aspectRatio, setAspectRatio] = useState<"1:1" | "16:9" | "9:16">("1:1");
-  const [generatedImage, setGeneratedImage] = useState("");
-  const [generatingImage, setGeneratingImage] = useState(false);
 
+  // Video Studio state
+  const [videoPrompt, setVideoPrompt] = useState("");
+  const [videoModel, setVideoModel] = useState("seedance-2-6-flash");
+  const [videoDuration, setVideoDuration] = useState("5");
+  const [videoResolution, setVideoResolution] = useState("720p");
+  const [videoAspectRatio, setVideoAspectRatio] = useState("16:9");
+  const [videoGenerateAudio, setVideoGenerateAudio] = useState(true);
+
+  const [generatedVideo, setGeneratedVideo] = useState("");
+  const [generatingVideo, setGeneratingVideo] = useState(false);
+  
   // Feedback
   const [error, setError] = useState("");
   const [statusMessage, setStatusMessage] = useState("");
@@ -298,6 +309,7 @@ const dynamicQrUrl = rechargeUpiLink
       surface: "border-white/10 bg-[#10192d]/85",
       card: "border-white/10 bg-[#121c33]/85",
       muted: "text-slate-400",
+      input: "border-white/10 bg-[#10192d] text-white placeholder:text-slate-400",
       dock: "border-cyan-400/20 bg-[#0e1629]/95 shadow-cyan-950/30",
       accentBtn: "from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500",
       activeNav: "border-cyan-400/25 bg-cyan-500/10 text-cyan-200",
@@ -310,6 +322,7 @@ const dynamicQrUrl = rechargeUpiLink
       surface: "border-white/10 bg-[#121824]",
       card: "border-white/[0.08] bg-[#121824]",
       muted: "text-slate-400",
+      input: "border-white/10 bg-[#121824] text-white placeholder:text-slate-400",
       dock: "border-white/[0.09] bg-[#121824]",
       accentBtn: "from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500",
       activeNav: "border-white/[0.08] bg-white/[0.08] text-white",
@@ -322,6 +335,7 @@ const dynamicQrUrl = rechargeUpiLink
       surface: "border-slate-200 bg-white text-slate-900",
       card: "border-slate-200 bg-white text-slate-900",
       muted: "text-slate-600",
+      input: "border-slate-200 bg-white text-slate-900 placeholder:text-slate-500",
       dock: "border-slate-300 bg-white shadow-slate-200/70",
       accentBtn: "from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500",
       activeNav: "border-blue-200 bg-blue-50 text-blue-700",
@@ -943,6 +957,8 @@ useEffect(() => {
   };
 
   // Generate image
+  
+  // Generate image
   const handleGenerateImage = async () => {
     if (!imagePrompt.trim() || generatingImage) return;
 
@@ -961,17 +977,17 @@ useEffect(() => {
         data: { session },
       } = await supabase.auth.getSession();
 
-      const headers: Record<string, string> = {
-        "Content-Type": "application/json",
-      };
-
-      if (session?.access_token) {
-        headers.Authorization = `Bearer ${session.access_token}`;
+      if (!session?.access_token) {
+        openLoginModal();
+        throw new Error("Session expired. Please login again.");
       }
 
       const res = await fetch(`${API_URL}/generate-image-kie`, {
         method: "POST",
-        headers,
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${session.access_token}`,
+        },
         body: JSON.stringify({
           email: user.email,
           prompt: imagePrompt.trim(),
@@ -998,6 +1014,78 @@ useEffect(() => {
       setError(err?.message || "Unable to generate image.");
     } finally {
       setGeneratingImage(false);
+    }
+  };
+
+  // Generate video
+  const handleGenerateVideo = async () => {
+    if (!videoPrompt.trim() || generatingVideo) return;
+
+    if (!user?.email) {
+      openLoginModal();
+      return;
+    }
+
+    setGeneratingVideo(true);
+    setError("");
+    setStatusMessage("");
+    setGeneratedVideo("");
+
+    try {
+      const {
+        data: { session },
+      } = await supabase.auth.getSession();
+
+      if (!session?.access_token) {
+        openLoginModal();
+        throw new Error("Session expired. Please login again.");
+      }
+
+      const response = await fetch(
+        `${API_URL}/generate-video-studio`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${session.access_token}`,
+          },
+          body: JSON.stringify({
+            email: user.email,
+            prompt: videoPrompt.trim(),
+            model: videoModel,
+            duration: Number(videoDuration),
+            resolution: videoResolution,
+            aspect_ratio: videoAspectRatio,
+            generate_audio: videoGenerateAudio,
+          }),
+        }
+      );
+
+      const data = await response.json().catch(() => ({}));
+
+      if (!response.ok) {
+        throw new Error(
+          data.detail || data.error || "Video generation failed."
+        );
+      }
+
+      const videoUrl = data.video_url || data.url;
+
+      if (!videoUrl) {
+        throw new Error("Video URL was not returned by the API.");
+      }
+
+      setGeneratedVideo(videoUrl);
+
+      if (typeof data.remaining_credits === "number") {
+        setCredits(data.remaining_credits);
+      }
+
+      setStatusMessage("Video generated successfully!");
+    } catch (err: any) {
+      setError(err?.message || "Video generation failed.");
+    } finally {
+      setGeneratingVideo(false);
     }
   };
 
@@ -1817,17 +1905,190 @@ useEffect(() => {
               )}
 
               {/* VIDEO STUDIO */}
-              {activeTool === "Video Studio" && (
-                <div
-                  className={`space-y-3 rounded-2xl border p-8 text-center ${ui.card}`}
-                >
-                  <Video size={36} className="mx-auto text-cyan-400" />
-                  <h2 className="text-xl font-bold">{t.video}</h2>
-                  <p className={`text-sm ${ui.muted}`}>
-                    Video generation endpoint will connect here.
-                  </p>
-                </div>
-              )}
+             {activeTool === "Video Studio" && (
+  <div className={`space-y-5 rounded-2xl border p-5 ${ui.card}`}>
+    <div className="flex items-center gap-3">
+      <Video size={30} className="text-cyan-400" />
+      <div>
+        <h2 className="text-xl font-bold">{t.video}</h2>
+        <p className={`text-sm ${ui.muted}`}>
+          AI Video Generation Studio
+        </p>
+      </div>
+    </div>
+
+    <textarea
+      value={videoPrompt}
+      onChange={(e) => setVideoPrompt(e.target.value)}
+      placeholder="Describe your video..."
+      rows={5}
+      maxLength={32000}
+      className={`w-full rounded-xl border p-4 ${ui.input}`}
+    />
+
+    <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+      <div>
+        <label className="mb-2 block text-sm font-medium">
+          AI Model
+        </label>
+        <select
+          value={videoModel}
+          onChange={(e) => {
+            const model = e.target.value;
+            setVideoModel(model);
+
+            if (model === "seedance-2-6-flash") {
+              setVideoDuration("5");
+              setVideoResolution("720p");
+            } else if (model === "kling-4-5-preview") {
+              setVideoDuration("5");
+              setVideoResolution("480p");
+            } else if (model === "muse-video-2") {
+              setVideoDuration("5");
+              setVideoResolution("720p");
+            } else if (model === "h3-max") {
+              setVideoDuration("5");
+              setVideoResolution("768P");
+            }
+          }}
+          className={`w-full rounded-xl border p-3 ${ui.input}`}
+        >
+          <option value="seedance-2-6-flash">
+            Seedance 2.6 Flash
+          </option>
+          <option value="kling-4-5-preview">
+            Kling 4.5 Preview
+          </option>
+          <option value="muse-video-2">
+            Meta Muse Video 2
+          </option>
+          <option value="h3-max">
+            MiniMax H3 Max
+          </option>
+        </select>
+      </div>
+
+      <div>
+        <label className="mb-2 block text-sm font-medium">
+          Duration (seconds)
+        </label>
+        <input
+          type="number"
+          min={
+            videoModel === "h3-max"
+              ? 0.92
+              : videoModel === "kling-4-5-preview"
+              ? 3
+              : 4
+          }
+          max={
+            videoModel === "h3-max"
+              ? 15
+              : videoModel === "kling-4-5-preview"
+              ? 45
+              : 30
+          }
+          step={videoModel === "h3-max" ? 0.01 : 1}
+          value={videoDuration}
+          onChange={(e) => setVideoDuration(e.target.value)}
+          className={`w-full rounded-xl border p-3 ${ui.input}`}
+        />
+      </div>
+
+      <div>
+        <label className="mb-2 block text-sm font-medium">
+          Resolution
+        </label>
+        <select
+          value={videoResolution}
+          onChange={(e) => setVideoResolution(e.target.value)}
+          className={`w-full rounded-xl border p-3 ${ui.input}`}
+        >
+          {(
+            videoModel === "seedance-2-6-flash"
+              ? ["720p", "1080p"]
+              : videoModel === "kling-4-5-preview"
+              ? ["480p", "1080p"]
+              : videoModel === "muse-video-2"
+              ? ["720p"]
+              : ["480P", "768P", "1080P"]
+          ).map((resolution) => (
+            <option key={resolution} value={resolution}>
+              {resolution}
+            </option>
+          ))}
+        </select>
+      </div>
+
+      <div>
+        <label className="mb-2 block text-sm font-medium">
+          Aspect Ratio
+        </label>
+        <select
+          value={videoAspectRatio}
+          onChange={(e) => setVideoAspectRatio(e.target.value)}
+          className={`w-full rounded-xl border p-3 ${ui.input}`}
+        >
+          {["16:9", "9:16", "1:1", "4:3", "3:4", "21:9"].map(
+            (ratio) => (
+              <option key={ratio} value={ratio}>
+                {ratio}
+              </option>
+            )
+          )}
+        </select>
+      </div>
+    </div>
+
+    {videoModel === "seedance-2-6-flash" && (
+      <label className="flex items-center gap-2 text-sm">
+        <input
+          type="checkbox"
+          checked={videoGenerateAudio}
+          onChange={(e) => setVideoGenerateAudio(e.target.checked)}
+        />
+        Generate Audio
+      </label>
+    )}
+
+    <button
+      onClick={handleGenerateVideo}
+      disabled={generatingVideo}
+      className="w-full rounded-xl bg-cyan-600 p-4 font-bold text-white disabled:opacity-50"
+    >
+      {generatingVideo
+        ? "Generating Video..."
+        : "Generate Video"}
+    </button>
+
+    {generatingVideo && (
+      <p className={`text-center text-sm ${ui.muted}`}>
+        Video generation may take several minutes. Please wait.
+      </p>
+    )}
+
+    {generatedVideo && (
+      <div className="space-y-3">
+        <h3 className="font-bold">Generated Video</h3>
+        <video
+          src={generatedVideo}
+          controls
+          playsInline
+          className="w-full rounded-xl"
+        />
+
+        <a
+          href={generatedVideo}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="inline-block rounded-xl bg-cyan-600 px-4 py-2 text-white"
+        >
+          Open Video
+        </a>
+      </div>
+    )}
+  </div>
+)}
 
               {/* MUSIC STUDIO */}
               {activeTool === "Music Studio" && (
@@ -2040,8 +2301,8 @@ useEffect(() => {
               <Image
                 src="/kpspoint-logo.png"
                 alt="KPS POINT"
-                width={160}
-                height={80}
+                width={250}
+                height={120}
                 className="mx-auto mb-4 h-auto w-36 object-contain"
               />
 
