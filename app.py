@@ -50,6 +50,7 @@ app.add_middleware(
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY")
 REPLICATE_API_TOKEN = os.getenv("REPLICATE_API_TOKEN")
 KIE_API_KEY = os.getenv("KIE_API_KEY")
+FAL_KEY = os.getenv("FAL_KEY")
 SUPABASE_URL = os.getenv("SUPABASE_URL")
 SUPABASE_KEY = os.getenv("SUPABASE_KEY")
 
@@ -126,8 +127,13 @@ class ImageGenerateRequest(EmailRequest):
     prompt: str = Field(min_length=1, max_length=20000)
 
 
-class VideoGenerateRequest(EmailRequest):
-    prompt: str = Field(min_length=1, max_length=20000)
+class VideoStudioGenerateRequest(EmailRequest):
+    prompt: str = Field(min_length=1, max_length=32000)
+    model: str
+    duration: float = 5
+    resolution: Optional[str] = None
+    aspect_ratio: Optional[str] = "16:9"
+    generate_audio: bool = True
 
 
 class NanoBananaRequest(EmailRequest):
@@ -1515,6 +1521,489 @@ async def generate_image_kie(
             status_code=502,
             detail="KIE image generation failed",
         )
+
+
+# ==================================================
+# VIDEO STUDIO - KIE AI + FAL.AI
+# 1 CREDIT = ₹1
+# Charge only after successful generation
+# ==================================================
+
+VIDEO_MODEL_PRICES = {
+    # KIE AI customer prices per second
+    "seedance-2-6-flash": {
+        "provider": "kie",
+        "model_id": "bytedance/seedance-2-6-flash",
+        "prices": {
+            ("720p", True): 16.00,
+            ("720p", False): 27.00,
+            ("1080p", True): 33.00,
+            ("1080p", False): 54.00,
+        },
+    },
+    "kling-4-5-preview": {
+        "provider": "kie",
+        "model_id": "kling-4.5-preview/text-to-video",
+        "prices": {
+            ("480p", True): 8.42,
+            ("480p", False): 8.42,
+            ("1080p", True): 31.50,
+            ("1080p", False): 31.50,
+        },
+    },
+
+    # fal.ai prices: API USD cost converted to INR
+    # Existing image pricing uses 50% markup.
+    "muse-video-2": {
+        "provider": "fal",
+        "model_id": "meta/muse-video-2/text-to-video",
+        "prices": {
+            ("720p", True): 11.40,
+            ("720p", False): 11.40,
+        },
+    },
+    "h3-max": {
+        "provider": "fal",
+        "model_id": "minimax/h3-max/text-to-video",
+        "prices": {
+            ("480P", True): 7.13,
+            ("480P", False): 7.13,
+            ("768P", True): 11.40,
+            ("768P", False): 11.40,
+            ("1080P", True): 22.80,
+            ("1080P", False): 22.80,
+        },
+    },
+}
+
+
+VIDEO_ASPECT_RATIOS = {
+    "16:9", "9:16", "1:1", "4:3", "3:4", "21:9"
+}
+
+
+def get_video_charge(
+    model: str,
+    duration: float,
+    resolution: str,
+    generate_audio: bool,
+) -> float:
+
+    config = VIDEO_MODEL_PRICES.get(model)
+
+    if not config:
+        raise HTTPException(
+            status_code=400,
+            detail="Unsupported video model",
+        )
+
+    price = config["prices"].get((resolution, generate_audio))
+
+    if price is None:
+        raise HTTPException(
+            status_code=400,
+            detail="Unsupported resolution or audio setting for this model",
+        )
+
+    return money(duration * price)
+
+
+def validate_video_settings(req: VideoStudioGenerateRequest):
+
+    if req.model not in VIDEO_MODEL_PRICES:
+        raise HTTPException(
+            status_code=400,
+            detail="Unsupported video model",
+        )
+
+    if req.model == "seedance-2-6-flash":
+        if not 4 <= req.duration <= 30:
+            raise HTTPException(
+                status_code=400,
+                detail="Seedance duration must be 4–30 seconds",
+            )
+        if req.duration != int(req.duration):
+            raise HTTPException(
+                status_code=400,
+                detail="Seedance duration must be a whole number",
+            )
+        resolution = req.resolution or "720p"
+        if resolution not in {"720p", "1080p"}:
+            raise HTTPException(status_code=400, detail="Invalid Seedance resolution")
+
+    elif req.model == "kling-4-5-preview":
+        if not 3 <= req.duration <= 45:
+            raise HTTPException(
+                status_code=400,
+                detail="Kling duration must be 3–45 seconds",
+            )
+        if req.duration != int(req.duration):
+            raise HTTPException(
+                status_code=400,
+                detail="Kling duration must be a whole number",
+            )
+        resolution = req.resolution or "1080p"
+        if resolution not in {"480p", "1080p"}:
+            raise HTTPException(status_code=400, detail="Invalid Kling resolution")
+
+    elif req.model == "muse-video-2":
+        if not 4 <= req.duration <= 30 or req.duration != int(req.duration):
+            raise HTTPException(
+                status_code=400,
+                detail="Muse Video 2 duration must be 4–30 whole seconds",
+            )
+        resolution = "720p"
+
+    elif req.model == "h3-max":
+        if not 0.92 <= req.duration <= 15:
+            raise HTTPException(
+                status_code=400,
+                detail="H3 Max duration must be 0.92–15 seconds",
+            )
+        resolution = req.resolution or "768P"
+        if resolution not in {"480P", "768P", "1080P"}:
+            raise HTTPException(status_code=400, detail="Invalid H3 Max resolution")
+
+    else:
+        raise HTTPException(status_code=400, detail="Unsupported model")
+
+    if req.aspect_ratio not in VIDEO_ASPECT_RATIOS:
+        raise HTTPException(status_code=400, detail="Invalid aspect ratio")
+
+    return resolution
+
+
+def extract_kie_video_url(task_data: dict) -> Optional[str]:
+
+    result_json = task_data.get("resultJson", {})
+
+    if isinstance(result_json, str):
+        try:
+            result_json = json.loads(result_json)
+        except Exception:
+            return None
+
+    urls = result_json.get("resultUrls", [])
+
+    if not urls:
+        return None
+
+    item = urls[0]
+
+    if isinstance(item, dict):
+        url = (
+            item.get("url")
+            or item.get("videoUrl")
+            or item.get("video_url")
+        )
+    else:
+        url = item
+
+    if isinstance(url, str) and url.startswith("https://"):
+        return url
+
+    return None
+
+
+async def generate_video_kie(
+    client: httpx.AsyncClient,
+    req: VideoStudioGenerateRequest,
+    resolution: str,
+):
+
+    config = VIDEO_MODEL_PRICES[req.model]
+
+    headers = {
+        "Authorization": f"Bearer {KIE_API_KEY}",
+        "Content-Type": "application/json",
+    }
+
+    if req.model == "seedance-2-6-flash":
+        input_data = {
+            "prompt": req.prompt,
+            "resolution": resolution,
+            "duration": int(req.duration),
+            "aspect_ratio": req.aspect_ratio,
+            "generate_audio": req.generate_audio,
+        }
+
+    elif req.model == "kling-4-5-preview":
+        input_data = {
+            "prompt": req.prompt,
+            "resolution": resolution,
+            "duration": int(req.duration),
+            "aspect_ratio": req.aspect_ratio,
+        }
+
+    else:
+        raise HTTPException(status_code=400, detail="Unsupported KIE model")
+
+    response = await client.post(
+        "https://api.kie.ai/api/v1/jobs/createTask",
+        headers=headers,
+        json={
+            "model": config["model_id"],
+            "input": input_data,
+        },
+    )
+
+    response.raise_for_status()
+    create_data = response.json()
+
+    if create_data.get("code") not in (None, 200):
+        raise HTTPException(
+            status_code=502,
+            detail=create_data.get("msg", "KIE task creation failed"),
+        )
+
+    task_id = create_data.get("data", {}).get("taskId")
+
+    if not task_id:
+        raise HTTPException(
+            status_code=502,
+            detail="KIE task ID missing",
+        )
+
+    for _ in range(120):
+        await asyncio.sleep(5)
+
+        status_response = await client.get(
+            "https://api.kie.ai/api/v1/jobs/recordInfo",
+            headers=headers,
+            params={"taskId": task_id},
+        )
+        status_response.raise_for_status()
+
+        status_data = status_response.json().get("data", {})
+        state = str(status_data.get("state", "")).lower()
+
+        if state == "success":
+            video_url = extract_kie_video_url(status_data)
+
+            if not video_url:
+                raise HTTPException(
+                    status_code=502,
+                    detail="KIE completed but video URL is missing",
+                )
+
+            return video_url
+
+        if state in {"fail", "failed", "error"}:
+            raise HTTPException(
+                status_code=502,
+                detail="KIE video generation failed",
+            )
+
+    raise HTTPException(
+        status_code=504,
+        detail="KIE video generation timed out",
+    )
+
+
+async def generate_video_fal(
+    client: httpx.AsyncClient,
+    req: VideoStudioGenerateRequest,
+    resolution: str,
+):
+
+    if not FAL_KEY:
+        raise HTTPException(
+            status_code=500,
+            detail="FAL_KEY is missing",
+        )
+
+    config = VIDEO_MODEL_PRICES[req.model]
+    model_id = config["model_id"]
+
+    headers = {
+        "Authorization": f"Key {FAL_KEY}",
+        "Content-Type": "application/json",
+    }
+
+    if req.model == "muse-video-2":
+        payload = {
+            "prompt": req.prompt,
+            "duration": int(req.duration),
+            "resolution": "720p",
+            "aspect_ratio": req.aspect_ratio,
+        }
+
+    elif req.model == "h3-max":
+        payload = {
+            "prompt": req.prompt,
+            "duration": req.duration,
+            "resolution": resolution,
+            "aspect_ratio": req.aspect_ratio,
+            "generate_audio": req.generate_audio,
+        }
+
+    else:
+        raise HTTPException(status_code=400, detail="Unsupported fal model")
+
+    submit_response = await client.post(
+        f"https://queue.fal.run/{model_id}",
+        headers=headers,
+        json=payload,
+    )
+    submit_response.raise_for_status()
+
+    queue_data = submit_response.json()
+
+    status_url = queue_data.get("status_url")
+    response_url = queue_data.get("response_url")
+
+    if (
+        not isinstance(status_url, str)
+        or not status_url.startswith("https://queue.fal.run/")
+        or not isinstance(response_url, str)
+        or not response_url.startswith("https://queue.fal.run/")
+    ):
+        raise HTTPException(
+            status_code=502,
+            detail="fal.ai returned invalid queue URLs",
+        )
+
+    for _ in range(120):
+        await asyncio.sleep(5)
+
+        status_response = await client.get(
+            status_url,
+            headers=headers,
+        )
+        status_response.raise_for_status()
+        status_data = status_response.json()
+
+        status = status_data.get("status")
+
+        if status == "COMPLETED":
+            if status_data.get("error"):
+                raise HTTPException(
+                    status_code=502,
+                    detail="fal.ai video generation failed",
+                )
+
+            result_response = await client.get(
+                response_url,
+                headers=headers,
+            )
+            result_response.raise_for_status()
+
+            result_data = result_response.json()
+            video_url = result_data.get("video", {}).get("url")
+
+            if not isinstance(video_url, str) or not video_url.startswith("https://"):
+                raise HTTPException(
+                    status_code=502,
+                    detail="fal.ai completed but video URL is missing",
+                )
+
+            return video_url
+
+        if status in {"FAILED", "CANCELLED"}:
+            raise HTTPException(
+                status_code=502,
+                detail="fal.ai video generation failed",
+            )
+
+    raise HTTPException(
+        status_code=504,
+        detail="fal.ai video generation timed out",
+    )
+
+
+@app.post("/generate-video-studio")
+async def generate_video_studio(
+    req: VideoStudioGenerateRequest,
+    auth_user=Depends(get_authenticated_user),
+):
+
+    verified_email = verify_email(str(req.email), auth_user)
+
+    resolution = validate_video_settings(req)
+
+    config = VIDEO_MODEL_PRICES[req.model]
+
+    if config["provider"] == "kie" and not KIE_API_KEY:
+        raise HTTPException(
+            status_code=500,
+            detail="KIE_API_KEY is missing",
+        )
+
+    if config["provider"] == "fal" and not FAL_KEY:
+        raise HTTPException(
+            status_code=500,
+            detail="FAL_KEY is missing",
+        )
+
+    charge = get_video_charge(
+        req.model,
+        req.duration,
+        resolution,
+        req.generate_audio,
+    )
+
+    # Check balance before starting the provider job.
+    if (
+        not is_admin_email(verified_email)
+        and get_user_credits(verified_email) < charge
+    ):
+        raise HTTPException(
+            status_code=402,
+            detail=f"Insufficient credits. Required: {charge}",
+        )
+
+    try:
+        async with httpx.AsyncClient(timeout=60) as client:
+
+            if config["provider"] == "kie":
+                video_url = await generate_video_kie(
+                    client, req, resolution
+                )
+            else:
+                video_url = await generate_video_fal(
+                    client, req, resolution
+                )
+
+        # Deduct only after the provider confirms success and returns a URL.
+        remaining = deduct_credits(
+            verified_email,
+            charge,
+        )
+
+        return {
+            "success": True,
+            "provider": config["provider"],
+            "model": req.model,
+            "video_url": video_url,
+            "duration": req.duration,
+            "resolution": resolution,
+            "aspect_ratio": req.aspect_ratio,
+            "charged_credits": charge,
+            "remaining_credits": remaining,
+        }
+
+    except HTTPException:
+        raise
+
+    except httpx.HTTPStatusError as exc:
+        print(
+            f"Video provider HTTP error: {exc.response.status_code} "
+            f"{exc.response.text[:1000]}"
+        )
+        raise HTTPException(
+            status_code=502,
+            detail="Video provider request failed. No credits were deducted.",
+        )
+
+    except Exception as exc:
+        print(
+            f"Video Studio error: {type(exc).__name__}: {exc}"
+        )
+        raise HTTPException(
+            status_code=502,
+            detail="Video generation failed. No credits were deducted.",
+        )
+
 
 
 # ==================================================
