@@ -66,13 +66,14 @@ type ModelRate = {
 };
 
 const modelRateCatalog: ModelRate[] = [
+  { category: "Image", name: "Nano Banana 3", modelId: "nano-banana-3", rate: "1K ₹3.80 • 2K ₹5.70 • 4K ₹8.55 • 8K ₹17.10 / image" },
   { category: "Image", name: "Nano Banana Pro", modelId: "nano-banana-pro", rate: "1K ₹12.83 • 2K ₹12.83 • 4K ₹17.10 / image" },
   { category: "Image", name: "Nano Banana 3 Layer Decomposition", modelId: "nano-banana-3-layer-decomposition", rate: "1K ₹3.80 • 2K ₹5.70 • 4K ₹8.55 • 8K ₹17.10 / image" },
   { category: "Image", name: "Nano Banana 3 Upscale", modelId: "nano-banana-3-upscale", rate: "1K ₹3.80 • 2K ₹5.70 • 4K ₹8.55 • 8K ₹17.10 / image" },
   { category: "Image", name: "Nano Banana 3 Segment", modelId: "nano-banana-3-segment", rate: "1K ₹3.80 • 2K ₹5.70 • 4K ₹8.55 • 8K ₹17.10 / image" },
   { category: "Image", name: "Kling Image 4.0", modelId: "kling-4-0/image", rate: "2K ₹10.74 • 4K ₹16.15 • 8K ₹26.89 / image • reference image approx ₹0.48 each" },
-  { category: "Image", name: "Kling Long Image", modelId: "kling-4-0/long-image", rate: "Webpage: 1K ₹94.05, 2K ₹102.13 • Product page: ₹40.38–₹147.25 by length/resolution" },
-  { category: "Image", name: "FLUX 1.1 Pro", modelId: "black-forest-labs/flux-1.1-pro", rate: "₹5.70 / image" },
+  { category: "Image", name: "Kling Long Image", modelId: "kling-4-0/long-image", rate: "E-commerce product page generation: ₹40.38–₹147.25 by length/resolution • Webpage mode rate-only: ₹94.05 (1K), ₹102.13 (2K)" },
+  { category: "Image", name: "FLUX 1.1 Pro", modelId: "black-forest-labs/flux-1.1-pro", rate: "₹7 / image" },
   { category: "Video", name: "Seedance 2.6 Flash (fal.ai)", modelId: "bytedance/seedance-2.6/flash/text-to-video", rate: "720p ₹28.93/sec • 1080p ₹58.17/sec" },
   { category: "Video", name: "Auto Subtitle", modelId: "fal-ai/workflow-utilities/auto-subtitle", rate: "₹0.071/sec • 1 minute approx ₹4.28" },
   { category: "Video", name: "Seedance Reference-to-Video", modelId: "bytedance/seedance-2.6/reference-to-video", rate: "720p ₹71.93/sec • 1080p ₹177.39/sec • 4K ₹287.71/sec; input video rates may be higher" },
@@ -121,6 +122,87 @@ const modelRateCatalog: ModelRate[] = [
   { category: "AI", name: "Gemini 3.8 Flash", modelId: "gemini-3.8-flash", rate: "Input ₹285 / 1M tokens • output ₹1,425 / 1M tokens" },
   { category: "AI", name: "Gemini 4 Neon", modelId: "gemini-4-neon", rate: "Input ₹1 / 1K tokens • output ₹3 / 1K tokens" },
 ];
+
+type ImageModelId =
+  | "nano-banana-3"
+  | "nano-banana-pro"
+  | "nano-banana-3-layer-decomposition"
+  | "nano-banana-3-upscale"
+  | "kling-4-0/image"
+  | "kling-4-0/long-image"
+  | "black-forest-labs/flux-1.1-pro";
+
+const imageModelOptions: { id: ImageModelId; label: string }[] = [
+  { id: "nano-banana-3", label: "Nano Banana 3" },
+  { id: "nano-banana-pro", label: "Nano Banana Pro" },
+  {
+    id: "nano-banana-3-layer-decomposition",
+    label: "Nano Banana 3 Layer Decomposition",
+  },
+  { id: "nano-banana-3-upscale", label: "Nano Banana 3 Upscale" },
+  { id: "kling-4-0/image", label: "Kling Image 4.0" },
+  { id: "kling-4-0/long-image", label: "Kling Long Image — Product Page" },
+  { id: "black-forest-labs/flux-1.1-pro", label: "FLUX 1.1 Pro" },
+];
+
+const imageResolutionsByModel: Record<ImageModelId, string[]> = {
+  "nano-banana-3": ["1K", "2K", "4K", "8K"],
+  "nano-banana-pro": ["1K", "2K", "4K"],
+  "nano-banana-3-layer-decomposition": ["1K", "2K", "4K", "8K"],
+  "nano-banana-3-upscale": ["1K", "2K", "4K", "8K"],
+  "kling-4-0/image": ["2K", "4K", "8K"],
+  "kling-4-0/long-image": ["1K", "2K"],
+  "black-forest-labs/flux-1.1-pro": ["1K"],
+};
+
+const imageRatesByModel: Record<ImageModelId, Record<string, number>> = {
+  "nano-banana-3": { "1K": 3.8, "2K": 5.7, "4K": 8.55, "8K": 17.1 },
+  "nano-banana-pro": { "1K": 12.83, "2K": 12.83, "4K": 17.1 },
+  "nano-banana-3-layer-decomposition": {
+    "1K": 3.8,
+    "2K": 5.7,
+    "4K": 8.55,
+    "8K": 17.1,
+  },
+  "nano-banana-3-upscale": {
+    "1K": 3.8,
+    "2K": 5.7,
+    "4K": 8.55,
+    "8K": 17.1,
+  },
+  "kling-4-0/image": { "2K": 10.74, "4K": 16.15, "8K": 26.89 },
+  "kling-4-0/long-image": {},
+  "black-forest-labs/flux-1.1-pro": { "1K": 7 },
+};
+
+const klingLongImageRates = {
+  short: { "1K": 40.38, "2K": 48.45 },
+  medium: { "1K": 80.28, "2K": 94.05 },
+  long: { "1K": 133.95, "2K": 147.25 },
+};
+
+const estimateImageCharge = (
+  model: ImageModelId,
+  resolution: string,
+  imageCount: number,
+  hasReference: boolean,
+  longImageLength: keyof typeof klingLongImageRates
+) => {
+  const unitRate =
+    model === "kling-4-0/long-image"
+      ? resolution === "1K"
+        ? klingLongImageRates[longImageLength]["1K"]
+        : resolution === "2K"
+          ? klingLongImageRates[longImageLength]["2K"]
+          : 0
+      : imageRatesByModel[model][resolution] || 0;
+  const referenceCharge =
+    hasReference &&
+    (model === "kling-4-0/image" || model === "kling-4-0/long-image")
+      ? 0.48
+      : 0;
+  return unitRate * imageCount + referenceCharge;
+};
 
 const getToolLabel = (name: string, t: any) => {
   if (name === "AI Chat") return t.chat;
@@ -226,9 +308,27 @@ export default function Home() {
   // Image Studio state
   const [imagePrompt, setImagePrompt] = useState("");
   const [generatingImage, setGeneratingImage] = useState(false);
-  const [generatedImage, setGeneratedImage] = useState("");
+  const [generatedImages, setGeneratedImages] = useState<string[]>([]);
+  const [imageModel, setImageModel] = useState<ImageModelId>("nano-banana-3");
   const [imageResolution, setImageResolution] = useState<"1K" | "2K" | "4K" | "8K">("1K");
-  const [aspectRatio, setAspectRatio] = useState<"1:1" | "16:9" | "9:16">("1:1");
+  const [aspectRatio, setAspectRatio] = useState<
+    | "1:1"
+    | "16:9"
+    | "9:16"
+    | "4:3"
+    | "3:4"
+    | "3:2"
+    | "2:3"
+    | "5:4"
+    | "4:5"
+    | "21:9"
+    | "auto"
+  >("1:1");
+  const [imageReferenceUrl, setImageReferenceUrl] = useState("");
+  const [imageCount, setImageCount] = useState(1);
+  const [imageLayerCount, setImageLayerCount] = useState(4);
+  const [longImageLength, setLongImageLength] =
+    useState<keyof typeof klingLongImageRates>("medium");
 
   // Video Studio state
   const [videoPrompt, setVideoPrompt] = useState("");
@@ -1019,8 +1119,30 @@ export default function Home() {
     }
   };
 
+  const imagePromptRequired = imageModel !== "nano-banana-3-upscale";
+  const imageReferenceRequired = [
+    "nano-banana-3-layer-decomposition",
+    "nano-banana-3-upscale",
+    "kling-4-0/long-image",
+  ].includes(imageModel);
+  const requestedImageCount =
+    imageModel === "kling-4-0/image" ? imageCount : 1;
+  const estimatedImageCharge = estimateImageCharge(
+    imageModel,
+    imageResolution,
+    requestedImageCount,
+    Boolean(imageReferenceUrl.trim()),
+    longImageLength
+  );
+
   const handleGenerateImage = async () => {
-    if (!imagePrompt.trim() || generatingImage) return;
+    if (
+      generatingImage ||
+      (imagePromptRequired && !imagePrompt.trim()) ||
+      (imageReferenceRequired && !imageReferenceUrl.trim())
+    ) {
+      return;
+    }
 
     if (!user?.email) {
       openLoginModal();
@@ -1030,7 +1152,7 @@ export default function Home() {
     setGeneratingImage(true);
     setError("");
     setStatusMessage("");
-    setGeneratedImage("");
+    setGeneratedImages([]);
 
     try {
       const {
@@ -1051,9 +1173,14 @@ export default function Home() {
         body: JSON.stringify({
           email: user.email,
           prompt: imagePrompt.trim(),
+          model: imageModel,
           resolution: imageResolution,
           aspect_ratio: aspectRatio,
           background: "auto",
+          image_url: imageReferenceUrl.trim() || null,
+          image_count: requestedImageCount,
+          num_layers: imageLayerCount,
+          long_image_length: longImageLength,
         }),
       });
 
@@ -1063,7 +1190,17 @@ export default function Home() {
         throw new Error(data.detail || "Image generation failed.");
       }
 
-      setGeneratedImage(data.image_url);
+      const imageUrls = Array.isArray(data.image_urls)
+        ? data.image_urls.filter(
+            (url: unknown): url is string => typeof url === "string"
+          )
+        : data.image_url
+          ? [data.image_url]
+          : [];
+      if (imageUrls.length === 0) {
+        throw new Error("Image URL was not returned by the API.");
+      }
+      setGeneratedImages(imageUrls);
 
       if (typeof data.remaining_credits === "number") {
         setCredits(data.remaining_credits);
@@ -1709,29 +1846,46 @@ export default function Home() {
                     </p>
                   </div>
                   <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
-                    {modelRateCatalog.map((item) => (
-                      <article
-                        key={item.modelId}
-                        className={`rounded-2xl border p-5 shadow-lg shadow-black/10 transition hover:-translate-y-0.5 hover:border-cyan-400/30 ${ui.card}`}
-                      >
-                        <div className="mb-3 flex items-center justify-between gap-2">
-                          <span className="rounded-full border border-cyan-400/20 bg-cyan-500/10 px-2.5 py-1 text-xs font-semibold text-cyan-300">
-                            {item.category}
-                          </span>
-                          <span className="text-xs text-amber-400">Rate only</span>
-                        </div>
-                        <h3 className="text-lg font-semibold leading-snug">{item.name}</h3>
-                        <code className={`mt-1 block break-all text-xs ${ui.muted}`}>
-                          {item.modelId}
-                        </code>
-                        <p className="mt-4 text-base font-medium leading-relaxed">
-                          {item.rate}
-                        </p>
-                        <p className={`mt-3 text-xs ${ui.muted}`}>
-                          Generator is not connected in this page yet.
-                        </p>
-                      </article>
-                    ))}
+                    {modelRateCatalog.map((item) => {
+                      const generationEnabled = imageModelOptions.some(
+                        (model) => model.id === item.modelId
+                      );
+                      return (
+                        <article
+                          key={item.modelId}
+                          className={`rounded-2xl border p-5 shadow-lg shadow-black/10 transition hover:-translate-y-0.5 hover:border-cyan-400/30 ${ui.card}`}
+                        >
+                          <div className="mb-3 flex items-center justify-between gap-2">
+                            <span className="rounded-full border border-cyan-400/20 bg-cyan-500/10 px-2.5 py-1 text-xs font-semibold text-cyan-300">
+                              {item.category}
+                            </span>
+                            <span
+                              className={`text-xs ${
+                                generationEnabled
+                                  ? "text-emerald-400"
+                                  : "text-amber-400"
+                              }`}
+                            >
+                              {generationEnabled ? "Generate + rate" : "Rate only"}
+                            </span>
+                          </div>
+                          <h3 className="text-lg font-semibold leading-snug">
+                            {item.name}
+                          </h3>
+                          <code className={`mt-1 block break-all text-xs ${ui.muted}`}>
+                            {item.modelId}
+                          </code>
+                          <p className="mt-4 text-base font-medium leading-relaxed">
+                            {item.rate}
+                          </p>
+                          <p className={`mt-3 text-xs ${ui.muted}`}>
+                            {generationEnabled
+                              ? "Available in Image Studio."
+                              : "Generator is not connected in this page yet."}
+                          </p>
+                        </article>
+                      );
+                    })}
                   </div>
                   <p className={`text-sm ${ui.muted}`}>
                     Some supplied notes contain different prices for similarly named models or modes.
@@ -1747,46 +1901,179 @@ export default function Home() {
                 >
                   <h2 className="text-xl font-bold">{t.image}</h2>
 
-                  <textarea
-                    rows={3}
-                    value={imagePrompt}
-                    onChange={(e) => setImagePrompt(e.target.value)}
-                    placeholder="Describe the image you want to generate..."
-                    className={`w-full rounded-xl border p-3.5 text-sm outline-none ${ui.surface}`}
-                  />
-
-                  <div className="flex flex-wrap gap-3">
-                    <select
-                      value={imageResolution}
-                      onChange={(e) =>
-                        setImageResolution(e.target.value as "1K" | "2K" | "4K" | "8K")
+                  <select
+                    value={imageModel}
+                    onChange={(e) => {
+                      const selectedModel = e.target.value as ImageModelId;
+                      setImageModel(selectedModel);
+                      if (selectedModel === "black-forest-labs/flux-1.1-pro") {
+                        setImageReferenceUrl("");
                       }
-                      className={`rounded-xl border px-3 py-2 text-xs outline-none ${ui.surface}`}
-                    >
-                      <option value="1K">1K</option>
-                      <option value="2K">2K</option>
-                      <option value="4K">4K</option>
-                      <option value="8K">8K</option>
-                    </select>
+                      setImageResolution(
+                        imageResolutionsByModel[selectedModel][0] as
+                          | "1K"
+                          | "2K"
+                          | "4K"
+                          | "8K"
+                      );
+                    }}
+                    aria-label="Image generation model"
+                    className={`w-full rounded-xl border px-3 py-3 text-sm outline-none ${ui.surface}`}
+                  >
+                    {imageModelOptions.map((model) => (
+                      <option key={model.id} value={model.id}>
+                        {model.label}
+                      </option>
+                    ))}
+                  </select>
 
-                    <select
-                      value={aspectRatio}
-                      onChange={(e) =>
-                        setAspectRatio(
-                          e.target.value as "1:1" | "16:9" | "9:16"
-                        )
-                      }
-                      className={`rounded-xl border px-3 py-2 text-xs outline-none ${ui.surface}`}
-                    >
-                      <option value="1:1">1:1 Square</option>
-                      <option value="16:9">16:9 Landscape</option>
-                      <option value="9:16">9:16 Portrait</option>
-                    </select>
+                  {imagePromptRequired && (
+                    <textarea
+                      rows={3}
+                      value={imagePrompt}
+                      onChange={(e) => setImagePrompt(e.target.value)}
+                      placeholder="Describe the image you want to generate..."
+                      className={`w-full rounded-xl border p-3.5 text-sm outline-none ${ui.surface}`}
+                    />
+                  )}
 
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    {imageModel !== "black-forest-labs/flux-1.1-pro" && (
+                      <label className="space-y-1.5 text-sm">
+                        <span className={ui.muted}>
+                          Reference image URL{" "}
+                          {imageReferenceRequired ? "(required)" : "(optional)"}
+                        </span>
+                        <input
+                          type="url"
+                          value={imageReferenceUrl}
+                          onChange={(e) => setImageReferenceUrl(e.target.value)}
+                          placeholder="https://..."
+                          className={`w-full rounded-xl border px-3 py-2.5 text-sm outline-none ${ui.surface}`}
+                        />
+                      </label>
+                    )}
+
+                    {imageModel !== "black-forest-labs/flux-1.1-pro" ? (
+                      <select
+                        value={imageResolution}
+                        onChange={(e) =>
+                          setImageResolution(e.target.value as "1K" | "2K" | "4K" | "8K")
+                        }
+                        aria-label="Image resolution"
+                        className={`rounded-xl border px-3 py-2 text-xs outline-none ${ui.surface}`}
+                      >
+                        {imageResolutionsByModel[imageModel].map((resolution) => (
+                          <option key={resolution} value={resolution}>
+                            {resolution}
+                          </option>
+                        ))}
+                      </select>
+                    ) : (
+                      <p className={`self-center text-sm ${ui.muted}`}>
+                        Provider-default image resolution
+                      </p>
+                    )}
+
+                    {[
+                      "nano-banana-3",
+                      "nano-banana-pro",
+                      "kling-4-0/image",
+                    ].includes(imageModel) && (
+                      <select
+                        value={aspectRatio}
+                        onChange={(e) =>
+                          setAspectRatio(e.target.value as typeof aspectRatio)
+                        }
+                        aria-label="Image aspect ratio"
+                        className={`rounded-xl border px-3 py-2 text-xs outline-none ${ui.surface}`}
+                      >
+                        <option value="auto">Auto</option>
+                        <option value="1:1">1:1 Square</option>
+                        <option value="16:9">16:9 Landscape</option>
+                        <option value="9:16">9:16 Portrait</option>
+                        <option value="4:3">4:3</option>
+                        <option value="3:4">3:4</option>
+                      </select>
+                    )}
+
+                    {imageModel === "kling-4-0/image" && (
+                      <label className="space-y-1.5 text-sm">
+                        <span className={ui.muted}>Number of images (1–10)</span>
+                        <input
+                          type="number"
+                          min={1}
+                          max={10}
+                          value={imageCount}
+                          onChange={(e) =>
+                            setImageCount(
+                              Math.min(10, Math.max(1, Number(e.target.value) || 1))
+                            )
+                          }
+                          className={`w-full rounded-xl border px-3 py-2.5 text-sm outline-none ${ui.surface}`}
+                        />
+                      </label>
+                    )}
+
+                    {imageModel === "nano-banana-3-layer-decomposition" && (
+                      <label className="space-y-1.5 text-sm">
+                        <span className={ui.muted}>Number of layers (2–10)</span>
+                        <input
+                          type="number"
+                          min={2}
+                          max={10}
+                          value={imageLayerCount}
+                          onChange={(e) =>
+                            setImageLayerCount(
+                              Math.min(10, Math.max(2, Number(e.target.value) || 2))
+                            )
+                          }
+                          className={`w-full rounded-xl border px-3 py-2.5 text-sm outline-none ${ui.surface}`}
+                        />
+                      </label>
+                    )}
+
+                    {imageModel === "kling-4-0/long-image" && (
+                      <label className="space-y-1.5 text-sm">
+                        <span className={ui.muted}>Product page length</span>
+                        <select
+                          value={longImageLength}
+                          onChange={(e) =>
+                            setLongImageLength(
+                              e.target.value as keyof typeof klingLongImageRates
+                            )
+                          }
+                          className={`w-full rounded-xl border px-3 py-2.5 text-sm outline-none ${ui.surface}`}
+                        >
+                          <option value="short">Short</option>
+                          <option value="medium">Medium</option>
+                          <option value="long">Long</option>
+                        </select>
+                      </label>
+                    )}
+                  </div>
+
+                  <div className={`flex flex-wrap items-center justify-between gap-3 rounded-xl border p-4 ${ui.surface}`}>
+                    <div>
+                      <p className="text-sm font-semibold">
+                        Estimated charge: ₹{estimatedImageCharge.toFixed(2)}
+                      </p>
+                      <p className={`mt-1 text-xs ${ui.muted}`}>
+                        {imageModel === "kling-4-0/image"
+                          ? `${requestedImageCount} image(s); reference-image fee included if supplied.`
+                          : imageModel === "kling-4-0/long-image"
+                            ? "Product-page price plus reference-image fee."
+                            : "Charge depends on the selected model and resolution."}
+                      </p>
+                    </div>
                     <button
                       type="button"
                       onClick={handleGenerateImage}
-                      disabled={generatingImage || !imagePrompt.trim()}
+                      disabled={
+                        generatingImage ||
+                        (imagePromptRequired && !imagePrompt.trim()) ||
+                        (imageReferenceRequired && !imageReferenceUrl.trim())
+                      }
                       className={`ml-auto flex items-center gap-2 rounded-xl bg-gradient-to-r px-5 py-2.5 text-sm font-semibold text-white disabled:opacity-50 ${ui.accentBtn}`}
                     >
                       {generatingImage && (
@@ -1798,44 +2085,26 @@ export default function Home() {
                     </button>
                   </div>
 
-                  <div className={`rounded-xl border p-4 ${ui.surface}`}>
-                    <div className="mb-3 flex items-center justify-between gap-3">
-                      <h3 className="text-sm font-bold">Nano Banana 3 Image Models</h3>
-                      <span className={`text-xs ${ui.muted}`}>Customer rate</span>
-                    </div>
-                    <div className="grid grid-cols-2 gap-2 text-xs sm:grid-cols-4">
-                      {[
-                        ["1K", "3.80 credits"],
-                        ["2K", "5.70 credits"],
-                        ["4K", "8.55 credits"],
-                        ["8K", "17.10 credits"],
-                      ].map(([resolution, rate]) => (
-                        <button
-                          type="button"
-                          key={resolution}
-                          onClick={() =>
-                            setImageResolution(resolution as "1K" | "2K" | "4K" | "8K")
-                          }
-                          className={`rounded-lg border px-3 py-2 text-left ${
-                            imageResolution === resolution
-                              ? "border-cyan-400/60 bg-cyan-500/10"
-                              : ui.surface
-                          }`}
-                        >
-                          <span className="block font-semibold">{resolution}</span>
-                          <span className={ui.muted}>{rate}</span>
-                        </button>
-                      ))}
-                    </div>
-                  </div>
+                  <p className={`text-xs ${ui.muted}`}>
+                    Reference images must be available at a public HTTPS URL. FLUX 1.1 Pro uses
+                    prompt upsampling; Nano Banana 3 Segment and Kling webpage mode remain rate-only
+                    because their generation schemas were not provided.
+                  </p>
 
-                  {generatedImage && (
-                    <div className="overflow-hidden rounded-xl border border-white/10">
-                      <img
-                        src={generatedImage}
-                        alt="Generated AI"
-                        className="h-auto w-full object-cover"
-                      />
+                  {generatedImages.length > 0 && (
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      {generatedImages.map((imageUrl, index) => (
+                        <div
+                          key={`${imageUrl}-${index}`}
+                          className="overflow-hidden rounded-xl border border-white/10"
+                        >
+                          <img
+                            src={imageUrl}
+                            alt={`Generated AI image ${index + 1}`}
+                            className="h-auto w-full object-cover"
+                          />
+                        </div>
+                      ))}
                     </div>
                   )}
                 </div>
