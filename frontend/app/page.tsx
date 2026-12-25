@@ -1836,14 +1836,13 @@ export default function Home() {
                         className={`flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r px-6 py-3 text-sm font-semibold text-white disabled:opacity-50 ${ui.accentBtn}`}
                       >
                         {submittingUtr && (
-                          <Loader2 size={16} className="animate-spin" />
+                          <Loader2 size={16} className="animate-spin" /> 
                         )}
                         {submittingUtr ? "Submitting..." : "Submit UTR"}
                       </button>
                     </div>
                   </div>
-                </div>
-              )}
+                )}
                       </>
                     )}
                   </div>
