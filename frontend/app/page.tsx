@@ -2554,6 +2554,31 @@ export default function Home() {
                 </div>
               </div>
             )}
+
+            <footer
+              className={`mt-4 flex flex-shrink-0 flex-col items-center justify-center gap-1 border-t px-4 py-3 text-center text-xs sm:flex-row sm:gap-2 ${ui.muted}`}
+            >
+              <a
+                href="/privacy-policy"
+                className="transition hover:text-cyan-400"
+              >
+                Privacy Policy
+              </a>
+              <span className="hidden sm:inline" aria-hidden="true">
+                ·
+              </span>
+              <span>
+                Powered by{" "}
+                <a
+                  href="https://ai.kpspoint.com"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="font-medium transition hover:text-cyan-400"
+                >
+                  ai.kpspoint.com
+                </a>
+              </span>
+            </footer>
           </div>
         </div>
       </div>
