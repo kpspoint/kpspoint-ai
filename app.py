@@ -95,7 +95,7 @@ def is_admin_email(email: str) -> bool:
 
 GEMINI_MODEL_NAME = os.getenv(
     "GEMINI_MODEL_NAME",
-    "gemini-4-carbon",
+    "gemini-3.5-flash-lite",
 )
 
 ALLOWED_GEMINI_MODELS = {
