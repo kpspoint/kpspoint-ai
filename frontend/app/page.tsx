@@ -1814,35 +1814,42 @@ export default function Home() {
                             <ExternalLink size={16} />
                           </a>
                         </div>
-                            {/* UTR SUBMIT SECTION */}
-                  <div className="mt-6 border-t border-white/10 pt-5 text-left">
-                    <label className={`mb-2 block text-xs ${ui.muted}`}>
-                      Enter UPI UTR / Transaction ID after payment
-                    </label>
-                    <div className="flex flex-col gap-3 sm:flex-row">
-                      <input
-                        type="text"
-                        value={utr}
-                        onChange={(e) => setUtr(e.target.value)}
-                        placeholder="12-digit UTR / Ref No."
-                        className={`flex-1 rounded-xl border px-4 py-3 text-sm outline-none ${ui.input}`}
-                      />
-                      <button
-                        type="button"
-                        onClick={submitUpiUtr}
-                        disabled={
-                          submittingUtr || !utr.trim() || !validRechargeAmount
-                        }
-                        className={`flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r px-6 py-3 text-sm font-semibold text-white disabled:opacity-50 ${ui.accentBtn}`}
-                      >
-                        {submittingUtr && (
-                          <Loader2 size={16} className="animate-spin" /> 
-                        )}
-                        {submittingUtr ? "Submitting..." : "Submit UTR"}
-                      </button>
-                    </div>
-                  </div>
-                )}
+                          
+                        {/* UTR SUBMIT SECTION */}
+                        <div className="mt-6 border-t border-white/10 pt-5 text-left">
+                          <label className={`mb-2 block text-xs ${ui.muted}`}>
+                            Enter UPI UTR / Transaction ID after payment
+                          </label>
+
+                          <div className="flex flex-col gap-3 sm:flex-row">
+                            <input
+                              type="text"
+                              value={utr}
+                              onChange={(e) => setUtr(e.target.value)}
+                              placeholder="12-digit UTR / Ref No."
+                              className={`flex-1 rounded-xl border px-4 py-3 text-sm outline-none ${ui.input}`}
+                            />
+
+                            <button
+                              type="button"
+                              onClick={submitUpiUtr}
+                              disabled={
+                                submittingUtr ||
+                                !utr.trim() ||
+                                !validRechargeAmount
+                              }
+                              className={`flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r px-6 py-3 text-sm font-semibold text-white disabled:opacity-50 ${ui.accentBtn}`}
+                            >
+                              {submittingUtr && (
+                                <Loader2 size={16} className="animate-spin" />
+                              )}
+
+                              {submittingUtr
+                                ? "Submitting..."
+                                : "Submit UTR"}
+                            </button>
+                          </div>
+                        </div>
                       </>
                     )}
                   </div>
