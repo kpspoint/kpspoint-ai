@@ -35,7 +35,8 @@ import { supabase } from "@/lib/supabase";
 
 const API_URL = "https://api.kpspoint.com";
 
-type ThemeMode = "aurora" | "dark" | "light";
+type ThemeMode = "aurora" | "dark" | "light" | "midnight-luxe";
+type GeminiChatSelection = "default" | "gemini-3.8-flash" | "gemini-4-neon";
 
 type ChatMessage = {
   role: "user" | "assistant";
@@ -73,11 +74,12 @@ const modelRateCatalog: ModelRate[] = [
   { category: "Image", name: "Nano Banana 3 Segment", modelId: "nano-banana-3-segment", rate: "1K ₹3.80 • 2K ₹5.70 • 4K ₹8.55 • 8K ₹17.10 / image" },
   { category: "Image", name: "Kling Image 4.0", modelId: "kling-4-0/image", rate: "2K ₹10.74 • 4K ₹16.15 • 8K ₹26.89 / image • reference image approx ₹0.48 each" },
   { category: "Image", name: "Kling Long Image", modelId: "kling-4-0/long-image", rate: "E-commerce product page generation: ₹40.38–₹147.25 by length/resolution • Webpage mode rate-only: ₹94.05 (1K), ₹102.13 (2K)" },
-  { category: "Image", name: "FLUX 1.1 Pro", modelId: "black-forest-labs/flux-1.1-pro", rate: "₹7 / image" },
+  { category: "Image", name: "FLUX 1.1 Pro", modelId: "black-forest-labs/flux-1.1-pro", rate: "₹5.70/image • 5 ₹28.50 • 10 ₹57 • 25 ₹142.50 • 50 ₹285 • 100 ₹570" },
   { category: "Video", name: "Seedance 2.6 Flash (fal.ai)", modelId: "bytedance/seedance-2.6/flash/text-to-video", rate: "720p ₹28.93/sec • 1080p ₹58.17/sec" },
   { category: "Video", name: "Auto Subtitle", modelId: "fal-ai/workflow-utilities/auto-subtitle", rate: "₹0.071/sec • 1 minute approx ₹4.28" },
-  { category: "Video", name: "Seedance Reference-to-Video", modelId: "bytedance/seedance-2.6/reference-to-video", rate: "720p ₹71.93/sec • 1080p ₹177.39/sec • 4K ₹287.71/sec; input video rates may be higher" },
+  { category: "Video", name: "Seedance Reference-to-Video", modelId: "bytedance/seedance-2.6/reference-to-video", rate: "Image input: 720p ₹71.93/sec • 1080p ₹177.39/sec • 4K ₹287.71/sec" },
   { category: "Video", name: "Kling 4.5 Preview (fal.ai)", modelId: "kling/v4.5-preview/text-to-video", rate: "480p draft ~₹9/sec • 1080p ~₹35/sec (rate notes vary by mode)" },
+  { category: "Video", name: "Kling 4.5 Preview Image-to-Video", modelId: "kling-4.5-preview/image-to-video", rate: "480p ₹8.42/sec • 1080p ₹31.50/sec • image required • 3–45 sec" },
   { category: "Video", name: "Kling 4.5 Draft Conversion", modelId: "kling/v4.5-preview/draft-to-video", rate: "1080p conversion ₹41.99/sec; draft-generation fee is separate" },
   { category: "Video", name: "LTX 2.5 Fast Image-to-Video", modelId: "ltx/2-5-fast-image-to-video", rate: "1080p ₹41.99/sec" },
   { category: "Video", name: "LTX 2.5 Fast Audio-to-Video", modelId: "ltx/2-5-fast-audio-to-video", rate: "720p ₹10.26/sec • 1080p ₹14.82/sec • 1440p ₹21.66/sec" },
@@ -87,7 +89,8 @@ const modelRateCatalog: ModelRate[] = [
   { category: "Video", name: "Meta Muse 2 Video-to-Video", modelId: "meta/muse-video-2/video-to-video", rate: "Supplied examples: ₹114–₹684 by input/output duration" },
   { category: "Video", name: "Meta Muse 2 Continue Video", modelId: "meta/muse-video-2/continue-video", rate: "Supplied examples: ₹102.60–₹684 by input/output duration" },
   { category: "Video", name: "WAN 2.1 Image-to-Video 720p", modelId: "wavespeedai/wan-2.1-i2v-720p", rate: "₹35.625/sec • output seconds × rate" },
-  { category: "Video", name: "WAN 2.1 Image-to-Video 480p", modelId: "wavespeedai/wan-2.1-i2v-480p", rate: "₹12.825/sec • output seconds × rate" },
+  { category: "Video", name: "WAN 2.1 Image-to-Video 480p", modelId: "wavespeedai/wan-2.1-i2v-480p", rate: "5-second generator: ₹64.13 • 4s ₹51.30 • 10s ₹128.25 • 15s ₹192.38 • 20s ₹256.50 • 30s ₹384.75 (other durations rate-only; schema has no duration input)" },
+  { category: "Video", name: "Kling 4.5 Image-to-Video (fal.ai)", modelId: "kling/v4.5-preview/image-to-video", rate: "480p Draft ₹9/sec • 1080p ₹35/sec • optional end frame" },
   { category: "Audio", name: "Seed Audio Text-to-Audio", modelId: "bytedance/seed-audio-1-5-text-to-audio", rate: "₹25.65/min • 30 sec ₹12.83" },
   { category: "Audio", name: "Seed Audio Video-to-Audio", modelId: "bytedance/seed-audio-1-5-video-to-audio", rate: "₹153.90/min • 30 sec ₹76.95" },
   { category: "Audio", name: "Seed Audio Video Dubbing", modelId: "bytedance/seed-audio-1-5-video-dubbing", rate: "₹102.60/min • 30 sec ₹51.30" },
@@ -121,6 +124,12 @@ const modelRateCatalog: ModelRate[] = [
   { category: "Music", name: "KIE Regenerate Phrase", modelId: "ai-music-api/regenerate-phrase", rate: "Free / ₹0 (as supplied)" },
   { category: "AI", name: "Gemini 3.8 Flash", modelId: "gemini-3.8-flash", rate: "Input ₹285 / 1M tokens • output ₹1,425 / 1M tokens" },
   { category: "AI", name: "Gemini 4 Neon", modelId: "gemini-4-neon", rate: "Input ₹1 / 1K tokens • output ₹3 / 1K tokens" },
+];
+
+const geminiChatOptions: { id: GeminiChatSelection; label: string }[] = [
+  { id: "default", label: "Default model (unchanged)" },
+  { id: "gemini-3.8-flash", label: "Gemini 3.8 Flash" },
+  { id: "gemini-4-neon", label: "Gemini 4 Neon" },
 ];
 
 type ImageModelId =
@@ -172,7 +181,7 @@ const imageRatesByModel: Record<ImageModelId, Record<string, number>> = {
   },
   "kling-4-0/image": { "2K": 10.74, "4K": 16.15, "8K": 26.89 },
   "kling-4-0/long-image": {},
-  "black-forest-labs/flux-1.1-pro": { "1K": 7 },
+  "black-forest-labs/flux-1.1-pro": { "1K": 5.7 },
 };
 
 const klingLongImageRates = {
@@ -206,9 +215,25 @@ const estimateImageCharge = (
 
 const videoModelOptions: { id: string; label: string }[] = [
   { id: "seedance-2-6-flash", label: "Seedance 2.6 Flash" },
+  {
+    id: "bytedance/seedance-2.6/reference-to-video",
+    label: "Seedance 2.6 Reference-to-Video (fal.ai)",
+  },
   { id: "pixverse-v7", label: "PixVerse V7" },
   { id: "kling-4-5-preview", label: "Kling 4.5 Preview" },
+  {
+    id: "kling-4.5-preview/image-to-video",
+    label: "Kling 4.5 Preview Image-to-Video",
+  },
   { id: "muse-video-2", label: "Meta Muse Video 2" },
+  {
+    id: "meta/muse-video-2/image-to-video",
+    label: "Meta Muse Video 2 Image-to-Video",
+  },
+  {
+    id: "kling/v4.5-preview/image-to-video",
+    label: "Kling 4.5 Image-to-Video (fal.ai)",
+  },
   { id: "h3-max", label: "MiniMax H3 Max" },
   {
     id: "ltx/2-5-fast-image-to-video",
@@ -225,6 +250,10 @@ const videoModelOptions: { id: string; label: string }[] = [
   {
     id: "ltx/2-5-pro-image-to-video",
     label: "LTX 2.5 Pro Image-to-Video",
+  },
+  {
+    id: "wavespeedai/wan-2.1-i2v-480p",
+    label: "WAN 2.1 Image-to-Video (480p, 5 sec)",
   },
 ];
 
@@ -298,7 +327,12 @@ export default function Home() {
   const [theme, setTheme] = useState<ThemeMode>(() => {
     if (typeof window !== "undefined") {
       const saved = localStorage.getItem("kpspoint_theme");
-      if (saved === "aurora" || saved === "dark" || saved === "light") {
+      if (
+        saved === "aurora" ||
+        saved === "dark" ||
+        saved === "light" ||
+        saved === "midnight-luxe"
+      ) {
         return saved;
       }
     }
@@ -312,6 +346,21 @@ export default function Home() {
     }
     return "English";
   });
+
+  const [geminiChatSelection, setGeminiChatSelection] =
+    useState<GeminiChatSelection>(() => {
+      if (typeof window !== "undefined") {
+        const saved = localStorage.getItem("kpspoint_chat_model");
+        if (
+          saved === "default" ||
+          saved === "gemini-3.8-flash" ||
+          saved === "gemini-4-neon"
+        ) {
+          return saved;
+        }
+      }
+      return "default";
+    });
 
   const [credits, setCredits] = useState<number | null>(null);
 
@@ -363,6 +412,7 @@ export default function Home() {
   const [videoGenerateAudio, setVideoGenerateAudio] = useState(true);
   const [videoReferenceUrl, setVideoReferenceUrl] = useState("");
   const [videoImageUrl, setVideoImageUrl] = useState("");
+  const [videoEndImageUrl, setVideoEndImageUrl] = useState("");
   const [videoAudioUrl, setVideoAudioUrl] = useState("");
 
   const [generatedVideo, setGeneratedVideo] = useState("");
@@ -523,6 +573,7 @@ export default function Home() {
       accentBtn: "from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500",
       activeNav: "border-cyan-400/25 bg-cyan-500/10 text-cyan-200",
       userBubble: "border-cyan-400/25 bg-gradient-to-br from-cyan-600/25 to-blue-600/15 text-white",
+      accentText: "text-cyan-400",
     },
     dark: {
       shell: "bg-[#080b12] text-white",
@@ -536,6 +587,7 @@ export default function Home() {
       accentBtn: "from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500",
       activeNav: "border-white/[0.08] bg-white/[0.08] text-white",
       userBubble: "border-blue-500/25 bg-gradient-to-br from-blue-600/25 to-indigo-600/15 text-white",
+      accentText: "text-blue-400",
     },
     light: {
       shell: "bg-[#f4f7fb] text-slate-900",
@@ -549,6 +601,21 @@ export default function Home() {
       accentBtn: "from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500",
       activeNav: "border-blue-200 bg-blue-50 text-blue-700",
       userBubble: "border-blue-200 bg-blue-600 text-white",
+      accentText: "text-blue-700",
+    },
+    "midnight-luxe": {
+      shell: "bg-[#070706] text-[#f6f0e5]",
+      sidebar: "border-amber-200/10 bg-[#0d0c0a]/95 shadow-2xl shadow-black/50",
+      header: "border-amber-200/10 bg-[#0a0908]/92",
+      surface: "border-amber-100/10 bg-[#15120e]/90",
+      card: "border-amber-100/10 bg-[#100f0c]/95 shadow-xl shadow-black/30",
+      muted: "text-stone-400",
+      input: "border-amber-100/10 bg-[#15120e] text-[#f6f0e5] placeholder:text-stone-500",
+      dock: "border-amber-200/15 bg-[#100e0b]/95 shadow-amber-950/30",
+      accentBtn: "from-amber-400 to-yellow-700 hover:from-amber-300 hover:to-yellow-600",
+      activeNav: "border-amber-200/20 bg-amber-400/10 text-amber-100",
+      userBubble: "border-amber-200/20 bg-gradient-to-br from-amber-500/20 to-yellow-700/10 text-white",
+      accentText: "text-amber-300",
     },
   }[theme];
 
@@ -560,6 +627,10 @@ export default function Home() {
   useEffect(() => {
     localStorage.setItem("kpspoint_theme", theme);
   }, [theme]);
+
+  useEffect(() => {
+    localStorage.setItem("kpspoint_chat_model", geminiChatSelection);
+  }, [geminiChatSelection]);
 
   // Supabase session
   useEffect(() => {
@@ -1076,6 +1147,9 @@ export default function Home() {
 
       formData.append("email", session.user.email);
       formData.append("language", language);
+      if (geminiChatSelection !== "default") {
+        formData.append("model", geminiChatSelection);
+      }
 
       if (currentConversationId) {
         formData.append("conversation_id", currentConversationId);
@@ -1241,9 +1315,14 @@ export default function Home() {
   };
 
   const videoImageInputRequired = [
+    "bytedance/seedance-2.6/reference-to-video",
+    "meta/muse-video-2/image-to-video",
+    "kling/v4.5-preview/image-to-video",
+    "kling-4.5-preview/image-to-video",
     "ltx/2-5-fast-image-to-video",
     "ltx/2-5-fast-audio-to-video",
     "ltx/2-5-pro-image-to-video",
+    "wavespeedai/wan-2.1-i2v-480p",
   ].includes(videoModel);
   const videoAudioInputRequired =
     videoModel === "ltx/2-5-fast-audio-to-video";
@@ -1299,6 +1378,10 @@ export default function Home() {
           image_url: videoImageInputRequired
             ? videoImageUrl.trim() || null
             : null,
+          end_image_url:
+            videoModel === "kling/v4.5-preview/image-to-video"
+              ? videoEndImageUrl.trim() || null
+              : null,
           audio_url: videoAudioInputRequired
             ? videoAudioUrl.trim() || null
             : null,
@@ -1421,8 +1504,16 @@ export default function Home() {
       "1080p": videoReferenceUrl ? 95.48 : 159.13,
       "4k": videoReferenceUrl ? 157.23 : 253.65,
     },
+    "bytedance/seedance-2.6/reference-to-video": {
+      "720p": 71.93,
+      "1080p": 177.39,
+      "4k": 287.71,
+    },
     "pixverse-v7": { "480p": 7, "720p": 14, "1080p": 27, "2k": 51 },
     "kling-4-5-preview": { "480p": 8.42, "1080p": 31.5 },
+    "kling-4.5-preview/image-to-video": { "480p": 8.42, "1080p": 31.5 },
+    "meta/muse-video-2/image-to-video": { "720p": 11.4 },
+    "kling/v4.5-preview/image-to-video": { "480p": 9, "1080p": 35 },
     "muse-video-2": { "720p": 15.2 },
     "h3-max": { "480P": 9.5, "768P": 15.2, "1080P": 30.4 },
     "ltx/2-5-fast-image-to-video": { "1080p": 41.99 },
@@ -1433,6 +1524,7 @@ export default function Home() {
     },
     "ltx/2-5-pro-text-to-video": { "720p": 13.68, "1080p": 19.38 },
     "ltx/2-5-pro-image-to-video": { "720p": 13.68, "1080p": 19.38 },
+    "wavespeedai/wan-2.1-i2v-480p": { "480p": 12.825 },
   };
   const videoRate =
     videoRateByModel[videoModel]?.[videoResolution] ??
@@ -1752,6 +1844,7 @@ export default function Home() {
               >
                 <option value="aurora">Aurora Dark</option>
                 <option value="dark">Obsidian</option>
+                <option value="midnight-luxe">Midnight Luxe</option>
                 <option value="light">Light</option>
               </select>
 
@@ -1773,8 +1866,8 @@ export default function Home() {
           <div className="relative flex flex-1 flex-col justify-between overflow-y-auto p-4 sm:p-6">
             {theme !== "light" && (
               <div className="pointer-events-none absolute inset-0 overflow-hidden">
-                <div className="absolute -left-24 top-10 h-72 w-72 rounded-full bg-cyan-500/10 blur-[120px]" />
-                <div className="absolute -right-24 bottom-16 h-72 w-72 rounded-full bg-indigo-500/10 blur-[120px]" />
+                <div className={`absolute -left-24 top-10 h-72 w-72 rounded-full blur-[120px] ${theme === "midnight-luxe" ? "bg-amber-400/10" : "bg-cyan-500/10"}`} />
+                <div className={`absolute -right-24 bottom-16 h-72 w-72 rounded-full blur-[120px] ${theme === "midnight-luxe" ? "bg-orange-500/10" : "bg-indigo-500/10"}`} />
               </div>
             )}
 
@@ -1878,7 +1971,7 @@ export default function Home() {
                       >
                         <Loader2
                           size={17}
-                          className="animate-spin text-cyan-400"
+                          className={`animate-spin ${ui.accentText}`}
                         />
                         {t.thinking}
                       </div>
@@ -1892,7 +1985,7 @@ export default function Home() {
               {activeTool === "Models & Rates" && (
                 <section className="mx-auto w-full max-w-6xl space-y-6">
                   <div className={`rounded-2xl border p-6 shadow-2xl shadow-cyan-950/20 sm:p-8 ${ui.card}`}>
-                    <p className="mb-2 text-xs font-semibold uppercase tracking-[0.2em] text-cyan-400">
+                    <p className={`mb-2 text-xs font-semibold uppercase tracking-[0.2em] ${ui.accentText}`}>
                       Customer pricing
                     </p>
                     <h2 className="text-2xl font-bold tracking-tight sm:text-3xl">
@@ -1909,7 +2002,16 @@ export default function Home() {
                         (model) => model.id === item.modelId
                       ) || videoModelOptions.some(
                         (model) => model.id === item.modelId
+                      ) || (
+                        item.category === "AI" &&
+                        geminiChatOptions.some((model) => model.id === item.modelId)
                       );
+                      const availableIn =
+                        item.category === "Image"
+                          ? "Image Studio"
+                          : item.category === "Video"
+                            ? "Video Studio"
+                            : "AI Chat";
                       return (
                         <article
                           key={item.modelId}
@@ -1940,7 +2042,7 @@ export default function Home() {
                           </p>
                           <p className={`mt-3 text-xs ${ui.muted}`}>
                             {generationEnabled
-                              ? `Available in ${item.category === "Image" ? "Image Studio" : "Video Studio"}.`
+                              ? `Available in ${availableIn}.`
                               : "Generator is not connected in this page yet."}
                           </p>
                         </article>
@@ -2039,6 +2141,7 @@ export default function Home() {
                       "nano-banana-3",
                       "nano-banana-pro",
                       "kling-4-0/image",
+                      "black-forest-labs/flux-1.1-pro",
                     ].includes(imageModel) && (
                       <select
                         value={aspectRatio}
@@ -2048,7 +2151,9 @@ export default function Home() {
                         aria-label="Image aspect ratio"
                         className={`rounded-xl border px-3 py-2 text-xs outline-none ${ui.surface}`}
                       >
-                        <option value="auto">Auto</option>
+                        {imageModel !== "black-forest-labs/flux-1.1-pro" && (
+                          <option value="auto">Auto</option>
+                        )}
                         <option value="1:1">1:1 Square</option>
                         <option value="16:9">16:9 Landscape</option>
                         <option value="9:16">9:16 Portrait</option>
@@ -2175,7 +2280,7 @@ export default function Home() {
                 <div className="space-y-5">
                   <div className={`rounded-2xl border p-5 sm:p-6 ${ui.card}`}>
                     <div className="mb-4 flex items-center gap-3">
-                      <div className="rounded-xl bg-cyan-500/10 p-3 text-cyan-400">
+                      <div className={`rounded-xl p-3 ${theme === "midnight-luxe" ? "bg-amber-400/10" : "bg-cyan-500/10"} ${ui.accentText}`}>
                         <Wallet size={24} />
                       </div>
 
@@ -2259,7 +2364,7 @@ export default function Home() {
                             <p className={`text-xs ${ui.muted}`}>
                               Credits You Get
                             </p>
-                            <p className="mt-2 text-2xl font-bold text-cyan-400">
+                            <p className={`mt-2 text-2xl font-bold ${ui.accentText}`}>
                               {validRechargeAmount ? rechargeAmount : 0}
                             </p>
                           </div>
@@ -2280,7 +2385,7 @@ export default function Home() {
                             <button
                               type="button"
                               onClick={copyUpiId}
-                              className="flex flex-shrink-0 items-center gap-1 rounded-lg bg-cyan-500/10 px-3 py-2 text-xs text-cyan-400"
+                              className={`flex flex-shrink-0 items-center gap-1 rounded-lg px-3 py-2 text-xs ${theme === "midnight-luxe" ? "bg-amber-400/10" : "bg-cyan-500/10"} ${ui.accentText}`}
                             >
                               {copiedUpi ? (
                                 <Check size={15} />
@@ -2372,7 +2477,7 @@ export default function Home() {
                   className={`rounded-2xl border p-5 text-center sm:p-7 ${ui.card}`}
                 >
                   <div className="mb-4 flex items-center justify-center gap-2">
-                    <QrCode size={23} className="text-cyan-400" />
+                    <QrCode size={23} className={ui.accentText} />
                     <h2 className="text-xl font-bold">UPI QR Code</h2>
                   </div>
 
@@ -2396,7 +2501,7 @@ export default function Home() {
               {activeTool === "Video Studio" && (
                 <div className={`space-y-5 rounded-2xl border p-5 ${ui.card}`}>
                   <div className="flex items-center gap-3">
-                    <Video size={30} className="text-cyan-400" />
+                    <Video size={30} className={ui.accentText} />
                     <div>
                       <h2 className="text-xl font-bold">{t.video}</h2>
                       <p className={`text-sm ${ui.muted}`}>
@@ -2429,7 +2534,21 @@ export default function Home() {
                       type="url"
                       value={videoImageUrl}
                       onChange={(e) => setVideoImageUrl(e.target.value)}
-                      placeholder="Required public HTTPS image URL"
+                      placeholder={
+                        videoModel === "kling/v4.5-preview/image-to-video"
+                          ? "Required public HTTPS start-image URL"
+                          : "Required public HTTPS image URL"
+                      }
+                      className={`w-full rounded-xl border p-3 text-sm ${ui.input}`}
+                    />
+                  )}
+
+                  {videoModel === "kling/v4.5-preview/image-to-video" && (
+                    <input
+                      type="url"
+                      value={videoEndImageUrl}
+                      onChange={(e) => setVideoEndImageUrl(e.target.value)}
+                      placeholder="Optional public HTTPS end-image URL"
                       className={`w-full rounded-xl border p-3 text-sm ${ui.input}`}
                     />
                   )}
@@ -2455,16 +2574,23 @@ export default function Home() {
                           const nextModel = e.target.value;
                           setVideoModel(nextModel);
                           setVideoDuration(
-                            nextModel === "pixverse-v7" ||
-                              nextModel.startsWith("ltx/")
+                            nextModel === "wavespeedai/wan-2.1-i2v-480p"
+                              ? "5"
+                              : nextModel === "pixverse-v7" ||
+                                  nextModel.startsWith("ltx/")
                               ? "10"
                               : "5"
                           );
                           if (nextModel === "h3-max") setVideoResolution("768P");
-                          else if (nextModel === "kling-4-5-preview") setVideoResolution("1080p");
+                          else if (
+                            nextModel === "kling-4-5-preview" ||
+                            nextModel === "kling-4.5-preview/image-to-video" ||
+                            nextModel === "kling/v4.5-preview/image-to-video"
+                          ) setVideoResolution("1080p");
                           else if (nextModel === "pixverse-v7") setVideoResolution("720p");
                           else if (nextModel === "ltx/2-5-fast-image-to-video") setVideoResolution("1080p");
                           else if (nextModel === "ltx/2-5-fast-audio-to-video") setVideoResolution("720p");
+                          else if (nextModel === "wavespeedai/wan-2.1-i2v-480p") setVideoResolution("480p");
                           else if (
                             nextModel === "ltx/2-5-pro-text-to-video" ||
                             nextModel === "ltx/2-5-pro-image-to-video"
@@ -2485,37 +2611,48 @@ export default function Home() {
                       <label className="mb-2 block text-sm font-medium">
                         {videoAudioInputRequired
                           ? "Source audio duration (seconds; for billing)"
-                          : "Duration (seconds)"}
+                          : videoModel === "wavespeedai/wan-2.1-i2v-480p"
+                            ? "Duration (fixed at 5 seconds by provider)"
+                            : "Duration (seconds)"}
                       </label>
                       <input
                         type="number"
                         min={
-                          videoModel === "pixverse-v7" ||
-                          videoModel === "kling-4-5-preview"
-                            ? 3
-                            : videoModel === "h3-max" ||
-                                videoModel === "ltx/2-5-fast-audio-to-video"
-                              ? 1
-                              : videoModel.startsWith("ltx/")
+                          videoModel === "wavespeedai/wan-2.1-i2v-480p"
+                            ? 5
+                            : videoModel === "pixverse-v7" ||
+                                videoModel === "kling-4-5-preview" ||
+                                videoModel === "kling-4.5-preview/image-to-video" ||
+                                videoModel === "kling/v4.5-preview/image-to-video"
+                              ? 3
+                              : videoModel === "h3-max" ||
+                                  videoModel === "ltx/2-5-fast-audio-to-video"
                                 ? 1
-                                : 4
+                                : videoModel.startsWith("ltx/")
+                                  ? 1
+                                  : 4
                         }
                         max={
-                          videoModel === "pixverse-v7"
-                            ? 60
-                            : videoModel === "kling-4-5-preview"
-                              ? 45
-                              : videoModel === "h3-max"
-                                ? 15
-                                : videoModel === "ltx/2-5-fast-audio-to-video"
-                                  ? 50
-                                  : videoModel.startsWith("ltx/")
-                                    ? 10
-                                    : 30
+                          videoModel === "wavespeedai/wan-2.1-i2v-480p"
+                            ? 5
+                            : videoModel === "pixverse-v7"
+                              ? 60
+                              : videoModel === "kling-4-5-preview" ||
+                                  videoModel === "kling-4.5-preview/image-to-video" ||
+                                  videoModel === "kling/v4.5-preview/image-to-video"
+                                ? 45
+                                : videoModel === "h3-max"
+                                  ? 15
+                                  : videoModel === "ltx/2-5-fast-audio-to-video"
+                                    ? 50
+                                    : videoModel.startsWith("ltx/")
+                                      ? 10
+                                      : 30
                         }
                         step={1}
                         value={videoDuration}
                         onChange={(e) => setVideoDuration(e.target.value)}
+                        disabled={videoModel === "wavespeedai/wan-2.1-i2v-480p"}
                         className={`w-full rounded-xl border p-3 ${ui.input}`}
                       />
                       {videoAudioInputRequired && (
@@ -2540,7 +2677,9 @@ export default function Home() {
                             <option value="768P">768P</option>
                             <option value="1080P">1080P</option>
                           </>
-                        ) : videoModel === "kling-4-5-preview" ? (
+                        ) : videoModel === "kling-4-5-preview" ||
+                          videoModel === "kling-4.5-preview/image-to-video" ||
+                          videoModel === "kling/v4.5-preview/image-to-video" ? (
                           <>
                             <option value="480p">480p</option>
                             <option value="1080p">1080p</option>
@@ -2552,7 +2691,8 @@ export default function Home() {
                             <option value="1080p">1080p</option>
                             <option value="2k">2K</option>
                           </>
-                        ) : videoModel === "seedance-2-6-flash" ? (
+                        ) : videoModel === "seedance-2-6-flash" ||
+                          videoModel === "bytedance/seedance-2.6/reference-to-video" ? (
                           <>
                             <option value="720p">720p</option>
                             <option value="1080p">1080p</option>
@@ -2572,6 +2712,8 @@ export default function Home() {
                             <option value="720p">720p</option>
                             <option value="1080p">1080p</option>
                           </>
+                        ) : videoModel === "wavespeedai/wan-2.1-i2v-480p" ? (
+                          <option value="480p">480p</option>
                         ) : (
                           <>
                             <option value="720p">720p</option>
@@ -2579,7 +2721,21 @@ export default function Home() {
                         )}
                       </select>
                     </div>
-                    {![
+                    {videoModel === "wavespeedai/wan-2.1-i2v-480p" ? (
+                      <div>
+                        <label className="mb-2 block text-sm font-medium">Aspect Ratio</label>
+                        <select
+                          value={videoAspectRatio}
+                          onChange={(e) => setVideoAspectRatio(e.target.value)}
+                          className={`w-full rounded-xl border p-3 ${ui.input}`}
+                        >
+                          <option value="16:9">16:9</option>
+                          <option value="9:16">9:16</option>
+                        </select>
+                      </div>
+                    ) : ![
+                      "kling-4.5-preview/image-to-video",
+                      "kling/v4.5-preview/image-to-video",
                       "ltx/2-5-fast-image-to-video",
                       "ltx/2-5-fast-audio-to-video",
                       "ltx/2-5-pro-image-to-video",
@@ -2600,7 +2756,11 @@ export default function Home() {
                         </select>
                       </div>
                     )}
-                    {!videoModel.startsWith("ltx/") && (
+                    {!videoModel.startsWith("ltx/") &&
+                      videoModel !== "wavespeedai/wan-2.1-i2v-480p" &&
+                      videoModel !== "kling-4.5-preview/image-to-video" &&
+                      videoModel !== "kling/v4.5-preview/image-to-video" &&
+                      !videoModel.startsWith("meta/muse-video-2") && (
                       <div>
                         <label className="mb-2 block text-sm font-medium">Audio</label>
                         <button
@@ -2625,12 +2785,16 @@ export default function Home() {
                         ["Seedance 2.6 Flash", "No reference: 720p ₹63.18/sec • 1080p ₹159.13/sec • 4K ₹253.65/sec. With reference video: ₹38.48/₹95.48/₹157.23 per sec."],
                         ["PixVerse V7", "480p ₹7/sec • 720p ₹14/sec • 1080p ₹27/sec • 2K ₹51/sec"],
                         ["Kling 4.5 Preview", "480p ₹8.42/sec • 1080p ₹31.50/sec"],
+                        ["Kling 4.5 Preview Image-to-Video", "480p ₹8.42/sec • 1080p ₹31.50/sec • 3–45 sec"],
+                        ["Meta Muse Video 2 Image-to-Video", "720p ₹11.40/sec • 4–30 sec"],
+                        ["Kling 4.5 Image-to-Video (fal.ai)", "480p Draft ₹9/sec • 1080p ₹35/sec • 3–45 sec"],
                         ["Muse Video 2", "720p ₹15.20/sec"],
                         ["MiniMax H3 Max", "480P ₹9.50/sec • 768P ₹15.20/sec • 1080P ₹30.40/sec"],
                         ["LTX 2.5 Fast Image-to-Video", "1080p ₹41.99/sec"],
                         ["LTX 2.5 Fast Audio-to-Video", "720p ₹10.26/sec • 1080p ₹14.82/sec • 1440p ₹21.66/sec"],
                         ["LTX 2.5 Pro Text-to-Video", "720p ₹13.68/sec • 1080p ₹19.38/sec"],
                         ["LTX 2.5 Pro Image-to-Video", "720p ₹13.68/sec • 1080p ₹19.38/sec"],
+                        ["WAN 2.1 Image-to-Video 480p", "5-second generator: ₹64.13. Rate examples: 4 sec ₹51.30 • 10 sec ₹128.25 • 15 sec ₹192.38 • 20 sec ₹256.50 • 30 sec ₹384.75. Other durations are rate-only because the supplied API schema has no duration input."],
                       ].map(([name, rate]) => (
                         <div key={name} className="rounded-lg border border-white/10 p-3">
                           <span className="block font-semibold">{name}</span>
@@ -2901,6 +3065,34 @@ export default function Home() {
                     e.currentTarget.value = "";
                   }}
                 />
+
+                <div className="mb-2 flex flex-wrap items-center gap-2">
+                  <span className={`text-xs font-medium ${ui.muted}`}>
+                    Chat model
+                  </span>
+                  <select
+                    value={geminiChatSelection}
+                    onChange={(e) =>
+                      setGeminiChatSelection(e.target.value as GeminiChatSelection)
+                    }
+                    disabled={chatLoading}
+                    aria-label="Gemini chat model"
+                    className={`min-w-0 flex-1 rounded-lg border px-3 py-2 text-xs outline-none sm:flex-none ${ui.surface}`}
+                  >
+                    {geminiChatOptions.map((model) => (
+                      <option key={model.id} value={model.id}>
+                        {model.label}
+                      </option>
+                    ))}
+                  </select>
+                  <span className={`text-[11px] ${ui.muted}`}>
+                    {geminiChatSelection === "gemini-3.8-flash"
+                      ? "Token billing • max 2,048 output"
+                      : geminiChatSelection === "gemini-4-neon"
+                        ? "Token billing • max 2,048 output"
+                        : "Existing configured default"}
+                  </span>
+                </div>
 
                 <div
                   className={`flex items-center gap-1.5 rounded-2xl border p-2 shadow-xl backdrop-blur-xl sm:gap-2 ${ui.dock}`}
