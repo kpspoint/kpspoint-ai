@@ -73,7 +73,7 @@ IMAGE_MODEL_PRICING = {
     "nano-banana-3-layer-decomposition": {"1k": 3.80, "2k": 5.70, "4k": 8.55, "8k": 17.10},
     "nano-banana-3-upscale": {"1k": 3.80, "2k": 5.70, "4k": 8.55, "8k": 17.10},
     "nano-banana-3-segment": {"1k": 3.80, "2k": 5.70, "4k": 8.55, "8k": 17.10},
-    "black-forest-labs/flux-1.1-pro": {"any": 7.00},
+    "black-forest-labs/flux-1.1-pro": {"any": 5.70},
     "openai/gpt-image-2.6": 15.00,
 }
 
@@ -168,6 +168,7 @@ ALLOWED_GEMINI_MODELS = {
     "gemini-3.5-flash-lite",
     "gemini-3.8-flash",
     "gemini-4-carbon",
+    "gemini-4-neon",
     "gemini-neon",
     "gemini-helium",
 }
@@ -209,6 +210,7 @@ class VideoStudioGenerateRequest(EmailRequest):
     generate_audio: bool = True
     video_url: Optional[str] = None
     image_url: Optional[str] = None
+    end_image_url: Optional[str] = None
     audio_url: Optional[str] = None
 
 
@@ -323,6 +325,13 @@ def verify_email(request_email: str, auth_user) -> str:
 from decimal import Decimal, ROUND_HALF_UP
 
 CHAT_CREDIT_PER_MESSAGE = 0.04
+GEMINI_CHAT_TOKEN_RATES_PER_MILLION = {
+    "gemini-3.8-flash": {"input": 285.00, "output": 1425.00},
+    "gemini-4-neon": {"input": 1000.00, "output": 3000.00},
+}
+GEMINI_CHAT_MAX_OUTPUT_TOKENS = 2048
+
+
 def money(value) -> float:
     return float(
         Decimal(str(value)).quantize(
@@ -330,6 +339,35 @@ def money(value) -> float:
             rounding=ROUND_HALF_UP,
         )
     )
+
+
+def calculate_gemini_chat_charge(model: str, usage_metadata) -> float:
+    rates = GEMINI_CHAT_TOKEN_RATES_PER_MILLION.get(model)
+    if not rates:
+        return CHAT_CREDIT_PER_MESSAGE
+    if usage_metadata is None:
+        raise HTTPException(
+            status_code=502,
+            detail="Gemini did not return token usage for billing.",
+        )
+
+    input_tokens = getattr(usage_metadata, "prompt_token_count", None)
+    output_tokens = getattr(usage_metadata, "candidates_token_count", None)
+    thinking_tokens = getattr(usage_metadata, "thoughts_token_count", 0) or 0
+    if input_tokens is None or output_tokens is None:
+        raise HTTPException(
+            status_code=502,
+            detail="Gemini returned incomplete token usage for billing.",
+        )
+
+    charge = money(
+        (
+            int(input_tokens) * rates["input"]
+            + (int(output_tokens) + int(thinking_tokens)) * rates["output"]
+        )
+        / 1_000_000
+    )
+    return max(0.01, charge)
 
 
 def get_user_credits(email: str) -> float:
@@ -773,6 +811,7 @@ def list_models():
             {"id": "seedance-2-6-flash", "name": "Seedance 2.6 Flash", "category": "video", "available": True},
             {"id": "pixverse-v7", "name": "PixVerse V7", "category": "video", "available": True},
             {"id": "kling-4-5-preview", "name": "Kling 4.5 Preview", "category": "video", "available": True},
+            {"id": "kling-4.5-preview/image-to-video", "name": "Kling 4.5 Preview Image-to-Video", "category": "video", "available": True},
             {"id": "muse-video-2", "name": "Meta Muse Video 2", "category": "video", "available": True},
             {"id": "h3-max", "name": "MiniMax H3 Max", "category": "video", "available": True},
             {"id": "ai-music-api/generate", "name": "KIE AI Music V6", "category": "music", "available": True},
@@ -788,23 +827,24 @@ def list_models():
             {"id": "kling-4-0/long-image", "name": "Kling Long Image", "category": "image", "available": True},
             {"id": "black-forest-labs/flux-1.1-pro", "name": "FLUX 1.1 Pro", "category": "image", "available": True},
             {"id": "bytedance/seedance-2.6/flash/text-to-video", "name": "Seedance 2.6 Flash fal.ai", "category": "video", "available": False},
-            {"id": "bytedance/seedance-2.6/reference-to-video", "name": "Seedance Reference-to-Video", "category": "video", "available": False},
+            {"id": "bytedance/seedance-2.6/reference-to-video", "name": "Seedance Reference-to-Video (image input)", "category": "video", "available": True},
             {"id": "kling/v4.5-preview/text-to-video", "name": "Kling 4.5 fal.ai", "category": "video", "available": False},
+            {"id": "kling/v4.5-preview/image-to-video", "name": "Kling 4.5 Image-to-Video fal.ai", "category": "video", "available": True},
             {"id": "kling/v4.5-preview/draft-to-video", "name": "Kling 4.5 Draft Conversion", "category": "video", "available": False},
             {"id": "ltx/2-5-fast-image-to-video", "name": "LTX Fast Image-to-Video", "category": "video", "available": True},
             {"id": "ltx/2-5-fast-audio-to-video", "name": "LTX Fast Audio-to-Video", "category": "video", "available": True},
             {"id": "ltx/2-5-pro-text-to-video", "name": "LTX Pro Text-to-Video", "category": "video", "available": True},
             {"id": "ltx/2-5-pro-image-to-video", "name": "LTX Pro Image-to-Video", "category": "video", "available": True},
-            {"id": "meta/muse-video-2/image-to-video", "name": "Muse 2 Image-to-Video", "category": "video", "available": False},
+            {"id": "meta/muse-video-2/image-to-video", "name": "Muse 2 Image-to-Video", "category": "video", "available": True},
             {"id": "meta/muse-video-2/video-to-video", "name": "Muse 2 Video-to-Video", "category": "video", "available": False},
             {"id": "meta/muse-video-2/continue-video", "name": "Muse 2 Continue Video", "category": "video", "available": False},
             {"id": "wavespeedai/wan-2.1-i2v-720p", "name": "WAN 2.1 Image-to-Video 720p", "category": "video", "available": False},
-            {"id": "wavespeedai/wan-2.1-i2v-480p", "name": "WAN 2.1 Image-to-Video 480p", "category": "video", "available": False},
+            {"id": "wavespeedai/wan-2.1-i2v-480p", "name": "WAN 2.1 Image-to-Video 480p", "category": "video", "available": True},
             {"id": "google/gemini-3-8-flash-tts", "name": "Gemini Flash TTS", "category": "audio", "available": False},
             {"id": "google/gemini-3-8-flash-lite-tts", "name": "Gemini Flash-Lite TTS", "category": "audio", "available": False},
             {"id": "gemini-live-1", "name": "Gemini Live Voice", "category": "audio", "available": False},
-            {"id": "gemini-3.8-flash", "name": "Gemini 3.8 Flash", "category": "ai", "available": False},
-            {"id": "gemini-4-neon", "name": "Gemini 4 Neon", "category": "ai", "available": False},
+            {"id": "gemini-3.8-flash", "name": "Gemini 3.8 Flash", "category": "ai", "available": True},
+            {"id": "gemini-4-neon", "name": "Gemini 4 Neon", "category": "ai", "available": True},
             {"id": "fal-ai/workflow-utilities/auto-subtitle", "name": "Auto Subtitle", "category": "video", "available": False},
             {"id": "ai-music-api/generate-voice", "name": "KIE Generate Voice", "category": "music", "available": False},
             {"id": "ai-music-api/remove-fx", "name": "KIE Remove FX", "category": "music", "available": False},
@@ -842,6 +882,8 @@ def list_pricing():
             {"category": "video", "model": "seedance-2-6-flash", "unit": "per_second", "rates": {"720p": {"with_video": 38.48, "without_video": 63.18}, "1080p": {"with_video": 95.48, "without_video": 159.13}, "4k": {"with_video": 157.23, "without_video": 253.65}}},
             {"category": "video", "model": "pixverse-v7", "unit": "per_second", "rates": {"480p": 7.00, "720p": 14.00, "1080p": 27.00, "2k": 51.00}},
             {"category": "video", "model": "kling-4-5-preview", "unit": "per_second", "rates": {"480p": 8.42, "1080p": 31.50}},
+            {"category": "video", "model": "kling-4.5-preview/image-to-video", "unit": "per_second", "generation_enabled": True, "rates": {"480p": 8.42, "1080p": 31.50}},
+            {"category": "video", "model": "kling/v4.5-preview/image-to-video", "unit": "per_second", "generation_enabled": True, "rates": {"480p": 9.00, "1080p": 35.00}},
             {"category": "video", "model": "muse-video-2", "unit": "per_second", "rates": {"720p": 15.20}},
             {"category": "video", "model": "h3-max", "unit": "per_second", "rates": {"480P": 9.50, "768P": 15.20, "1080P": 30.40}},
             {"category": "music", "model": "ai-music-api/generate", "unit": "per_request", "rates": {"V6": 8.55}},
@@ -855,25 +897,25 @@ def list_pricing():
             {"category": "image", "model": "nano-banana-3-segment", "unit": "per_image", "generation_enabled": False, "rates": {"1K": 3.80, "2K": 5.70, "4K": 8.55, "8K": 17.10}},
             {"category": "image", "model": "kling-4-0/image", "unit": "per_image", "generation_enabled": True, "rates": {"2K": 10.74, "4K": 16.15, "8K": 26.89}, "reference_image_rate": 0.48},
             {"category": "image", "model": "kling-4-0/long-image", "unit": "per_image", "generation_enabled": True, "rates": {"webpage_1K": 94.05, "webpage_2K": 102.13, "product_short_1K": 40.38, "product_short_2K": 48.45, "product_medium_1K": 80.28, "product_medium_2K": 94.05, "product_long_1K": 133.95, "product_long_2K": 147.25}, "rate_notes": "Webpage-generation schema not supplied; only ecommerce product-page generation is enabled.", "reference_image_rate": 0.48},
-            {"category": "image", "model": "black-forest-labs/flux-1.1-pro", "unit": "per_image", "generation_enabled": True, "rates": {"any": 7.00}},
+            {"category": "image", "model": "black-forest-labs/flux-1.1-pro", "unit": "per_image", "generation_enabled": True, "rates": {"any": 5.70}},
             {"category": "video", "model": "bytedance/seedance-2.6/flash/text-to-video", "unit": "per_second", "generation_enabled": False, "rates": {"720p": 28.93, "1080p": 58.17}},
-            {"category": "video", "model": "bytedance/seedance-2.6/reference-to-video", "unit": "per_second", "generation_enabled": False, "rates": {"720p": 71.93, "1080p": 177.39, "4K": 287.71}},
+            {"category": "video", "model": "bytedance/seedance-2.6/reference-to-video", "unit": "per_second", "generation_enabled": True, "rates": {"720p": 71.93, "1080p": 177.39, "4K": 287.71}, "rate_note": "Image-reference generation is enabled; video-reference input is not enabled."},
             {"category": "video", "model": "kling/v4.5-preview/text-to-video", "unit": "per_second", "generation_enabled": False, "rates": {"480p_draft": 9.00, "1080p": 35.00}},
             {"category": "video", "model": "kling/v4.5-preview/draft-to-video", "unit": "per_second", "generation_enabled": False, "rates": {"1080p_conversion": 41.99}},
             {"category": "video", "model": "ltx/2-5-fast-image-to-video", "unit": "per_second", "generation_enabled": True, "rates": {"1080p": 41.99}},
             {"category": "video", "model": "ltx/2-5-fast-audio-to-video", "unit": "per_second", "generation_enabled": True, "rates": {"720p": 10.26, "1080p": 14.82, "1440p": 21.66}, "rate_note": "Enter the source-audio length used for billing."},
             {"category": "video", "model": "ltx/2-5-pro-text-to-video", "unit": "per_second", "generation_enabled": True, "rates": {"720p": 13.68, "1080p": 19.38}},
             {"category": "video", "model": "ltx/2-5-pro-image-to-video", "unit": "per_second", "generation_enabled": True, "rates": {"720p": 13.68, "1080p": 19.38}},
-            {"category": "video", "model": "meta/muse-video-2/image-to-video", "unit": "per_second", "generation_enabled": False, "rates": {"720p": 11.40}},
+            {"category": "video", "model": "meta/muse-video-2/image-to-video", "unit": "per_second", "generation_enabled": True, "rates": {"720p": 11.40}},
             {"category": "video", "model": "meta/muse-video-2/video-to-video", "unit": "per_second", "generation_enabled": False, "rate_note": "Supplied duration examples range ₹114–₹684"},
             {"category": "video", "model": "meta/muse-video-2/continue-video", "unit": "per_second", "generation_enabled": False, "rate_note": "Supplied duration examples range ₹102.60–₹684"},
             {"category": "video", "model": "wavespeedai/wan-2.1-i2v-720p", "unit": "per_second", "generation_enabled": False, "rates": {"720p": 35.625}},
-            {"category": "video", "model": "wavespeedai/wan-2.1-i2v-480p", "unit": "per_second", "generation_enabled": False, "rates": {"480p": 12.825}},
+            {"category": "video", "model": "wavespeedai/wan-2.1-i2v-480p", "unit": "per_second", "generation_enabled": True, "rates": {"480p": 12.825}, "rate_note": "The supplied Replicate schema has no duration input; generator uses the provider-default 5-second output (₹64.13)."},
             {"category": "audio", "model": "google/gemini-3-8-flash-tts", "unit": "estimated_per_minute", "generation_enabled": False, "rates": {"audio_minute": 1.80}, "rate_note": "Approximate usage-token estimate; input tokens extra"},
             {"category": "audio", "model": "google/gemini-3-8-flash-lite-tts", "unit": "estimated_per_minute", "generation_enabled": False, "rates": {"audio_minute": 1.20}, "rate_note": "Approximate usage-token estimate; input tokens extra"},
             {"category": "audio", "model": "gemini-live-1", "unit": "per_minute", "generation_enabled": False, "rates": {"audio": 5.00, "audio_video": 8.00}},
-            {"category": "ai", "model": "gemini-3.8-flash", "unit": "per_million_tokens", "generation_enabled": False, "rates": {"input": 285.00, "output": 1425.00}},
-            {"category": "ai", "model": "gemini-4-neon", "unit": "per_1k_tokens", "generation_enabled": False, "rates": {"input": 1.00, "output": 3.00}},
+            {"category": "ai", "model": "gemini-3.8-flash", "unit": "per_million_tokens", "generation_enabled": True, "rates": {"input": 285.00, "output": 1425.00}},
+            {"category": "ai", "model": "gemini-4-neon", "unit": "per_1k_tokens", "generation_enabled": True, "rates": {"input": 1.00, "output": 3.00}},
             {"category": "video", "model": "fal-ai/workflow-utilities/auto-subtitle", "unit": "per_second", "generation_enabled": False, "rates": {"any": 0.071}},
             {"category": "music", "model": "ai-music-api/generate-voice", "unit": "per_request", "generation_enabled": False, "rates": {"normal": 8.55, "max": 17.10}},
             {"category": "music", "model": "ai-music-api/remove-fx", "unit": "per_request", "generation_enabled": False, "rates": {"normal": 8.55, "max": 17.10}, "rate_note": "As listed in supplied notes"},
@@ -1278,7 +1320,8 @@ async def chat_endpoint(
         )
 
     if (
-        not is_admin_email(verified_email)
+        selected_model not in GEMINI_CHAT_TOKEN_RATES_PER_MILLION
+        and not is_admin_email(verified_email)
         and get_user_credits(verified_email) < CHAT_CREDIT_PER_MESSAGE
     ):
         raise HTTPException(
@@ -1430,16 +1473,52 @@ async def chat_endpoint(
                 types.Part.from_bytes(data=raw_bytes, mime_type=mime_type)
             )
 
+        system_instruction = build_sticky_language_instruction(active_language)
+        generation_config = {
+            "system_instruction": system_instruction,
+            "temperature": 0.3,
+        }
+        if selected_model in GEMINI_CHAT_TOKEN_RATES_PER_MILLION:
+            rates = GEMINI_CHAT_TOKEN_RATES_PER_MILLION[selected_model]
+            token_count = await asyncio.to_thread(
+                client.models.count_tokens,
+                model=selected_model,
+                contents=[system_instruction, *contents],
+            )
+            input_tokens = getattr(token_count, "total_tokens", None)
+            if input_tokens is None:
+                raise HTTPException(
+                    status_code=502,
+                    detail="Gemini did not return an input token estimate.",
+                )
+
+            max_output_tokens = GEMINI_CHAT_MAX_OUTPUT_TOKENS
+            if not is_admin_email(verified_email):
+                available_credits = await asyncio.to_thread(
+                    get_user_credits,
+                    verified_email,
+                )
+                input_charge = money(
+                    int(input_tokens) * rates["input"] / 1_000_000
+                )
+                output_budget = available_credits - input_charge - 0.01
+                max_output_tokens = min(
+                    GEMINI_CHAT_MAX_OUTPUT_TOKENS,
+                    int(output_budget * 1_000_000 / rates["output"]),
+                )
+                if max_output_tokens < 1:
+                    raise HTTPException(
+                        status_code=402,
+                        detail="Insufficient credits for this Gemini model.",
+                    )
+
+            generation_config["max_output_tokens"] = max_output_tokens
+
         response = await asyncio.to_thread(
             client.models.generate_content,
             model=selected_model,
             contents=contents,
-            config=types.GenerateContentConfig(
-                system_instruction=build_sticky_language_instruction(
-                    active_language
-                ),
-                temperature=0.3,
-            ),
+            config=types.GenerateContentConfig(**generation_config),
         )
 
         reply = (response.text or "").strip()
@@ -1447,6 +1526,11 @@ async def chat_endpoint(
             raise HTTPException(
                 status_code=502, detail="Gemini returned an empty response."
             )
+
+        chat_charge = calculate_gemini_chat_charge(
+            selected_model,
+            getattr(response, "usage_metadata", None),
+        )
 
        
         # Ensure admin has a credits record.
@@ -1467,7 +1551,7 @@ async def chat_endpoint(
                     "p_prompt": prompt,
                     "p_reply": reply,
                     "p_model": selected_model,
-                    "p_amount": CHAT_CREDIT_PER_MESSAGE,
+                    "p_amount": chat_charge,
                     "p_deduct": not is_admin,
                 },
             ).execute()
@@ -1523,6 +1607,7 @@ async def chat_endpoint(
             "language": active_language,
             "model": selected_model,
             "conversation_id": current_conversation_id,
+            "charged_credits": chat_charge,
             "remaining_credits": remaining,
         }
     except HTTPException:
@@ -1565,6 +1650,7 @@ IMAGE_MODEL_CUSTOMER_PRICES = {
     "nano-banana-3-layer-decomposition": NANO_BANANA_CUSTOMER_PRICES,
     "nano-banana-3-upscale": NANO_BANANA_CUSTOMER_PRICES,
     "kling-4-0/image": {"2K": 10.74, "4K": 16.15, "8K": 26.89},
+    "black-forest-labs/flux-1.1-pro": {"1K": 5.70},
 }
 
 KLING_LONG_IMAGE_CUSTOMER_PRICES = {
@@ -1726,7 +1812,7 @@ async def generate_image_kie(
         raise HTTPException(status_code=400, detail="Invalid resolution for image model")
 
     if model == "black-forest-labs/flux-1.1-pro":
-        unit_price = 7.00
+        unit_price = IMAGE_MODEL_CUSTOMER_PRICES[model][req.resolution]
     elif model == "kling-4-0/long-image":
         if req.long_image_length not in KLING_LONG_IMAGE_CUSTOMER_PRICES:
             raise HTTPException(status_code=400, detail="Invalid product page length")
@@ -1764,6 +1850,10 @@ async def generate_image_kie(
                 model,
                 input={
                     "prompt": req.prompt.strip(),
+                    "aspect_ratio": req.aspect_ratio,
+                    "output_format": "webp",
+                    "output_quality": 80,
+                    "safety_tolerance": 2,
                     "prompt_upsampling": True,
                 },
             )
@@ -2173,11 +2263,31 @@ VIDEO_MODEL_PRICES = {
             "1080p": 31.50,
         },
     },
+    "kling-4.5-preview/image-to-video": {
+        "provider": "kie",
+        "model_id": "kling-4.5-preview/image-to-video",
+        "prices": {"480p": 8.42, "1080p": 31.50},
+    },
 
     "muse-video-2": {
         "provider": "fal",
         "model_id": "meta/muse-video-2/text-to-video",
         "prices": {"720p": 15.20},
+    },
+    "meta/muse-video-2/image-to-video": {
+        "provider": "fal",
+        "model_id": "meta/muse-video-2/image-to-video",
+        "prices": {"720p": 11.40},
+    },
+    "bytedance/seedance-2.6/reference-to-video": {
+        "provider": "fal",
+        "model_id": "bytedance/seedance-2.6/reference-to-video",
+        "prices": {"720p": 71.93, "1080p": 177.39, "4k": 287.71},
+    },
+    "kling/v4.5-preview/image-to-video": {
+        "provider": "fal",
+        "model_id": "kling/v4.5-preview/image-to-video",
+        "prices": {"480p": 9.00, "1080p": 35.00},
     },
     "h3-max": {
         "provider": "fal",
@@ -2207,6 +2317,11 @@ VIDEO_MODEL_PRICES = {
         "provider": "kie",
         "model_id": "ltx/2-5-pro-image-to-video",
         "prices": {"720p": 13.68, "1080p": 19.38},
+    },
+    "wavespeedai/wan-2.1-i2v-480p": {
+        "provider": "replicate",
+        "model_id": "wavespeedai/wan-2.1-i2v-480p",
+        "prices": {"480p": 12.825},
     },
 }
 
@@ -2271,7 +2386,10 @@ def validate_video_settings(req: VideoStudioGenerateRequest):
         if resolution not in {"480p", "720p", "1080p", "2k"}:
             raise HTTPException(status_code=400, detail="Invalid PixVerse resolution")
 
-    elif req.model == "kling-4-5-preview":
+    elif req.model in {
+        "kling-4-5-preview",
+        "kling-4.5-preview/image-to-video",
+    }:
         if not 3 <= req.duration <= 45:
             raise HTTPException(
                 status_code=400,
@@ -2293,6 +2411,39 @@ def validate_video_settings(req: VideoStudioGenerateRequest):
                 detail="Muse Video 2 duration must be 4–30 whole seconds",
             )
         resolution = "720p"
+
+    elif req.model == "meta/muse-video-2/image-to-video":
+        if not 4 <= req.duration <= 30 or req.duration != int(req.duration):
+            raise HTTPException(
+                status_code=400,
+                detail="Muse Video 2 Image-to-Video duration must be 4–30 whole seconds",
+            )
+        resolution = (req.resolution or "720p").lower()
+        if resolution != "720p":
+            raise HTTPException(status_code=400, detail="Muse Video 2 supports 720p only")
+
+    elif req.model == "bytedance/seedance-2.6/reference-to-video":
+        if not 4 <= req.duration <= 30 or req.duration != int(req.duration):
+            raise HTTPException(
+                status_code=400,
+                detail="Seedance Reference-to-Video duration must be 4–30 whole seconds",
+            )
+        resolution = (req.resolution or "720p").lower()
+        if resolution not in {"720p", "1080p", "4k"}:
+            raise HTTPException(
+                status_code=400,
+                detail="Invalid Seedance Reference-to-Video resolution",
+            )
+
+    elif req.model == "kling/v4.5-preview/image-to-video":
+        if not 3 <= req.duration <= 45 or req.duration != int(req.duration):
+            raise HTTPException(
+                status_code=400,
+                detail="Kling 4.5 Image-to-Video duration must be 3–45 whole seconds",
+            )
+        resolution = (req.resolution or "1080p").lower()
+        if resolution not in {"480p", "1080p"}:
+            raise HTTPException(status_code=400, detail="Invalid Kling 4.5 resolution")
 
     elif req.model == "h3-max":
         if not 0.92 <= req.duration <= 15:
@@ -2327,6 +2478,24 @@ def validate_video_settings(req: VideoStudioGenerateRequest):
         resolution = (req.resolution or "1080p").lower()
         if resolution not in {"720p", "1080p"}:
             raise HTTPException(status_code=400, detail="Invalid LTX Pro resolution")
+
+    elif req.model == "wavespeedai/wan-2.1-i2v-480p":
+        if req.duration != 5:
+            raise HTTPException(
+                status_code=400,
+                detail="WAN 2.1 Image-to-Video uses its provider-default 5-second output.",
+            )
+        resolution = (req.resolution or "480p").lower()
+        if resolution != "480p":
+            raise HTTPException(
+                status_code=400,
+                detail="WAN 2.1 Image-to-Video supports 480p only.",
+            )
+        if req.aspect_ratio not in {"16:9", "9:16"}:
+            raise HTTPException(
+                status_code=400,
+                detail="WAN 2.1 Image-to-Video supports 16:9 or 9:16.",
+            )
 
     else:
         raise HTTPException(status_code=400, detail="Unsupported model")
@@ -2372,6 +2541,14 @@ async def generate_video_kie(
             "resolution": resolution,
             "duration": int(req.duration),
             "aspect_ratio": req.aspect_ratio,
+        }
+
+    elif req.model == "kling-4.5-preview/image-to-video":
+        input_data = {
+            "prompt": req.prompt,
+            "first_frame_url": req.image_url,
+            "resolution": resolution,
+            "duration": int(req.duration),
         }
 
     elif req.model == "pixverse-v7":
@@ -2512,6 +2689,36 @@ async def generate_video_fal(
             "aspect_ratio": req.aspect_ratio,
         }
 
+    elif req.model == "meta/muse-video-2/image-to-video":
+        payload = {
+            "prompt": req.prompt,
+            "image_url": req.image_url,
+            "duration": int(req.duration),
+            "resolution": "720p",
+            "aspect_ratio": req.aspect_ratio,
+        }
+
+    elif req.model == "bytedance/seedance-2.6/reference-to-video":
+        payload = {
+            "task_type": "reference",
+            "image_urls": [req.image_url],
+            "prompt": req.prompt,
+            "resolution": "4K" if resolution == "4k" else resolution,
+            "duration": int(req.duration),
+            "aspect_ratio": req.aspect_ratio,
+            "generate_audio": req.generate_audio,
+        }
+
+    elif req.model == "kling/v4.5-preview/image-to-video":
+        payload = {
+            "prompt": req.prompt,
+            "start_image_url": req.image_url,
+            "end_image_url": req.end_image_url,
+            "duration": int(req.duration),
+            "resolution": resolution,
+            "enable_safety_checker": True,
+        }
+
     elif req.model == "h3-max":
         payload = {
             "prompt": req.prompt,
@@ -2595,6 +2802,39 @@ async def generate_video_fal(
     )
 
 
+async def generate_video_replicate(
+    req: VideoStudioGenerateRequest,
+) -> str:
+    if not REPLICATE_API_TOKEN:
+        raise HTTPException(status_code=500, detail="REPLICATE_API_TOKEN is missing")
+
+    try:
+        output = await asyncio.to_thread(
+            replicate.run,
+            req.model,
+            input={
+                "image": req.image_url,
+                "prompt": req.prompt.strip(),
+                "fast_mode": "Balanced",
+                "lora_scale": 1,
+                "aspect_ratio": req.aspect_ratio,
+                "sample_shift": 3,
+                "sample_steps": 30,
+                "negative_prompt": "",
+                "sample_guide_scale": 5,
+            },
+        )
+        return extract_media_url(output)
+    except HTTPException:
+        raise
+    except Exception as exc:
+        print(f"Replicate WAN video error: {type(exc).__name__}: {exc}")
+        raise HTTPException(
+            status_code=502,
+            detail="WAN video generation failed. No credits were deducted.",
+        )
+
+
 @app.post("/generate-video-studio")
 async def generate_video_studio(
     req: VideoStudioGenerateRequest,
@@ -2609,9 +2849,14 @@ async def generate_video_studio(
         raise HTTPException(status_code=400, detail="Video reference input is supported only by Seedance 2.6 Flash")
 
     image_input_models = {
+        "bytedance/seedance-2.6/reference-to-video",
+        "meta/muse-video-2/image-to-video",
+        "kling/v4.5-preview/image-to-video",
+        "kling-4.5-preview/image-to-video",
         "ltx/2-5-fast-image-to-video",
         "ltx/2-5-fast-audio-to-video",
         "ltx/2-5-pro-image-to-video",
+        "wavespeedai/wan-2.1-i2v-480p",
     }
     required_image_models = image_input_models
     if req.image_url and not req.image_url.startswith("https://"):
@@ -2620,6 +2865,12 @@ async def generate_video_studio(
         raise HTTPException(status_code=400, detail="Image input is not supported by this video model")
     if req.model in required_image_models and not req.image_url:
         raise HTTPException(status_code=400, detail="A public HTTPS image URL is required for this video model")
+    if req.end_image_url and not req.end_image_url.startswith("https://"):
+        raise HTTPException(status_code=400, detail="End image input must use HTTPS")
+    if req.end_image_url and req.model != "kling/v4.5-preview/image-to-video":
+        raise HTTPException(status_code=400, detail="End image input is supported only by Kling 4.5 Image-to-Video")
+    if req.end_image_url and not req.image_url:
+        raise HTTPException(status_code=400, detail="A start image is required when an end image is provided")
 
     if req.audio_url and not req.audio_url.startswith("https://"):
         raise HTTPException(status_code=400, detail="Audio input must use HTTPS")
@@ -2640,6 +2891,12 @@ async def generate_video_studio(
         raise HTTPException(
             status_code=500,
             detail="FAL_KEY is missing",
+        )
+
+    if config["provider"] == "replicate" and not REPLICATE_API_TOKEN:
+        raise HTTPException(
+            status_code=500,
+            detail="REPLICATE_API_TOKEN is missing",
         )
 
     charge = get_video_charge(
@@ -2666,10 +2923,12 @@ async def generate_video_studio(
                 video_url = await generate_video_kie(
                     client, req, resolution
                 )
-            else:
+            elif config["provider"] == "fal":
                 video_url = await generate_video_fal(
                     client, req, resolution
                 )
+            else:
+                video_url = await generate_video_replicate(req)
 
         # Deduct only after the provider confirms success and returns a URL.
         remaining = deduct_credits(
