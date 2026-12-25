@@ -11,6 +11,7 @@ import {
   LayoutDashboard,
   Menu,
   X,
+  Palette,
   LogOut,
   Mic,
   Camera,
@@ -35,7 +36,13 @@ import { supabase } from "@/lib/supabase";
 
 const API_URL = "https://api.kpspoint.com";
 
-type ThemeMode = "aurora" | "dark" | "light" | "midnight-luxe";
+type ThemeMode =
+  | "aurora"
+  | "dark"
+  | "light"
+  | "midnight-luxe"
+  | "emerald-noir"
+  | "rose-gold";
 type GeminiChatSelection = "default" | "gemini-3.8-flash" | "gemini-4-neon";
 
 type ChatMessage = {
@@ -331,7 +338,9 @@ export default function Home() {
         saved === "aurora" ||
         saved === "dark" ||
         saved === "light" ||
-        saved === "midnight-luxe"
+        saved === "midnight-luxe" ||
+        saved === "emerald-noir" ||
+        saved === "rose-gold"
       ) {
         return saved;
       }
@@ -574,6 +583,9 @@ export default function Home() {
       activeNav: "border-cyan-400/25 bg-cyan-500/10 text-cyan-200",
       userBubble: "border-cyan-400/25 bg-gradient-to-br from-cyan-600/25 to-blue-600/15 text-white",
       accentText: "text-cyan-400",
+      accentTint: "bg-cyan-500/10",
+      glow: "bg-cyan-500/10",
+      glowAlt: "bg-indigo-500/10",
     },
     dark: {
       shell: "bg-[#080b12] text-white",
@@ -588,6 +600,9 @@ export default function Home() {
       activeNav: "border-white/[0.08] bg-white/[0.08] text-white",
       userBubble: "border-blue-500/25 bg-gradient-to-br from-blue-600/25 to-indigo-600/15 text-white",
       accentText: "text-blue-400",
+      accentTint: "bg-blue-500/10",
+      glow: "bg-blue-500/10",
+      glowAlt: "bg-indigo-500/10",
     },
     light: {
       shell: "bg-[#f4f7fb] text-slate-900",
@@ -602,6 +617,9 @@ export default function Home() {
       activeNav: "border-blue-200 bg-blue-50 text-blue-700",
       userBubble: "border-blue-200 bg-blue-600 text-white",
       accentText: "text-blue-700",
+      accentTint: "bg-blue-500/10",
+      glow: "bg-blue-500/10",
+      glowAlt: "bg-indigo-500/10",
     },
     "midnight-luxe": {
       shell: "bg-[#070706] text-[#f6f0e5]",
@@ -616,6 +634,43 @@ export default function Home() {
       activeNav: "border-amber-200/20 bg-amber-400/10 text-amber-100",
       userBubble: "border-amber-200/20 bg-gradient-to-br from-amber-500/20 to-yellow-700/10 text-white",
       accentText: "text-amber-300",
+      accentTint: "bg-amber-400/10",
+      glow: "bg-amber-400/10",
+      glowAlt: "bg-orange-500/10",
+    },
+    "emerald-noir": {
+      shell: "bg-[#050d0b] text-[#e6f4ee]",
+      sidebar: "border-emerald-200/10 bg-[#07130f]/95 shadow-2xl shadow-black/40",
+      header: "border-emerald-200/10 bg-[#07110e]/95",
+      surface: "border-emerald-100/10 bg-[#102019]/90",
+      card: "border-emerald-100/10 bg-[#0c1913]/95 shadow-xl shadow-black/30",
+      muted: "text-emerald-100/60",
+      input: "border-emerald-100/10 bg-[#102019] text-[#e6f4ee] placeholder:text-emerald-100/45",
+      dock: "border-emerald-200/15 bg-[#0c1913]/95 shadow-emerald-950/30",
+      accentBtn: "from-emerald-500 to-teal-700 hover:from-emerald-400 hover:to-teal-600",
+      activeNav: "border-emerald-200/20 bg-emerald-400/10 text-emerald-100",
+      userBubble: "border-emerald-200/20 bg-gradient-to-br from-emerald-500/20 to-teal-700/10 text-white",
+      accentText: "text-emerald-300",
+      accentTint: "bg-emerald-400/10",
+      glow: "bg-emerald-500/10",
+      glowAlt: "bg-teal-500/10",
+    },
+    "rose-gold": {
+      shell: "bg-[#10090d] text-[#fff0f2]",
+      sidebar: "border-rose-200/10 bg-[#190d13]/95 shadow-2xl shadow-black/40",
+      header: "border-rose-200/10 bg-[#140a10]/95",
+      surface: "border-rose-100/10 bg-[#24131b]/90",
+      card: "border-rose-100/10 bg-[#1b0f15]/95 shadow-xl shadow-black/30",
+      muted: "text-rose-100/60",
+      input: "border-rose-100/10 bg-[#24131b] text-[#fff0f2] placeholder:text-rose-100/45",
+      dock: "border-rose-200/15 bg-[#1b0f15]/95 shadow-rose-950/30",
+      accentBtn: "from-rose-500 to-pink-700 hover:from-rose-400 hover:to-pink-600",
+      activeNav: "border-rose-200/20 bg-rose-400/10 text-rose-100",
+      userBubble: "border-rose-200/20 bg-gradient-to-br from-rose-500/20 to-pink-700/10 text-white",
+      accentText: "text-rose-300",
+      accentTint: "bg-rose-400/10",
+      glow: "bg-rose-500/10",
+      glowAlt: "bg-pink-500/10",
     },
   }[theme];
 
@@ -1579,7 +1634,7 @@ export default function Home() {
               width={230}
               height={104}
               priority
-              className="h-auto max-h-20 w-auto object-contain"
+              className="h-auto max-h-24 w-auto object-contain"
             />
 
             <button
@@ -1815,7 +1870,7 @@ export default function Home() {
               </button>
 
               <div className="min-w-0">
-                <h1 className="truncate text-base font-bold tracking-tight sm:text-xl">
+                <h1 className="truncate text-lg font-bold tracking-tight sm:text-2xl">
                   {getToolLabel(activeTool, t)}
                 </h1>
                 <p className={`hidden text-[11px] sm:block ${ui.muted}`}>
@@ -1834,19 +1889,24 @@ export default function Home() {
                 </div>
               )}
 
-              <select
-                value={theme}
-                onChange={(e) =>
-                  setTheme(e.target.value as ThemeMode)
-                }
-                aria-label="Theme"
-                className={`hidden max-w-[92px] rounded-lg border px-2 py-2 text-xs outline-none sm:block ${ui.surface}`}
-              >
-                <option value="aurora">Aurora Dark</option>
-                <option value="dark">Obsidian</option>
-                <option value="midnight-luxe">Midnight Luxe</option>
-                <option value="light">Light</option>
-              </select>
+              <label className="flex items-center gap-1">
+                <Palette size={16} aria-hidden="true" className={ui.accentText} />
+                <select
+                  value={theme}
+                  onChange={(e) =>
+                    setTheme(e.target.value as ThemeMode)
+                  }
+                  aria-label="Theme"
+                  className={`max-w-[74px] rounded-lg border px-1.5 py-2 text-[11px] outline-none sm:max-w-[150px] sm:px-2.5 sm:text-xs ${ui.surface}`}
+                >
+                  <option value="aurora">Aurora</option>
+                  <option value="dark">Obsidian</option>
+                  <option value="midnight-luxe">Midnight Luxe</option>
+                  <option value="light">Light</option>
+                  <option value="emerald-noir">Emerald Noir</option>
+                  <option value="rose-gold">Rose Gold</option>
+                </select>
+              </label>
 
               <select
                 value={language}
@@ -1866,8 +1926,8 @@ export default function Home() {
           <div className="relative flex flex-1 flex-col justify-between overflow-y-auto p-4 sm:p-6">
             {theme !== "light" && (
               <div className="pointer-events-none absolute inset-0 overflow-hidden">
-                <div className={`absolute -left-24 top-10 h-72 w-72 rounded-full blur-[120px] ${theme === "midnight-luxe" ? "bg-amber-400/10" : "bg-cyan-500/10"}`} />
-                <div className={`absolute -right-24 bottom-16 h-72 w-72 rounded-full blur-[120px] ${theme === "midnight-luxe" ? "bg-orange-500/10" : "bg-indigo-500/10"}`} />
+                <div className={`absolute -left-24 top-10 h-72 w-72 rounded-full blur-[120px] ${ui.glow}`} />
+                <div className={`absolute -right-24 bottom-16 h-72 w-72 rounded-full blur-[120px] ${ui.glowAlt}`} />
               </div>
             )}
 
@@ -1885,11 +1945,11 @@ export default function Home() {
                           alt="KPS POINT"
                           width={72}
                           height={72}
-                          className="h-[4.5rem] w-[4.5rem] object-contain"
+                          className="h-[5.5rem] w-[5.5rem] object-contain"
                         />
                       </div>
 
-                      <h2 className="mb-2 text-2xl font-bold tracking-tight">
+                      <h2 className="mb-2 text-3xl font-bold tracking-tight sm:text-4xl">
                         {t.welcome}
                       </h2>
 
@@ -2280,7 +2340,7 @@ export default function Home() {
                 <div className="space-y-5">
                   <div className={`rounded-2xl border p-5 sm:p-6 ${ui.card}`}>
                     <div className="mb-4 flex items-center gap-3">
-                      <div className={`rounded-xl p-3 ${theme === "midnight-luxe" ? "bg-amber-400/10" : "bg-cyan-500/10"} ${ui.accentText}`}>
+                      <div className={`rounded-xl p-3 ${ui.accentTint} ${ui.accentText}`}>
                         <Wallet size={24} />
                       </div>
 
@@ -2385,7 +2445,7 @@ export default function Home() {
                             <button
                               type="button"
                               onClick={copyUpiId}
-                              className={`flex flex-shrink-0 items-center gap-1 rounded-lg px-3 py-2 text-xs ${theme === "midnight-luxe" ? "bg-amber-400/10" : "bg-cyan-500/10"} ${ui.accentText}`}
+                              className={`flex flex-shrink-0 items-center gap-1 rounded-lg px-3 py-2 text-xs ${ui.accentTint} ${ui.accentText}`}
                             >
                               {copiedUpi ? (
                                 <Check size={15} />
