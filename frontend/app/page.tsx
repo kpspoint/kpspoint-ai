@@ -1,4 +1,4 @@
-
+tsx
 "use client";
 
 import { useEffect, useRef, useState } from "react";
@@ -57,14 +57,13 @@ const tools = [
   { name: "Music Studio", icon: Music },
 ];
 
-const getToolLabel = (name: string) => {
-  if (name === "AI Chat") return "AI Chat";
-  if (name === "Image Studio") return "Image Studio";
-  if (name === "Video Studio") return "Video Studio";
-  if (name === "Music Studio") return "Music Studio";
+const getToolLabel = (name: string, t: any) => {
+  if (name === "AI Chat") return t.chat;
+  if (name === "Image Studio") return t.image;
+  if (name === "Video Studio") return t.video;
+  if (name === "Music Studio") return t.music;
   if (name === "UPI Details") return "UPI Details";
   if (name === "QR Code") return "QR Code";
-
   return name;
 };
 
@@ -87,37 +86,36 @@ const supportedLanguages = [
 export default function Home() {
   const [user, setUser] = useState<any>(null);
 
+  // Account / UPI state
+  const [accountOpen, setAccountOpen] = useState(false);
+  const [isAdmin, setIsAdmin] = useState(false);
 
- 
-// Account / UPI state
-const [accountOpen, setAccountOpen] = useState(false);
-const [isAdmin, setIsAdmin] = useState(false);
+  const [recharge, setRecharge] = useState<any>(null);
+  const [utr, setUtr] = useState("");
+  const [rechargeAmountInput, setRechargeAmountInput] = useState("100");
 
-const [recharge, setRecharge] = useState<any>(null);
-const [utr, setUtr] = useState("");
-const [rechargeAmountInput, setRechargeAmountInput] = useState("100");
+  const rechargeAmount = Number(rechargeAmountInput);
+  const validRechargeAmount =
+    rechargeAmountInput.trim() !== "" &&
+    Number.isInteger(rechargeAmount) &&
+    rechargeAmount >= 100;
 
-const rechargeAmount = Number(rechargeAmountInput);
+  const rechargeUpiLink =
+    recharge?.upi_id && validRechargeAmount
+      ? `upi://pay?${new URLSearchParams({
+          pa: recharge.upi_id,
+          pn: "KPS POINT",
+          am: String(rechargeAmount),
+          cu: "INR",
+          tn: `${rechargeAmount} Credits`,
+        }).toString()}`
+      : "";
 
-const validRechargeAmount =
-  rechargeAmountInput.trim() !== "" &&
-  Number.isInteger(rechargeAmount) &&
-  rechargeAmount >= 100;
-
-const rechargeUpiLink =
-  recharge?.upi_id && validRechargeAmount
-    ? `upi://pay?${new URLSearchParams({
-        pa: recharge.upi_id,
-        pn: "KPS POINT",
-        am: String(rechargeAmount),
-        cu: "INR",
-        tn: `${rechargeAmount} Credits`,
-      }).toString()}`
+  const dynamicQrUrl = rechargeUpiLink
+    ? `https://api.qrserver.com/v1/create-qr-code/?size=300x300&data=${encodeURIComponent(
+        rechargeUpiLink
+      )}`
     : "";
-
-const dynamicQrUrl = rechargeUpiLink
-  ? `https://api.qrserver.com/v1/create-qr-code/?size=300x300&data=${encodeURIComponent(rechargeUpiLink)}`
-  : "";
 
   const [submittingUtr, setSubmittingUtr] = useState(false);
   const [copiedUpi, setCopiedUpi] = useState(false);
@@ -135,12 +133,11 @@ const dynamicQrUrl = rechargeUpiLink
     return "English";
   });
 
-    const [modelsList, setModelsList] = useState<any[]>([]);
+  const [modelsList, setModelsList] = useState<any[]>([]);
   const [pricingList, setPricingList] = useState<any[]>([]);
   const [loadingModels, setLoadingModels] = useState(false);
-  
 
-  // 👉 മോഡലുകളും പ്രൈസും ബാക്ക്‌എൻഡിൽ നിന്ന് ഫെച്ച് ചെയ്യാനുള്ള useEffect ഇവിടെ ചേർക്കുക:
+  // Fetch models and pricing from backend
   useEffect(() => {
     async function fetchModelsAndPricing() {
       setLoadingModels(true);
@@ -168,7 +165,6 @@ const dynamicQrUrl = rechargeUpiLink
 
     fetchModelsAndPricing();
   }, []);
-
 
   const [credits, setCredits] = useState<number | null>(null);
 
@@ -203,7 +199,13 @@ const dynamicQrUrl = rechargeUpiLink
 
   const [generatedVideo, setGeneratedVideo] = useState("");
   const [generatingVideo, setGeneratingVideo] = useState(false);
-  
+
+  // Music Studio state
+  const [musicPrompt, setMusicPrompt] = useState("");
+  const [musicModel, setMusicModel] = useState("suno-v3");
+  const [generatingMusic, setGeneratingMusic] = useState(false);
+  const [generatedMusic, setGeneratedMusic] = useState("");
+
   // Feedback
   const [error, setError] = useState("");
   const [statusMessage, setStatusMessage] = useState("");
@@ -378,98 +380,88 @@ const dynamicQrUrl = rechargeUpiLink
     },
   }[theme];
 
-  const getToolLabel = (name: string) => {
-    if (name === "AI Chat") return t.chat;
-    if (name === "Image Studio") return t.image;
-    if (name === "Video Studio") return t.video;
-    if (name === "Music Studio") return t.music;
-    return name;
-  };
-
   // Save language
   useEffect(() => {
     localStorage.setItem("kpspoint_language", language);
   }, [language]);
 
-// Supabase session
-useEffect(() => {
-  let mounted = true;
+  // Supabase session
+  useEffect(() => {
+    let mounted = true;
 
-  supabase.auth.getSession().then(({ data: { session } }) => {
-    if (!mounted) return;
-    setUser(session?.user ?? null);
-    setCheckingSession(false);
-  });
+    supabase.auth.getSession().then(({ data: { session } }) => {
+      if (!mounted) return;
+      setUser(session?.user ?? null);
+      setCheckingSession(false);
+    });
 
-  const {
-    data: { subscription },
-  } = supabase.auth.onAuthStateChange((_event, session) => {
-    if (!mounted) return;
-    setUser(session?.user ?? null);
-    setCheckingSession(false);
-  });
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange((_event, session) => {
+      if (!mounted) return;
+      setUser(session?.user ?? null);
+      setCheckingSession(false);
+    });
 
-  return () => {
-    mounted = false;
-    subscription.unsubscribe();
-  };
-}, []);
+    return () => {
+      mounted = false;
+      subscription.unsubscribe();
+    };
+  }, []);
 
-// Credits + Account / UPI details
-useEffect(() => {
-  if (!user?.email) {
-    setCredits(null);
-    setRecharge(null);
-    setIsAdmin(false);
-    return;
-  }
-
-  let cancelled = false;
-
-  async function loadCredits() {
-    try {
-      const {
-        data: { session },
-      } = await supabase.auth.getSession();
-
-      if (!session?.access_token) return;
-
-      const res = await fetch(`${API_URL}/credits`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${session.access_token}`,
-        },
-        body: JSON.stringify({ email: user.email }),
-      });
-
-      const data = await res.json().catch(() => ({}));
-
-      if (!res.ok) {
-        throw new Error(data.detail || "Unable to load account.");
-      }
-
-      if (cancelled) return;
-
-      if (typeof data.credits === "number") {
-        setCredits(data.credits);
-      }
-
-      setRecharge(data.recharge || null);
-      setIsAdmin(data.is_admin === true);
-    } catch (err) {
-      console.error("Account loading error:", err);
+  // Credits + Account / UPI details
+  useEffect(() => {
+    if (!user?.email) {
+      setCredits(null);
+      setRecharge(null);
+      setIsAdmin(false);
+      return;
     }
-  }
 
-  loadCredits();
+    let cancelled = false;
 
-  return () => {
-    cancelled = true;
-  };
-}, [user]);
+    async function loadCredits() {
+      try {
+        const {
+          data: { session },
+        } = await supabase.auth.getSession();
 
-  
+        if (!session?.access_token) return;
+
+        const res = await fetch(`${API_URL}/credits`, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${session.access_token}`,
+          },
+          body: JSON.stringify({ email: user.email }),
+        });
+
+        const data = await res.json().catch(() => ({}));
+
+        if (!res.ok) {
+          throw new Error(data.detail || "Unable to load account.");
+        }
+
+        if (cancelled) return;
+
+        if (typeof data.credits === "number") {
+          setCredits(data.credits);
+        }
+
+        setRecharge(data.recharge || null);
+        setIsAdmin(data.is_admin === true);
+      } catch (err) {
+        console.error("Account loading error:", err);
+      }
+    }
+
+    loadCredits();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [user]);
 
   // Load chat history
   useEffect(() => {
@@ -490,7 +482,6 @@ useEffect(() => {
     });
   }, [chatMessages, chatLoading]);
 
-  // Load conversation list
   const loadConversations = async () => {
     if (!user?.email) {
       setConversations([]);
@@ -531,7 +522,6 @@ useEffect(() => {
     }
   };
 
-  // Open old conversation
   const openConversation = async (conversationId: string) => {
     if (!user?.email || openingConversation) return;
 
@@ -550,7 +540,9 @@ useEffect(() => {
       }
 
       const response = await fetch(
-        `${API_URL}/conversations/${encodeURIComponent(conversationId)}/messages?email=${encodeURIComponent(user.email)}`,
+        `${API_URL}/conversations/${encodeURIComponent(
+          conversationId
+        )}/messages?email=${encodeURIComponent(user.email)}`,
         {
           headers: {
             Authorization: `Bearer ${session.access_token}`,
@@ -593,7 +585,6 @@ useEffect(() => {
     setShowLoginModal(true);
   };
 
-  // Send OTP
   const sendLoginOtp = async () => {
     const cleanEmail = loginEmail.trim().toLowerCase();
 
@@ -622,7 +613,6 @@ useEffect(() => {
     }
   };
 
-  // Verify OTP
   const verifyLoginOtp = async () => {
     const token = loginOtp.trim();
 
@@ -654,7 +644,6 @@ useEffect(() => {
     }
   };
 
-  // Copy Admin UPI ID
   const copyUpiId = async () => {
     if (!recharge?.upi_id) return;
 
@@ -667,7 +656,6 @@ useEffect(() => {
     }
   };
 
-  // Submit UPI UTR
   const submitUpiUtr = async () => {
     if (!validRechargeAmount) {
       setError("Please select a valid recharge amount (minimum ₹100).");
@@ -737,7 +725,6 @@ useEffect(() => {
     }
   };
 
-  // New chat
   const startNewChat = () => {
     setCurrentConversationId(null);
     setChatMessages([]);
@@ -749,7 +736,6 @@ useEffect(() => {
     setSidebarOpen(false);
   };
 
-  // File selection
   const handleFileSelect = (file?: File) => {
     if (!file) return;
 
@@ -779,7 +765,6 @@ useEffect(() => {
     setAttachedFile(file);
   };
 
-  // Voice input
   const startVoiceInput = () => {
     if (!user?.email) {
       openLoginModal();
@@ -824,7 +809,6 @@ useEffect(() => {
     recognition.start();
   };
 
-  // Detect language from AI response for Read Aloud
   const detectSpeechLanguage = (content: string) => {
     if (/[\u0D00-\u0D7F]/.test(content)) return "ml-IN";
     if (/[\u0900-\u097F]/.test(content)) return "hi-IN";
@@ -839,7 +823,6 @@ useEffect(() => {
     return "en-US";
   };
 
-  // Read answer aloud
   const speakText = (content: string) => {
     if (
       typeof window === "undefined" ||
@@ -856,13 +839,10 @@ useEffect(() => {
     window.speechSynthesis.speak(utterance);
   };
 
-  // Copy AI response
   const copyText = async (content: string, index: number) => {
     try {
       await navigator.clipboard.writeText(content);
-
       setCopiedIndex(index);
-
       window.setTimeout(() => {
         setCopiedIndex(null);
       }, 2000);
@@ -871,8 +851,6 @@ useEffect(() => {
     }
   };
 
-  // Send chat
-  // Send chat
   const handleSendChat = async () => {
     if ((!prompt.trim() && !attachedFile) || chatLoading) return;
 
@@ -991,9 +969,6 @@ useEffect(() => {
     }
   };
 
-  // Generate image
-  
-  // Generate image
   const handleGenerateImage = async () => {
     if (!imagePrompt.trim() || generatingImage) return;
 
@@ -1052,7 +1027,6 @@ useEffect(() => {
     }
   };
 
-  // Generate video
   const handleGenerateVideo = async () => {
     if (!videoPrompt.trim() || generatingVideo) return;
 
@@ -1076,25 +1050,22 @@ useEffect(() => {
         throw new Error("Session expired. Please login again.");
       }
 
-      const response = await fetch(
-        `${API_URL}/generate-video-studio`,
-        {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            Authorization: `Bearer ${session.access_token}`,
-          },
-          body: JSON.stringify({
-            email: user.email,
-            prompt: videoPrompt.trim(),
-            model: videoModel,
-            duration: Number(videoDuration),
-            resolution: videoResolution,
-            aspect_ratio: videoAspectRatio,
-            generate_audio: videoGenerateAudio,
-          }),
-        }
-      );
+      const response = await fetch(`${API_URL}/generate-video-studio`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${session.access_token}`,
+        },
+        body: JSON.stringify({
+          email: user.email,
+          prompt: videoPrompt.trim(),
+          model: videoModel,
+          duration: Number(videoDuration),
+          resolution: videoResolution,
+          aspect_ratio: videoAspectRatio,
+          generate_audio: videoGenerateAudio,
+        }),
+      });
 
       const data = await response.json().catch(() => ({}));
 
@@ -1121,6 +1092,67 @@ useEffect(() => {
       setError(err?.message || "Video generation failed.");
     } finally {
       setGeneratingVideo(false);
+    }
+  };
+
+  const handleGenerateMusic = async () => {
+    if (!musicPrompt.trim() || generatingMusic) return;
+
+    if (!user?.email) {
+      openLoginModal();
+      return;
+    }
+
+    setGeneratingMusic(true);
+    setError("");
+    setStatusMessage("");
+    setGeneratedMusic("");
+
+    try {
+      const {
+        data: { session },
+      } = await supabase.auth.getSession();
+
+      if (!session?.access_token) {
+        openLoginModal();
+        throw new Error("Session expired. Please login again.");
+      }
+
+      const response = await fetch(`${API_URL}/generate-music`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${session.access_token}`,
+        },
+        body: JSON.stringify({
+          email: user.email,
+          prompt: musicPrompt.trim(),
+          model: musicModel,
+        }),
+      });
+
+      const data = await response.json().catch(() => ({}));
+
+      if (!response.ok) {
+        throw new Error(data.detail || "Music generation failed.");
+      }
+
+      const musicUrl = data.music_url || data.url;
+      if (!musicUrl) {
+        throw new Error("Music URL was not returned by the API.");
+      }
+
+      setGeneratedMusic(musicUrl);
+
+      if (typeof data.remaining_credits === "number") {
+        setCredits(data.remaining_credits);
+      }
+
+      setStatusMessage("Music generated successfully!");
+    } catch (err: any) {
+      setError(err?.message || "Music generation failed.");
+    } finally {
+      setGeneratingMusic(false);
     }
   };
 
@@ -1204,13 +1236,13 @@ useEffect(() => {
                     }`}
                   >
                     <Icon size={18} />
-                    {getToolLabel(tool.name)}
+                    {getToolLabel(tool.name, t)}
                   </button>
                 );
               })}
             </nav>
-            
-                        {/* ACCOUNT MENU */}
+
+            {/* ACCOUNT MENU */}
             <div className="mt-3">
               <button
                 type="button"
@@ -1282,7 +1314,6 @@ useEffect(() => {
                 </div>
               )}
             </div>
-            
           </div>
 
           {/* CHAT HISTORY */}
@@ -1314,9 +1345,7 @@ useEffect(() => {
                 Loading chats...
               </div>
             ) : conversations.length === 0 ? (
-              <p className={`px-2 text-xs ${ui.muted}`}>
-                {t.noChats}
-              </p>
+              <p className={`px-2 text-xs ${ui.muted}`}>{t.noChats}</p>
             ) : (
               <div className="space-y-1">
                 {conversations.map((conversation) => {
@@ -1328,9 +1357,7 @@ useEffect(() => {
                       key={conversation.id}
                       type="button"
                       disabled={openingConversation}
-                      onClick={() =>
-                        openConversation(conversation.id)
-                      }
+                      onClick={() => openConversation(conversation.id)}
                       className={`flex w-full items-center gap-2 rounded-lg border px-3 py-2.5 text-left text-xs transition ${
                         selected
                           ? "border-cyan-400/20 bg-cyan-500/15 text-cyan-300"
@@ -1401,7 +1428,7 @@ useEffect(() => {
 
               <div>
                 <h1 className="text-base font-semibold sm:text-lg">
-                  {getToolLabel(activeTool)}
+                  {getToolLabel(activeTool, t)}
                 </h1>
                 <p className={`hidden text-[11px] sm:block ${ui.muted}`}>
                   KPS POINT AI Studio
@@ -1432,12 +1459,12 @@ useEffect(() => {
                 <option value="light">Light</option>
               </select>
 
-             <select
-  value={language}
-  onChange={(e) => setLanguage(e.target.value)}
-  aria-label="Language"
-  className={`rounded-lg border px-2.5 py-2 text-xs outline-none ${ui.surface}`}
->
+              <select
+                value={language}
+                onChange={(e) => setLanguage(e.target.value)}
+                aria-label="Language"
+                className={`rounded-lg border px-2.5 py-2 text-xs outline-none ${ui.surface}`}
+              >
                 <option value="English">English</option>
                 <option value="Malayalam">മലയാളം</option>
                 <option value="Hindi">हिन्दी</option>
@@ -1456,7 +1483,6 @@ useEffect(() => {
             )}
 
             <div className="relative mx-auto w-full max-w-3xl">
-              
               {/* AI CHAT */}
               {activeTool === "AI Chat" && (
                 <div className="space-y-5">
@@ -1478,9 +1504,7 @@ useEffect(() => {
                         {t.welcome}
                       </h2>
 
-                      <p className={`text-sm ${ui.muted}`}>
-                        {t.ask}
-                      </p>
+                      <p className={`text-sm ${ui.muted}`}>{t.ask}</p>
 
                       {!user && (
                         <button
@@ -1637,434 +1661,366 @@ useEffect(() => {
                 </div>
               )}
 
-{/* UPI DETAILS */}
-{activeTool === "UPI Details" && (
-  <div className="space-y-5">
-    <div className={`rounded-2xl border p-5 sm:p-6 ${ui.card}`}>
-      <div className="mb-4 flex items-center gap-3">
-        <div className="rounded-xl bg-cyan-500/10 p-3 text-cyan-400">
-          <Wallet size={24} />
-        </div>
+              {/* UPI DETAILS */}
+              {activeTool === "UPI Details" && (
+                <div className="space-y-5">
+                  <div className={`rounded-2xl border p-5 sm:p-6 ${ui.card}`}>
+                    <div className="mb-4 flex items-center gap-3">
+                      <div className="rounded-xl bg-cyan-500/10 p-3 text-cyan-400">
+                        <Wallet size={24} />
+                      </div>
 
-        <div>
-          <h2 className="text-xl font-bold">
-            Account / UPI Details
-          </h2>
-          <p className={`text-xs ${ui.muted}`}>
-            Recharge your KPS POINT AI credits
-          </p>
-        </div>
-      </div>
+                      <div>
+                        <h2 className="text-xl font-bold">
+                          Account / UPI Details
+                        </h2>
+                        <p className={`text-xs ${ui.muted}`}>
+                          Recharge your KPS POINT AI credits
+                        </p>
+                      </div>
+                    </div>
 
-      {!user ? (
-        <button
-          onClick={openLoginModal}
-          className={`rounded-xl bg-gradient-to-r px-5 py-3 text-sm font-semibold text-white ${ui.accentBtn}`}
-        >
-          Login to recharge
-        </button>
-      ) : !recharge ? (
-        <div className={`flex items-center gap-2 text-sm ${ui.muted}`}>
-          <Loader2 size={17} className="animate-spin" />
-          Loading UPI details...
-        </div>
-      ) : (
-        <>
-         
+                    {!user ? (
+                      <button
+                        onClick={openLoginModal}
+                        className={`rounded-xl bg-gradient-to-r px-5 py-3 text-sm font-semibold text-white ${ui.accentBtn}`}
+                      >
+                        Login to recharge
+                      </button>
+                    ) : !recharge ? (
+                      <div className={`flex items-center gap-2 text-sm ${ui.muted}`}>
+                        <Loader2 size={17} className="animate-spin" />
+                        Loading UPI details...
+                      </div>
+                    ) : (
+                      <>
+                        <div className="mb-5">
+                          <div className={`rounded-2xl border p-5 ${ui.surface}`}>
+                            <p className={`mb-4 text-center text-sm font-semibold ${ui.muted}`}>
+                              Enter Recharge Amount
+                            </p>
 
-{/* RECHARGE AMOUNT */}
-<div className="mb-5">
-  <div className={`rounded-2xl border p-5 ${ui.surface}`}>
-    <p className={`mb-4 text-center text-sm font-semibold ${ui.muted}`}>
-      Enter Recharge Amount
-    </p>
+                            <input
+                              type="number"
+                              min="100"
+                              step="1"
+                              value={rechargeAmountInput}
+                              onChange={(e) =>
+                                setRechargeAmountInput(e.target.value)
+                              }
+                              className="w-full rounded-xl border bg-transparent px-4 py-3 text-lg font-bold outline-none"
+                              placeholder="Minimum ₹100"
+                            />
 
-    <input
-      type="number"
-      min="100"
-      step="1"
-      value={rechargeAmountInput}
-      onChange={(e) => setRechargeAmountInput(e.target.value)}
-      className="w-full rounded-xl border bg-transparent px-4 py-3 text-lg font-bold outline-none"
-      placeholder="Minimum ₹100"
-    />
+                            <p className={`mt-2 text-center text-sm ${ui.muted}`}>
+                              Minimum ₹100 · ₹1 = 1 Credit
+                            </p>
 
-    <p className={`mt-2 text-center text-sm ${ui.muted}`}>
-      Minimum ₹100 · ₹1 = 1 Credit
-    </p>
+                            <div className="mt-4 text-center">
+                              <p className="text-3xl font-bold">
+                                {validRechargeAmount
+                                  ? `₹${rechargeAmount.toLocaleString(
+                                      "en-IN"
+                                    )}`
+                                  : "—"}
+                              </p>
 
-    <div className="mt-4 text-center">
-      <p className="text-3xl font-bold">
-        {validRechargeAmount
-          ? `₹${rechargeAmount.toLocaleString("en-IN")}`
-          : "—"}
-      </p>
+                              <p className={`mt-1 text-sm ${ui.muted}`}>
+                                {validRechargeAmount
+                                  ? `${rechargeAmount.toLocaleString(
+                                      "en-IN"
+                                    )} Credits`
+                                  : "Enter a valid amount"}
+                              </p>
+                            </div>
+                          </div>
+                        </div>
 
-      <p className={`mt-1 text-sm ${ui.muted}`}>
-        {validRechargeAmount
-          ? `${rechargeAmount.toLocaleString("en-IN")} Credits`
-          : "Enter a valid amount"}
-      </p>
-    </div>
-  </div>
-</div>
+                        <div className="grid grid-cols-2 gap-3">
+                          <div className={`rounded-xl border p-4 ${ui.surface}`}>
+                            <p className={`text-xs ${ui.muted}`}>
+                              Payment Amount
+                            </p>
+                            <p className="mt-2 text-2xl font-bold">
+                              ₹{validRechargeAmount ? rechargeAmount : 0}
+                            </p>
+                          </div>
 
-{/* AMOUNT AND CREDITS */}
-<div className="grid grid-cols-2 gap-3">
-  <div className={`rounded-xl border p-4 ${ui.surface}`}>
-    <p className={`text-xs ${ui.muted}`}>
-      Payment Amount
-    </p>
-    <p className="mt-2 text-2xl font-bold">
-      ₹{validRechargeAmount ? rechargeAmount : 0}
-    </p>
-  </div>
+                          <div className={`rounded-xl border p-4 ${ui.surface}`}>
+                            <p className={`text-xs ${ui.muted}`}>
+                              Credits You Get
+                            </p>
+                            <p className="mt-2 text-2xl font-bold text-cyan-400">
+                              {validRechargeAmount ? rechargeAmount : 0}
+                            </p>
+                          </div>
+                        </div>
 
-  <div className={`rounded-xl border p-4 ${ui.surface}`}>
-    <p className={`text-xs ${ui.muted}`}>
-      Credits You Get
-    </p>
-    <p className="mt-2 text-2xl font-bold text-cyan-400">
-      {validRechargeAmount ? rechargeAmount : 0}
-    </p>
-  </div>
-</div>
-          
+                        <div className="mt-5">
+                          <label className={`mb-2 block text-xs ${ui.muted}`}>
+                            Admin UPI ID
+                          </label>
 
-          <div className="mt-5">
-            <label className={`mb-2 block text-xs ${ui.muted}`}>
-              Admin UPI ID
-            </label>
+                          <div
+                            className={`flex items-center gap-2 rounded-xl border p-3 ${ui.surface}`}
+                          >
+                            <span className="min-w-0 flex-1 break-all text-sm font-semibold">
+                              {recharge.upi_id}
+                            </span>
 
-            <div className={`flex items-center gap-2 rounded-xl border p-3 ${ui.surface}`}>
-              <span className="min-w-0 flex-1 break-all text-sm font-semibold">
-                {recharge.upi_id}
-              </span>
+                            <button
+                              type="button"
+                              onClick={copyUpiId}
+                              className="flex flex-shrink-0 items-center gap-1 rounded-lg bg-cyan-500/10 px-3 py-2 text-xs text-cyan-400"
+                            >
+                              {copiedUpi ? (
+                                <Check size={15} />
+                              ) : (
+                                <Copy size={15} />
+                              )}
+                              {copiedUpi ? "Copied" : "Copy"}
+                            </button>
+                          </div>
+                        </div>
 
-              <button
-                type="button"
-                onClick={copyUpiId}
-                className="flex flex-shrink-0 items-center gap-1 rounded-lg bg-cyan-500/10 px-3 py-2 text-xs text-cyan-400"
-              >
-                {copiedUpi ? (
-                  <Check size={15} />
-                ) : (
-                  <Copy size={15} />
-                )}
-                {copiedUpi ? "Copied" : "Copy"}
-              </button>
-            </div>
-          </div>
+                        <div className="mt-5 grid gap-3 sm:grid-cols-2">
+                          <button
+                            type="button"
+                            disabled={!validRechargeAmount}
+                            onClick={() => setActiveTool("QR Code")}
+                            className={`flex items-center justify-center gap-2 rounded-xl border px-4 py-3 text-sm disabled:opacity-50 ${ui.surface}`}
+                          >
+                            <QrCode size={18} />
+                            View QR Code
+                          </button>
 
-          <div className="mt-5 grid gap-3 sm:grid-cols-2">
-            <button
-              type="button"
-              disabled={!validRechargeAmount}
-              onClick={() => setActiveTool("QR Code")}
-              className={`flex items-center justify-center gap-2 rounded-xl border px-4 py-3 text-sm disabled:opacity-50 ${ui.surface}`}
-            >
-              <QrCode size={18} />
-              View QR Code
-            </button>
-
-            <a
-              href={validRechargeAmount ? rechargeUpiLink : undefined}
-              onClick={(e) => {
-                if (!validRechargeAmount) e.preventDefault();
-              }}
-              className={`flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r px-4 py-3 text-sm font-semibold text-white disabled:opacity-50 ${ui.accentBtn} ${!validRechargeAmount ? "pointer-events-none opacity-50" : ""}`}
-            >
-              Pay using UPI App
-              <ExternalLink size={16} />
-            </a>
-          </div>
-
-          <div className={`mt-5 rounded-xl border p-4 ${ui.surface}`}>
-            <h3 className="font-semibold">
-              Payment Instructions
-            </h3>
-
-            <ol className={`mt-3 list-inside list-decimal space-y-2 text-sm ${ui.muted}`}>
-              <li>Pay ₹{validRechargeAmount ? rechargeAmount : 0} to the Admin UPI ID.</li>
-              <li>After payment, open your UPI app transaction details.</li>
-              <li>Copy the UTR / Transaction Reference ID.</li>
-              <li>Enter the UTR below and submit it.</li>
-              <li>Admin will verify the payment and approve your credits.</li>
-            </ol>
-          </div>
-        </>
-      )}
-    </div>
-
-    {user && recharge && (
-      <div className={`rounded-2xl border p-5 sm:p-6 ${ui.card}`}>
-        <h3 className="mb-2 text-lg font-bold">
-          Submit Payment UTR
-        </h3>
-
-        <p className={`mb-4 text-xs ${ui.muted}`}>
-          Enter the UTR only after completing your UPI payment.
-        </p>
-
-        <input
-          type="text"
-          value={utr}
-          onChange={(e) => setUtr(e.target.value.toUpperCase())}
-          placeholder="Enter UPI UTR / Transaction ID"
-          maxLength={64}
-          className={`w-full rounded-xl border p-3.5 text-sm uppercase outline-none ${ui.surface}`}
-        />
-
-        <button
-          type="button"
-          onClick={submitUpiUtr}
-          disabled={submittingUtr || !utr.trim() || !validRechargeAmount}
-          className={`mt-3 flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r px-5 py-3 text-sm font-semibold text-white disabled:opacity-50 ${ui.accentBtn}`}
-        >
-          {submittingUtr && (
-            <Loader2 size={17} className="animate-spin" />
-          )}
-          {submittingUtr ? "Submitting UTR..." : "Submit UTR for Verification"}
-        </button>
-
-        <p className={`mt-3 text-xs ${ui.muted}`}>
-          Credits are not added automatically. They will be
-          added after Admin verifies your payment.
-        </p>
-      </div>
-    )}
-  </div>
-)}
+                          <a
+                            href={
+                              validRechargeAmount ? rechargeUpiLink : undefined
+                            }
+                            onClick={(e) => {
+                              if (!validRechargeAmount) e.preventDefault();
+                            }}
+                            className={`flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r px-4 py-3 text-sm font-semibold text-white disabled:opacity-50 ${
+                              ui.accentBtn
+                            } ${
+                              !validRechargeAmount
+                                ? "pointer-events-none opacity-50"
+                                : ""
+                            }`}
+                          >
+                            Pay using UPI App
+                            <ExternalLink size={16} />
+                          </a>
+                        </div>
+                      </>
+                    )}
+                  </div>
+                </div>
+              )}
 
               {/* QR CODE */}
               {activeTool === "QR Code" && (
-                <div className={`rounded-2xl border p-5 text-center sm:p-7 ${ui.card}`}>
+                <div
+                  className={`rounded-2xl border p-5 text-center sm:p-7 ${ui.card}`}
+                >
                   <div className="mb-4 flex items-center justify-center gap-2">
                     <QrCode size={23} className="text-cyan-400" />
                     <h2 className="text-xl font-bold">UPI QR Code</h2>
                   </div>
 
-                  {!user ? (
-                    <button
-                      onClick={openLoginModal}
-                      className={`rounded-xl bg-gradient-to-r px-5 py-3 text-sm font-semibold text-white ${ui.accentBtn}`}
-                    >
-                      Login to view QR
-                    </button>
-                  ) : !recharge ? (
-                    <div className={`flex items-center justify-center gap-2 text-sm ${ui.muted}`}>
-                      <Loader2 size={17} className="animate-spin" />
-                      Loading QR Code...
+                  {dynamicQrUrl ? (
+                    <div className="mx-auto w-fit rounded-2xl bg-white p-4">
+                      <img
+                        src={dynamicQrUrl}
+                        alt="QR"
+                        className="mx-auto h-64 w-64 object-contain"
+                      />
                     </div>
                   ) : (
-                    <> 
-                      
-                {/* QR PAGE RECHARGE AMOUNT */}
-<div className={`mb-5 rounded-2xl border p-5 ${ui.surface}`}>
-  <p className={`mb-4 text-sm font-semibold ${ui.muted}`}>
-    Enter Recharge Amount
-  </p>
-
-  <input
-    type="number"
-    min="100"
-    step="1"
-    value={rechargeAmountInput}
-    onChange={(e) => setRechargeAmountInput(e.target.value)}
-    className="w-full rounded-xl border bg-transparent px-4 py-3 text-lg font-bold outline-none"
-    placeholder="Minimum ₹100"
-  />
-
-  <p className={`mt-3 text-sm ${ui.muted}`}>
-    Minimum ₹100 · ₹1 = 1 Credit
-  </p>
-
-  <p className="mt-3 text-2xl font-bold">
-    {validRechargeAmount
-      ? `₹${rechargeAmount.toLocaleString("en-IN")}`
-      : "—"}
-  </p>
-
-  <p className="mt-1 text-sm font-semibold text-cyan-400">
-    {validRechargeAmount
-      ? `${rechargeAmount.toLocaleString("en-IN")} Credits`
-      : "Enter a valid amount"}
-  </p>
-</div>
-
-
-{/* DYNAMIC QR CODE */}
-{dynamicQrUrl ? (
-  <div className="mx-auto w-fit rounded-2xl bg-white p-4">
-    <img
-      src={dynamicQrUrl}
-      alt="KPS POINT UPI Payment QR Code"
-      className="mx-auto h-64 w-64 object-contain"
-    />
-  </div>
-) : (
-  <p className="text-sm text-red-400">
-    QR Code is not available. Please select a valid amount.
-  </p>
-)}
-
-<p className="mt-4 text-sm font-semibold">
-  ₹{validRechargeAmount ? rechargeAmount : 0} Payment
-</p>
-
-<p className="mt-1 text-sm font-semibold text-cyan-400">
-  {validRechargeAmount ? rechargeAmount : 0} Credits
-</p>
-
-<p className={`mt-1 break-all text-xs ${ui.muted}`}>
-  {recharge?.upi_id}
-</p>
-
-<button
-  type="button"
-  onClick={copyUpiId}
-  className="mt-4 rounded-xl border border-cyan-400/20 bg-cyan-500/10 px-4 py-2.5 text-sm text-cyan-400"
->
-  {copiedUpi ? "UPI ID Copied" : "Copy UPI ID"}
-</button>
-                      <button
-                        type="button"
-                        onClick={() => setActiveTool("UPI Details")}
-                        className={`mt-3 block w-full rounded-xl border px-4 py-3 text-sm ${ui.surface}`}
-                      >
-                        Back to UPI Details / Submit UTR
-                      </button>
-                    </>
+                    <p className="text-sm text-red-400">
+                      QR Code is not available. Please enter a valid amount.
+                    </p>
                   )}
                 </div>
               )}
 
-           {/* VIDEO STUDIO */}
-{activeTool === "Video Studio" && (
-  <div className={`space-y-5 rounded-2xl border p-5 sm:p-6 ${ui.card}`}>
-    <div className="flex items-center gap-3">
-      <Video size={30} className="text-cyan-400" />
-      <div>
-        <h2 className="text-xl font-bold">{t.video}</h2>
-        <p className={`text-sm ${ui.muted}`}>AI Video Generation Studio</p>
-      </div>
-    </div>
+              {/* VIDEO STUDIO (Dynamic Model Mapping from Backend) */}
+              {activeTool === "Video Studio" && (
+                <div className={`space-y-5 rounded-2xl border p-5 ${ui.card}`}>
+                  <div className="flex items-center gap-3">
+                    <Video size={30} className="text-cyan-400" />
+                    <div>
+                      <h2 className="text-xl font-bold">{t.video}</h2>
+                      <p className={`text-sm ${ui.muted}`}>
+                        AI Video Generation Studio
+                      </p>
+                    </div>
+                  </div>
 
-    <textarea
-      value={videoPrompt}
-      onChange={(e) => setVideoPrompt(e.target.value)}
-      placeholder="Describe your video..."
-      rows={4}
-      maxLength={32000}
-      className={`w-full rounded-xl border p-4 ${ui.input}`}
-    />
+                  <textarea
+                    value={videoPrompt}
+                    onChange={(e) => setVideoPrompt(e.target.value)}
+                    placeholder="Describe your video..."
+                    rows={5}
+                    maxLength={32000}
+                    className={`w-full rounded-xl border p-4 ${ui.input}`}
+                  />
 
-    <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-      <div>
-        <label className="mb-2 block text-sm font-medium">AI Model</label>
-        <select
-          value={videoModel}
-          onChange={(e) => setVideoModel(e.target.value)}
-          className={`w-full rounded-xl border p-3 ${ui.input}`}
-        >
-          {modelsList.length > 0 ? (
-            modelsList.map((m: any) => (
-              <option key={m.id || m.name} value={m.id || m.name}>
-                {m.name || m.id}
-              </option>
-            ))
-          ) : (
-            <>
-              <option value="seedance-2-6-flash">Seedance 2.6 Flash</option>
-              <option value="kling-4-5-preview">Kling 4.5 Preview</option>
-              <option value="muse-video-2">Meta Muse Video 2</option>
-              <option value="h3-max">MiniMax H3 Max</option>
-            </>
-          )}
-        </select>
-      </div>
+                  <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                    <div>
+                      <label className="mb-2 block text-sm font-medium">
+                        AI Model
+                      </label>
+                      <select
+                        value={videoModel}
+                        onChange={(e) => setVideoModel(e.target.value)}
+                        className={`w-full rounded-xl border p-3 ${ui.input}`}
+                      >
+                        {loadingModels ? (
+                          <option>Loading models...</option>
+                        ) : modelsList.filter(
+                            (m) =>
+                              m.category === "video" || m.type === "video"
+                          ).length > 0 ? (
+                          modelsList
+                            .filter(
+                              (m) =>
+                                m.category === "video" || m.type === "video"
+                            )
+                            .map((m) => (
+                              <option key={m.id || m.name} value={m.id || m.name}>
+                                {m.name || m.id} ({m.price || 5} Credits)
+                              </option>
+                            ))
+                        ) : (
+                          <>
+                            <option value="seedance-2-6-flash">
+                              Seedance 2.6 Flash
+                            </option>
+                            <option value="kling-4-5-preview">
+                              Kling 4.5 Preview
+                            </option>
+                            <option value="muse-video-2">
+                              Meta Muse Video 2
+                            </option>
+                            <option value="h3-max">MiniMax H3 Max</option>
+                            <option value="pixverse-v7">PixVerse V7</option>
+                            <option value="nano-banana-pro">
+                              Nano Banana Pro
+                            </option>
+                          </>
+                        )}
+                      </select>
+                    </div>
 
-      <div>
-        <label className="mb-2 block text-sm font-medium">Duration (seconds)</label>
-        <input
-          type="number"
-          min={1}
-          max={60}
-          value={videoDuration}
-          onChange={(e) => setVideoDuration(e.target.value)}
-          className={`w-full rounded-xl border p-3 ${ui.input}`}
-        />
-      </div>
+                    <div>
+                      <label className="mb-2 block text-sm font-medium">
+                        Duration (seconds)
+                      </label>
+                      <input
+                        type="number"
+                        min={1}
+                        max={30}
+                        value={videoDuration}
+                        onChange={(e) => setVideoDuration(e.target.value)}
+                        className={`w-full rounded-xl border p-3 ${ui.input}`}
+                      />
+                    </div>
+                  </div>
 
-      <div>
-        <label className="mb-2 block text-sm font-medium">Resolution</label>
-        <select
-          value={videoResolution}
-          onChange={(e) => setVideoResolution(e.target.value)}
-          className={`w-full rounded-xl border p-3 ${ui.input}`}
-        >
-          <option value="480p">480p</option>
-          <option value="720p">720p</option>
-          <option value="1080p">1080p</option>
-          <option value="2K">2K</option>
-        </select>
-      </div>
+                  <button
+                    onClick={handleGenerateVideo}
+                    disabled={generatingVideo}
+                    className="w-full rounded-xl bg-cyan-600 p-4 font-bold text-white disabled:opacity-50"
+                  >
+                    {generatingVideo
+                      ? "Generating Video..."
+                      : "Generate Video"}
+                  </button>
 
-      <div>
-        <label className="mb-2 block text-sm font-medium">Aspect Ratio</label>
-        <select
-          value={videoAspectRatio}
-          onChange={(e) => setVideoAspectRatio(e.target.value)}
-          className={`w-full rounded-xl border p-3 ${ui.input}`}
-        >
-          <option value="16:9">16:9 Landscape</option>
-          <option value="9:16">9:16 Portrait</option>
-          <option value="1:1">1:1 Square</option>
-        </select>
-      </div>
-    </div>
+                  {generatedVideo && (
+                    <div className="space-y-3">
+                      <h3 className="font-bold">Generated Video</h3>
+                      <video
+                        src={generatedVideo}
+                        controls
+                        playsInline
+                        className="w-full rounded-xl"
+                      />
+                    </div>
+                  )}
+                </div>
+              )}
 
-    <button
-      onClick={handleGenerateVideo}
-      disabled={generatingVideo || !videoPrompt.trim()}
-      className={`w-full rounded-xl bg-gradient-to-r p-4 font-bold text-white disabled:opacity-50 ${ui.accentBtn}`}
-    >
-      {generatingVideo ? "Generating Video..." : "Generate Video"}
-    </button>
-
-    {generatingVideo && (
-      <p className={`text-center text-sm ${ui.muted}`}>
-        Video generation may take a few moments. Please wait.
-      </p>
-    )}
-
-    {generatedVideo && (
-      <div className="space-y-3">
-        <h3 className="font-bold">Generated Video</h3>
-        <video src={generatedVideo} controls playsInline className="w-full rounded-xl" />
-        <a
-          href={generatedVideo}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="inline-block rounded-xl bg-cyan-600 px-4 py-2 text-white"
-        >
-          Open Video
-        </a>
-      </div>
-    )}
-  </div>
-)}
-
-              {/* MUSIC STUDIO */}
+              {/* MUSIC STUDIO (Full UI Implementation) */}
               {activeTool === "Music Studio" && (
                 <div
-                  className={`space-y-3 rounded-2xl border p-8 text-center ${ui.card}`}
+                  className={`space-y-5 rounded-2xl border p-5 sm:p-6 ${ui.card}`}
                 >
-                  <Music size={36} className="mx-auto text-indigo-400" />
-                  <h2 className="text-xl font-bold">{t.music}</h2>
-                  <p className={`text-sm ${ui.muted}`}>
-                    Music generation endpoint will connect here.
-                  </p>
+                  <div className="flex items-center gap-3">
+                    <Music size={30} className="text-indigo-400" />
+                    <div>
+                      <h2 className="text-xl font-bold">{t.music}</h2>
+                      <p className={`text-sm ${ui.muted}`}>
+                        AI Music & Audio Generation Studio
+                      </p>
+                    </div>
+                  </div>
+
+                  <textarea
+                    rows={4}
+                    value={musicPrompt}
+                    onChange={(e) => setMusicPrompt(e.target.value)}
+                    placeholder="Describe the song or background music you want to generate (e.g., Chill lo-fi hip hop beat with acoustic guitar)..."
+                    className={`w-full rounded-xl border p-4 ${ui.input}`}
+                  />
+
+                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                    <div>
+                      <label className="mb-2 block text-sm font-medium">
+                        Music Model
+                      </label>
+                      <select
+                        value={musicModel}
+                        onChange={(e) => setMusicModel(e.target.value)}
+                        className={`w-full rounded-xl border p-3 ${ui.input}`}
+                      >
+                        <option value="suno-v3">Suno AI v3</option>
+                        <option value="suno-v3.5">Suno AI v3.5</option>
+                        <option value="udio-1">Udio v1</option>
+                      </select>
+                    </div>
+                  </div>
+
+                  <button
+                    onClick={handleGenerateMusic}
+                    disabled={generatingMusic || !musicPrompt.trim()}
+                    className={`w-full rounded-xl bg-gradient-to-r p-4 font-bold text-white disabled:opacity-50 ${ui.accentBtn}`}
+                  >
+                    {generatingMusic
+                      ? "Generating Music..."
+                      : "Generate Music"}
+                  </button>
+
+                  {generatedMusic && (
+                    <div className="space-y-3 rounded-xl border border-white/10 p-4">
+                      <h3 className="font-bold">Generated Music</h3>
+                      <audio
+                        src={generatedMusic}
+                        controls
+                        className="w-full"
+                      />
+                      <a
+                        href={generatedMusic}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-block rounded-xl bg-indigo-600 px-4 py-2 text-sm text-white"
+                      >
+                        Download Audio
+                      </a>
+                    </div>
+                  )}
                 </div>
               )}
 
@@ -2103,10 +2059,6 @@ useEffect(() => {
 
                       <span className="truncate text-xs">
                         {attachedFile.name}
-                      </span>
-
-                      <span className={`flex-shrink-0 text-[10px] ${ui.muted}`}>
-                        {(attachedFile.size / 1024 / 1024).toFixed(2)} MB
                       </span>
                     </div>
 
@@ -2149,9 +2101,7 @@ useEffect(() => {
                   <button
                     type="button"
                     onClick={() =>
-                      !user
-                        ? openLoginModal()
-                        : fileInputRef.current?.click()
+                      !user ? openLoginModal() : fileInputRef.current?.click()
                     }
                     disabled={chatLoading}
                     title={t.attach}
@@ -2163,9 +2113,7 @@ useEffect(() => {
                   <button
                     type="button"
                     onClick={() =>
-                      !user
-                        ? openLoginModal()
-                        : cameraInputRef.current?.click()
+                      !user ? openLoginModal() : cameraInputRef.current?.click()
                     }
                     disabled={chatLoading}
                     title={t.camera}
@@ -2207,10 +2155,7 @@ useEffect(() => {
                   <button
                     type="button"
                     onClick={handleSendChat}
-                    disabled={
-                      chatLoading ||
-                      (!prompt.trim() && !attachedFile)
-                    }
+                    disabled={chatLoading || (!prompt.trim() && !attachedFile)}
                     title={t.send}
                     className={`flex-shrink-0 rounded-xl bg-gradient-to-br p-2.5 text-white transition disabled:cursor-not-allowed disabled:opacity-40 ${ui.accentBtn}`}
                   >
@@ -2221,142 +2166,56 @@ useEffect(() => {
                     )}
                   </button>
                 </div>
-
-                <p className={`mt-2 text-center text-[10px] ${ui.muted}`}>
-                  KPS POINT AI may make mistakes. Check important information.
-                </p>
               </div>
             )}
-
-            {/* FOOTER */}
-            <footer className="relative mx-auto mt-8 w-full max-w-3xl border-t border-white/10 px-2 py-5 text-center">
-              <p className={`text-xs ${ui.muted}`}>
-                Powered by AI ·{" "}
-                <a
-                  href="https://kpspoint.com"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="font-medium text-cyan-400 hover:text-cyan-300"
-                >
-                  kpspoint.com
-                </a>
-              </p>
-
-              <a
-                href="/privacy-policy"
-                className={`mt-2 inline-block text-xs underline underline-offset-4 ${ui.muted} hover:text-cyan-400`}
-              >
-                Privacy Policy
-              </a>
-            </footer>
           </div>
         </div>
       </div>
 
-      {/* EMAIL OTP LOGIN MODAL */}
+      {/* LOGIN MODAL */}
       {showLoginModal && (
-        <div
-          className="fixed inset-0 z-[100] flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="login-title"
-        >
+        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm">
           <div className="w-full max-w-md rounded-2xl border border-white/10 bg-[#121824] p-6 text-white shadow-2xl">
-            <div className="mb-5 text-center">
-              <Image
-                src="/kpspoint-logo.png"
-                alt="KPS POINT"
-                width={250}
-                height={120}
-                className="mx-auto mb-4 h-auto w-36 object-contain"
-              />
-
-              <h2 id="login-title" className="text-xl font-bold">
-                Login to KPS POINT AI
-              </h2>
-
-              <p className="mt-2 text-sm text-slate-400">
-                Email verification is required to use AI services.
-              </p>
-            </div>
-
+            <h2 className="mb-4 text-xl font-bold">Login with Email OTP</h2>
             {!otpSent ? (
               <>
                 <input
                   type="email"
-                  autoComplete="email"
                   value={loginEmail}
                   onChange={(e) => setLoginEmail(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter") sendLoginOtp();
-                  }}
-                  placeholder="Enter your email address"
-                  className="w-full rounded-xl border border-white/10 bg-[#080b12] px-4 py-3 text-sm text-white outline-none focus:border-cyan-400"
+                  placeholder="Enter email address"
+                  className="w-full rounded-xl border border-white/10 bg-[#080b12] px-4 py-3 text-sm text-white outline-none"
                 />
-
                 <button
                   onClick={sendLoginOtp}
                   disabled={loginLoading}
-                  className={`mt-4 w-full rounded-xl bg-gradient-to-r py-3 text-sm font-semibold text-white disabled:opacity-50 ${ui.accentBtn}`}
+                  className={`mt-4 w-full rounded-xl bg-gradient-to-r py-3 text-sm font-semibold text-white ${ui.accentBtn}`}
                 >
-                  {loginLoading ? "Sending OTP..." : "Send Email OTP"}
+                  {loginLoading ? "Sending OTP..." : "Send OTP"}
                 </button>
               </>
             ) : (
               <>
-                <p className="mb-3 text-sm text-slate-300">
-                  OTP sent to {loginEmail}
-                </p>
-
                 <input
                   type="text"
-                  inputMode="numeric"
-                  autoComplete="one-time-code"
-                  maxLength={8}
                   value={loginOtp}
                   onChange={(e) => setLoginOtp(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter") verifyLoginOtp();
-                  }}
                   placeholder="Enter OTP"
-                  className="w-full rounded-xl border border-white/10 bg-[#080b12] px-4 py-3 text-sm text-white outline-none focus:border-cyan-400"
+                  className="w-full rounded-xl border border-white/10 bg-[#080b12] px-4 py-3 text-sm text-white outline-none"
                 />
-
                 <button
                   onClick={verifyLoginOtp}
                   disabled={loginLoading}
-                  className={`mt-4 w-full rounded-xl bg-gradient-to-r py-3 text-sm font-semibold text-white disabled:opacity-50 ${ui.accentBtn}`}
+                  className={`mt-4 w-full rounded-xl bg-gradient-to-r py-3 text-sm font-semibold text-white ${ui.accentBtn}`}
                 >
-                  {loginLoading ? "Verifying..." : "Verify OTP & Login"}
-                </button>
-
-                <button
-                  onClick={() => {
-                    setOtpSent(false);
-                    setLoginOtp("");
-                    setLoginError("");
-                  }}
-                  className="mt-3 w-full text-xs text-cyan-400 hover:text-cyan-300"
-                >
-                  Change email
+                  {loginLoading ? "Verifying..." : "Verify & Login"}
                 </button>
               </>
             )}
-
-            {loginError && (
-              <p className="mt-3 text-center text-sm text-red-400">
-                {loginError}
-              </p>
-            )}
-
+            {loginError && <p className="mt-3 text-red-400">{loginError}</p>}
             <button
-              onClick={() => {
-                setShowLoginModal(false);
-                setOtpSent(false);
-                setLoginOtp("");
-                setLoginError("");
-              }}
-              className="mt-4 w-full rounded-xl border border-white/10 py-3 text-sm text-slate-400 hover:bg-white/5"
+              onClick={() => setShowLoginModal(false)}
+              className="mt-4 w-full py-2 text-slate-400"
             >
               Cancel
             </button>
