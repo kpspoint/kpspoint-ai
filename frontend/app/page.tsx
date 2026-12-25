@@ -186,7 +186,7 @@ export default function Home() {
   const [imagePrompt, setImagePrompt] = useState("");
   const [generatingImage, setGeneratingImage] = useState(false);
   const [generatedImage, setGeneratedImage] = useState("");
-  const [imageResolution, setImageResolution] = useState<"1K" | "2K">("1K");
+  const [imageResolution, setImageResolution] = useState<"1K" | "2K" | "4K" | "8K">("1K");
   const [aspectRatio, setAspectRatio] = useState<"1:1" | "16:9" | "9:16">("1:1");
 
   // Video Studio state
@@ -1415,9 +1415,9 @@ export default function Home() {
         {/* MAIN AREA */}
         <div className="flex h-full flex-1 flex-col overflow-hidden">
           <header
-            className={`flex h-20 flex-shrink-0 items-center justify-between border-b px-4 backdrop-blur-xl sm:px-6 ${ui.header}`}
+            className={`sticky top-0 z-30 flex h-16 flex-shrink-0 items-center justify-between border-b px-2 pt-[env(safe-area-inset-top)] backdrop-blur-xl sm:h-20 sm:px-6 ${ui.header}`}
           >
-            <div className="flex items-center gap-3">
+            <div className="flex min-w-0 flex-1 items-center gap-2 sm:gap-3">
               <button
                 onClick={() => setSidebarOpen(true)}
                 className={`rounded-lg p-2 lg:hidden ${ui.muted}`}
@@ -1426,8 +1426,8 @@ export default function Home() {
                 <Menu size={20} />
               </button>
 
-              <div>
-                <h1 className="text-base font-semibold sm:text-lg">
+              <div className="min-w-0">
+                <h1 className="truncate text-sm font-semibold sm:text-lg">
                   {getToolLabel(activeTool, t)}
                 </h1>
                 <p className={`hidden text-[11px] sm:block ${ui.muted}`}>
@@ -1436,7 +1436,7 @@ export default function Home() {
               </div>
             </div>
 
-            <div className="flex items-center gap-2 sm:gap-3">
+            <div className="ml-2 flex flex-shrink-0 items-center gap-1 sm:gap-3">
               {user && credits !== null && (
                 <div
                   className={`flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs ${ui.surface}`}
@@ -1452,7 +1452,7 @@ export default function Home() {
                   setTheme(e.target.value as ThemeMode)
                 }
                 aria-label="Theme"
-                className={`rounded-lg border px-2.5 py-2 text-xs outline-none ${ui.surface}`}
+                className={`hidden max-w-[92px] rounded-lg border px-2 py-2 text-xs outline-none sm:block ${ui.surface}`}
               >
                 <option value="aurora">Aurora Dark</option>
                 <option value="dark">Obsidian</option>
@@ -1463,7 +1463,7 @@ export default function Home() {
                 value={language}
                 onChange={(e) => setLanguage(e.target.value)}
                 aria-label="Language"
-                className={`rounded-lg border px-2.5 py-2 text-xs outline-none ${ui.surface}`}
+                className={`max-w-[82px] rounded-lg border px-1.5 py-2 text-xs outline-none sm:max-w-none sm:px-2.5 ${ui.surface}`}
               >
                 <option value="English">English</option>
                 <option value="Malayalam">മലയാളം</option>
@@ -1612,12 +1612,14 @@ export default function Home() {
                     <select
                       value={imageResolution}
                       onChange={(e) =>
-                        setImageResolution(e.target.value as "1K" | "2K")
+                        setImageResolution(e.target.value as "1K" | "2K" | "4K" | "8K")
                       }
                       className={`rounded-xl border px-3 py-2 text-xs outline-none ${ui.surface}`}
                     >
                       <option value="1K">1K</option>
                       <option value="2K">2K</option>
+                      <option value="4K">4K</option>
+                      <option value="8K">8K</option>
                     </select>
 
                     <select
@@ -1647,6 +1649,37 @@ export default function Home() {
                         ? t.generatingImage
                         : t.generateImage}
                     </button>
+                  </div>
+
+                  <div className={`rounded-xl border p-4 ${ui.surface}`}>
+                    <div className="mb-3 flex items-center justify-between gap-3">
+                      <h3 className="text-sm font-bold">Nano Banana 3 Image Models</h3>
+                      <span className={`text-xs ${ui.muted}`}>Customer rate</span>
+                    </div>
+                    <div className="grid grid-cols-2 gap-2 text-xs sm:grid-cols-4">
+                      {[
+                        ["1K", "3.80 credits"],
+                        ["2K", "5.70 credits"],
+                        ["4K", "8.55 credits"],
+                        ["8K", "17.10 credits"],
+                      ].map(([resolution, rate]) => (
+                        <button
+                          type="button"
+                          key={resolution}
+                          onClick={() =>
+                            setImageResolution(resolution as "1K" | "2K" | "4K" | "8K")
+                          }
+                          className={`rounded-lg border px-3 py-2 text-left ${
+                            imageResolution === resolution
+                              ? "border-cyan-400/60 bg-cyan-500/10"
+                              : ui.surface
+                          }`}
+                        >
+                          <span className="block font-semibold">{resolution}</span>
+                          <span className={ui.muted}>{rate}</span>
+                        </button>
+                      ))}
+                    </div>
                   </div>
 
                   {generatedImage && (
@@ -1912,7 +1945,13 @@ export default function Home() {
                       </label>
                       <select
                         value={videoModel}
-                        onChange={(e) => setVideoModel(e.target.value)}
+                        onChange={(e) => {
+                          const nextModel = e.target.value;
+                          setVideoModel(nextModel);
+                          if (nextModel === "h3-max") setVideoResolution("768P");
+                          else if (nextModel === "kling-4-5-preview") setVideoResolution("1080p");
+                          else setVideoResolution("720p");
+                        }}
                         className={`w-full rounded-xl border p-3 ${ui.input}`}
                       >
                         {loadingModels ? (
@@ -1943,7 +1982,6 @@ export default function Home() {
                               Meta Muse Video 2
                             </option>
                             <option value="h3-max">MiniMax H3 Max</option>
-                            <option value="pixverse-v7">PixVerse V7</option>
                           </>
                         )}
                       </select>
@@ -1961,6 +1999,81 @@ export default function Home() {
                         onChange={(e) => setVideoDuration(e.target.value)}
                         className={`w-full rounded-xl border p-3 ${ui.input}`}
                       />
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+                    <div>
+                      <label className="mb-2 block text-sm font-medium">Resolution</label>
+                      <select
+                        value={videoResolution}
+                        onChange={(e) => setVideoResolution(e.target.value)}
+                        className={`w-full rounded-xl border p-3 ${ui.input}`}
+                      >
+                        {videoModel === "h3-max" ? (
+                          <>
+                            <option value="480P">480P</option>
+                            <option value="768P">768P</option>
+                            <option value="1080P">1080P</option>
+                          </>
+                        ) : videoModel === "kling-4-5-preview" ? (
+                          <>
+                            <option value="480p">480p</option>
+                            <option value="1080p">1080p</option>
+                          </>
+                        ) : (
+                          <>
+                            <option value="720p">720p</option>
+                            <option value="1080p">1080p</option>
+                          </>
+                        )}
+                      </select>
+                    </div>
+                    <div>
+                      <label className="mb-2 block text-sm font-medium">Aspect Ratio</label>
+                      <select
+                        value={videoAspectRatio}
+                        onChange={(e) => setVideoAspectRatio(e.target.value)}
+                        className={`w-full rounded-xl border p-3 ${ui.input}`}
+                      >
+                        <option value="16:9">16:9</option>
+                        <option value="9:16">9:16</option>
+                        <option value="1:1">1:1</option>
+                        <option value="4:3">4:3</option>
+                        <option value="3:4">3:4</option>
+                        <option value="21:9">21:9</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label className="mb-2 block text-sm font-medium">Audio</label>
+                      <button
+                        type="button"
+                        onClick={() => setVideoGenerateAudio((value) => !value)}
+                        className={`w-full rounded-xl border p-3 text-left ${
+                          videoGenerateAudio
+                            ? "border-cyan-400/60 bg-cyan-500/10"
+                            : ui.surface
+                        }`}
+                      >
+                        {videoGenerateAudio ? "Generate audio: On" : "Generate audio: Off"}
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className={`rounded-xl border p-4 ${ui.surface}`}>
+                    <h3 className="mb-3 text-sm font-bold">Video model rates</h3>
+                    <div className="grid grid-cols-1 gap-2 text-xs sm:grid-cols-2">
+                      {[
+                        ["Seedance 2.6 Flash", "720p ₹16/sec • 1080p ₹33/sec"],
+                        ["Kling 4.5 Preview", "480p ₹8.42/sec • 1080p ₹31.50/sec"],
+                        ["Muse Video 2", "720p ₹11.40/sec"],
+                        ["MiniMax H3 Max", "480P ₹7.13/sec • 768P ₹11.40/sec • 1080P ₹22.80/sec"],
+                      ].map(([name, rate]) => (
+                        <div key={name} className="rounded-lg border border-white/10 p-3">
+                          <span className="block font-semibold">{name}</span>
+                          <span className={ui.muted}>{rate}</span>
+                        </div>
+                      ))}
                     </div>
                   </div>
 
@@ -2028,14 +2141,28 @@ export default function Home() {
                     </div>
                   </div>
 
+                  <div className={`rounded-xl border p-4 ${ui.surface}`}>
+                    <h3 className="mb-3 text-sm font-bold">Music & audio model rates</h3>
+                    <div className="grid grid-cols-1 gap-2 text-xs sm:grid-cols-3">
+                      {[
+                        ["Suno AI v3", "Pricing unavailable"],
+                        ["Suno AI v3.5", "Pricing unavailable"],
+                        ["Udio v1", "Pricing unavailable"],
+                      ].map(([name, rate]) => (
+                        <div key={name} className="rounded-lg border border-white/10 p-3">
+                          <span className="block font-semibold">{name}</span>
+                          <span className={ui.muted}>{rate}</span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+
                   <button
                     onClick={handleGenerateMusic}
-                    disabled={generatingMusic || !musicPrompt.trim()}
+                    disabled
                     className={`w-full rounded-xl bg-gradient-to-r p-4 font-bold text-white disabled:opacity-50 ${ui.accentBtn}`}
                   >
-                    {generatingMusic
-                      ? "Generating Music..."
-                      : "Generate Music"}
+                    Music generation is not configured
                   </button>
 
                   {generatedMusic && (
