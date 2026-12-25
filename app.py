@@ -439,9 +439,6 @@ def deduct_credits(email: str, amount: float) -> float:
             detail="Invalid credit amount",
         )
 
-    if is_admin_email(email):
-        return get_user_credits(email)
-
     db = get_supabase()
 
     try:
@@ -1321,7 +1318,6 @@ async def chat_endpoint(
 
     if (
         selected_model not in GEMINI_CHAT_TOKEN_RATES_PER_MILLION
-        and not is_admin_email(verified_email)
         and get_user_credits(verified_email) < CHAT_CREDIT_PER_MESSAGE
     ):
         raise HTTPException(
@@ -1493,24 +1489,23 @@ async def chat_endpoint(
                 )
 
             max_output_tokens = GEMINI_CHAT_MAX_OUTPUT_TOKENS
-            if not is_admin_email(verified_email):
-                available_credits = await asyncio.to_thread(
-                    get_user_credits,
-                    verified_email,
+            available_credits = await asyncio.to_thread(
+                get_user_credits,
+                verified_email,
+            )
+            input_charge = money(
+                int(input_tokens) * rates["input"] / 1_000_000
+            )
+            output_budget = available_credits - input_charge - 0.01
+            max_output_tokens = min(
+                GEMINI_CHAT_MAX_OUTPUT_TOKENS,
+                int(output_budget * 1_000_000 / rates["output"]),
+            )
+            if max_output_tokens < 1:
+                raise HTTPException(
+                    status_code=402,
+                    detail="Insufficient credits for this Gemini model.",
                 )
-                input_charge = money(
-                    int(input_tokens) * rates["input"] / 1_000_000
-                )
-                output_budget = available_credits - input_charge - 0.01
-                max_output_tokens = min(
-                    GEMINI_CHAT_MAX_OUTPUT_TOKENS,
-                    int(output_budget * 1_000_000 / rates["output"]),
-                )
-                if max_output_tokens < 1:
-                    raise HTTPException(
-                        status_code=402,
-                        detail="Insufficient credits for this Gemini model.",
-                    )
 
             generation_config["max_output_tokens"] = max_output_tokens
 
@@ -1533,14 +1528,7 @@ async def chat_endpoint(
         )
 
        
-        # Ensure admin has a credits record.
-        is_admin = is_admin_email(verified_email)
-
-        if is_admin:
-            await asyncio.to_thread(
-                get_user_credits,
-                verified_email,
-            )
+        await asyncio.to_thread(get_user_credits, verified_email)
 
         def _complete_chat_transaction():
             return db.rpc(
@@ -1552,7 +1540,7 @@ async def chat_endpoint(
                     "p_reply": reply,
                     "p_model": selected_model,
                     "p_amount": chat_charge,
-                    "p_deduct": not is_admin,
+                    "p_deduct": True,
                 },
             ).execute()
 
@@ -1691,10 +1679,7 @@ def generate_image(
 
     charge = calculate_image_charge(SDXL_API_COST_USD)
 
-    if (
-        not is_admin_email(verified_email)
-        and get_user_credits(verified_email) < charge
-    ):
+    if get_user_credits(verified_email) < charge:
         raise HTTPException(
             status_code=402,
             detail=f"Insufficient credits ({charge} required)",
@@ -1834,10 +1819,7 @@ async def generate_image_kie(
     )
     estimated_charge = money(unit_price * requested_count + reference_charge)
 
-    if (
-        not is_admin_email(verified_email)
-        and get_user_credits(verified_email) < estimated_charge
-    ):
+    if get_user_credits(verified_email) < estimated_charge:
         raise HTTPException(
             status_code=402,
             detail=f"Insufficient credits ({estimated_charge} required)",
@@ -2121,7 +2103,7 @@ async def generate_music(
         raise HTTPException(status_code=400, detail="Unsupported music model")
 
     charge = 8.55
-    if not is_admin_email(email) and get_user_credits(email) < charge:
+    if get_user_credits(email) < charge:
         raise HTTPException(status_code=402, detail="Insufficient credits")
 
     try:
@@ -2209,7 +2191,7 @@ async def generate_audio(
     else:
         raise HTTPException(status_code=400, detail="Unsupported audio model")
 
-    if not is_admin_email(email) and get_user_credits(email) < charge:
+    if get_user_credits(email) < charge:
         raise HTTPException(status_code=402, detail=f"Insufficient credits ({charge} required)")
 
     try:
@@ -2907,10 +2889,7 @@ async def generate_video_studio(
     )
 
     # Check balance before starting the provider job.
-    if (
-        not is_admin_email(verified_email)
-        and get_user_credits(verified_email) < charge
-    ):
+    if get_user_credits(verified_email) < charge:
         raise HTTPException(
             status_code=402,
             detail=f"Insufficient credits. Required: {charge}",
@@ -2989,7 +2968,7 @@ def generate_video(
             status_code=500, detail="REPLICATE_API_TOKEN is missing"
         )
 
-    if not is_admin_email(verified_email) and get_user_credits(verified_email) < 5:
+    if get_user_credits(verified_email) < 5:
         raise HTTPException(
             status_code=402, detail="Insufficient credits (5 required)"
         )
