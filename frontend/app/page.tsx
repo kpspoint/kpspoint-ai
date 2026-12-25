@@ -1856,6 +1856,7 @@ export default function Home() {
                 </div>
               )}
 
+             
               {/* QR CODE */}
               {activeTool === "QR Code" && (
                 <div
@@ -1880,6 +1881,8 @@ export default function Home() {
                     </p>
                   )}
                 </div>
+              )}
+
        {/* UTR SUBMIT SECTION */}
 <div className="mt-6 border-t border-white/10 pt-5">
   <label className={`mb-2 block text-xs ${ui.muted}`}>
