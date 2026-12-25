@@ -685,6 +685,133 @@ def health_check():
     }
 
 
+@app.get("/models")
+def list_models():
+    return {
+        "success": True,
+        "models": [
+            {
+                "id": "nano-banana-3",
+                "name": "Nano Banana 3",
+                "category": "image",
+                "type": "image",
+                "resolutions": ["1K", "2K", "4K", "8K"],
+            },
+            {
+                "id": "seedance-2-6-flash",
+                "name": "Seedance 2.6 Flash",
+                "category": "video",
+                "type": "video",
+            },
+            {
+                "id": "kling-4-5-preview",
+                "name": "Kling 4.5 Preview",
+                "category": "video",
+                "type": "video",
+            },
+            {
+                "id": "muse-video-2",
+                "name": "Meta Muse Video 2",
+                "category": "video",
+                "type": "video",
+            },
+            {
+                "id": "h3-max",
+                "name": "MiniMax H3 Max",
+                "category": "video",
+                "type": "video",
+            },
+            {
+                "id": "suno-v3",
+                "name": "Suno AI v3",
+                "category": "music",
+                "type": "music",
+                "available": False,
+            },
+            {
+                "id": "suno-v3.5",
+                "name": "Suno AI v3.5",
+                "category": "music",
+                "type": "music",
+                "available": False,
+            },
+            {
+                "id": "udio-1",
+                "name": "Udio v1",
+                "category": "music",
+                "type": "music",
+                "available": False,
+            },
+        ],
+    }
+
+
+@app.get("/pricing")
+def list_pricing():
+    return {
+        "success": True,
+        "pricing": [
+            {
+                "category": "image",
+                "model": "nano-banana-3",
+                "unit": "credits",
+                "rates": {"1K": 3.80, "2K": 5.70, "4K": 8.55, "8K": 17.10},
+            },
+            {
+                "category": "video",
+                "model": "seedance-2-6-flash",
+                "unit": "credits_per_second",
+                "rates": {
+                    "720p": {"with_audio": 16.00, "without_audio": 27.00},
+                    "1080p": {"with_audio": 33.00, "without_audio": 54.00},
+                },
+            },
+            {
+                "category": "video",
+                "model": "kling-4-5-preview",
+                "unit": "credits_per_second",
+                "rates": {
+                    "480p": 8.42,
+                    "1080p": 31.50,
+                },
+            },
+            {
+                "category": "video",
+                "model": "muse-video-2",
+                "unit": "credits_per_second",
+                "rates": {"720p": 11.40},
+            },
+            {
+                "category": "video",
+                "model": "h3-max",
+                "unit": "credits_per_second",
+                "rates": {"480P": 7.13, "768P": 11.40, "1080P": 22.80},
+            },
+            {
+                "category": "music",
+                "model": "suno-v3",
+                "unit": "credits",
+                "available": False,
+                "rates": None,
+            },
+            {
+                "category": "music",
+                "model": "suno-v3.5",
+                "unit": "credits",
+                "available": False,
+                "rates": None,
+            },
+            {
+                "category": "music",
+                "model": "udio-1",
+                "unit": "credits",
+                "available": False,
+                "rates": None,
+            },
+        ],
+    }
+
+
 def generate_upi_link(amount_inr: int) -> str:
     from urllib.parse import quote
 
