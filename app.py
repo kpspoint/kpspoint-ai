@@ -97,8 +97,10 @@ VIDEO_MODEL_PRICING = {
     },
     "wavespeedai/wan-2.1": {
         "720p": {"5s": 178.13, "10s": 356.25},
+    },
+}
 
-        # --------------------------------------------------
+# --------------------------------------------------
 # COST CALCULATION HELPER FUNCTIONS
 # --------------------------------------------------
 def calculate_video_cost(model_name: str, resolution: str, duration_sec: int, has_video_input: bool = False) -> float:
@@ -123,8 +125,6 @@ def calculate_video_cost(model_name: str, resolution: str, duration_sec: int, ha
         return float(res_pricing)
         
     return 50.00
-    }
-}
 
 # ==================================================
 # EMAIL CONFIG
