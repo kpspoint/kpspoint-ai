@@ -206,6 +206,22 @@ class VideoStudioGenerateRequest(EmailRequest):
     resolution: Optional[str] = None
     aspect_ratio: Optional[str] = "16:9"
     generate_audio: bool = True
+    video_url: Optional[str] = None
+
+
+class MusicGenerateRequest(EmailRequest):
+    prompt: str = Field(min_length=1, max_length=5000)
+    instrumental: bool = False
+    model: str = "V6"
+
+
+class AudioGenerateRequest(EmailRequest):
+    model: str
+    prompt: str = Field(default="", max_length=5000)
+    source_url: Optional[str] = None
+    duration_seconds: int = Field(default=30, ge=1, le=600)
+    track_count: int = Field(default=2, ge=1, le=8)
+    target_language: str = Field(default="en", min_length=2, max_length=16)
 
 
 class NanoBananaRequest(EmailRequest):
@@ -690,58 +706,17 @@ def list_models():
     return {
         "success": True,
         "models": [
-            {
-                "id": "nano-banana-3",
-                "name": "Nano Banana 3",
-                "category": "image",
-                "type": "image",
-                "resolutions": ["1K", "2K", "4K", "8K"],
-            },
-            {
-                "id": "seedance-2-6-flash",
-                "name": "Seedance 2.6 Flash",
-                "category": "video",
-                "type": "video",
-            },
-            {
-                "id": "kling-4-5-preview",
-                "name": "Kling 4.5 Preview",
-                "category": "video",
-                "type": "video",
-            },
-            {
-                "id": "muse-video-2",
-                "name": "Meta Muse Video 2",
-                "category": "video",
-                "type": "video",
-            },
-            {
-                "id": "h3-max",
-                "name": "MiniMax H3 Max",
-                "category": "video",
-                "type": "video",
-            },
-            {
-                "id": "suno-v3",
-                "name": "Suno AI v3",
-                "category": "music",
-                "type": "music",
-                "available": False,
-            },
-            {
-                "id": "suno-v3.5",
-                "name": "Suno AI v3.5",
-                "category": "music",
-                "type": "music",
-                "available": False,
-            },
-            {
-                "id": "udio-1",
-                "name": "Udio v1",
-                "category": "music",
-                "type": "music",
-                "available": False,
-            },
+            {"id": "nano-banana-3", "name": "Nano Banana 3", "category": "image", "available": True},
+            {"id": "seedance-2-6-flash", "name": "Seedance 2.6 Flash", "category": "video", "available": True},
+            {"id": "pixverse-v7", "name": "PixVerse V7", "category": "video", "available": True},
+            {"id": "kling-4-5-preview", "name": "Kling 4.5 Preview", "category": "video", "available": True},
+            {"id": "muse-video-2", "name": "Meta Muse Video 2", "category": "video", "available": True},
+            {"id": "h3-max", "name": "MiniMax H3 Max", "category": "video", "available": True},
+            {"id": "ai-music-api/generate", "name": "KIE AI Music V6", "category": "music", "available": True},
+            {"id": "bytedance/seed-audio-1-5-text-to-audio", "name": "Seed Audio Text to Audio", "category": "audio", "available": True},
+            {"id": "bytedance/seed-audio-1-5-video-to-audio", "name": "Seed Audio Video to Audio", "category": "audio", "available": True},
+            {"id": "bytedance/seed-audio-1-5-video-dubbing", "name": "Seed Audio Video Dubbing", "category": "audio", "available": True},
+            {"id": "bytedance/seed-audio-1-5-audio-separation", "name": "Seed Audio Separation", "category": "audio", "available": True},
         ],
     }
 
@@ -751,63 +726,17 @@ def list_pricing():
     return {
         "success": True,
         "pricing": [
-            {
-                "category": "image",
-                "model": "nano-banana-3",
-                "unit": "credits",
-                "rates": {"1K": 3.80, "2K": 5.70, "4K": 8.55, "8K": 17.10},
-            },
-            {
-                "category": "video",
-                "model": "seedance-2-6-flash",
-                "unit": "credits_per_second",
-                "rates": {
-                    "720p": {"with_audio": 16.00, "without_audio": 27.00},
-                    "1080p": {"with_audio": 33.00, "without_audio": 54.00},
-                },
-            },
-            {
-                "category": "video",
-                "model": "kling-4-5-preview",
-                "unit": "credits_per_second",
-                "rates": {
-                    "480p": 8.42,
-                    "1080p": 31.50,
-                },
-            },
-            {
-                "category": "video",
-                "model": "muse-video-2",
-                "unit": "credits_per_second",
-                "rates": {"720p": 11.40},
-            },
-            {
-                "category": "video",
-                "model": "h3-max",
-                "unit": "credits_per_second",
-                "rates": {"480P": 7.13, "768P": 11.40, "1080P": 22.80},
-            },
-            {
-                "category": "music",
-                "model": "suno-v3",
-                "unit": "credits",
-                "available": False,
-                "rates": None,
-            },
-            {
-                "category": "music",
-                "model": "suno-v3.5",
-                "unit": "credits",
-                "available": False,
-                "rates": None,
-            },
-            {
-                "category": "music",
-                "model": "udio-1",
-                "unit": "credits",
-                "available": False,
-                "rates": None,
-            },
+            {"category": "image", "model": "nano-banana-3", "unit": "per_image", "rates": {"1K": 3.80, "2K": 5.70, "4K": 8.55, "8K": 17.10}},
+            {"category": "video", "model": "seedance-2-6-flash", "unit": "per_second", "rates": {"720p": {"with_video": 38.48, "without_video": 63.18}, "1080p": {"with_video": 95.48, "without_video": 159.13}, "4k": {"with_video": 157.23, "without_video": 253.65}}},
+            {"category": "video", "model": "pixverse-v7", "unit": "per_second", "rates": {"480p": 7.00, "720p": 14.00, "1080p": 27.00, "2k": 51.00}},
+            {"category": "video", "model": "kling-4-5-preview", "unit": "per_second", "rates": {"480p": 8.42, "1080p": 31.50}},
+            {"category": "video", "model": "muse-video-2", "unit": "per_second", "rates": {"720p": 15.20}},
+            {"category": "video", "model": "h3-max", "unit": "per_second", "rates": {"480P": 9.50, "768P": 15.20, "1080P": 30.40}},
+            {"category": "music", "model": "ai-music-api/generate", "unit": "per_request", "rates": {"V6": 8.55}},
+            {"category": "audio", "model": "bytedance/seed-audio-1-5-text-to-audio", "unit": "per_second", "rates": {"any": 0.4275}},
+            {"category": "audio", "model": "bytedance/seed-audio-1-5-video-to-audio", "unit": "per_second", "rates": {"any": 2.565}},
+            {"category": "audio", "model": "bytedance/seed-audio-1-5-video-dubbing", "unit": "per_second", "rates": {"any": 1.71}},
+            {"category": "audio", "model": "bytedance/seed-audio-1-5-audio-separation", "unit": "per_minute_per_track", "rates": {"any": 8.55}},
         ],
     }
 
@@ -1463,6 +1392,13 @@ NANO_BANANA_API_COST_USD = {
     "8K": 0.09,
 }
 
+NANO_BANANA_CUSTOMER_PRICES = {
+    "1K": 3.80,
+    "2K": 5.70,
+    "4K": 8.55,
+    "8K": 17.10,
+}
+
 
 def calculate_image_charge(api_cost_usd: float) -> float:
     return money(
@@ -1579,8 +1515,7 @@ async def generate_image_kie(
             detail="Invalid aspect ratio",
         )
 
-    api_cost_usd = NANO_BANANA_API_COST_USD[req.resolution]
-    charge = calculate_image_charge(api_cost_usd)
+    charge = NANO_BANANA_CUSTOMER_PRICES[req.resolution]
 
     if (
         not is_admin_email(verified_email)
@@ -1723,53 +1658,250 @@ async def generate_image_kie(
 
 
 # ==================================================
+# KIE MUSIC & AUDIO GENERATION
+# ==================================================
+
+async def run_kie_task(model_id: str, input_data: dict) -> dict:
+    if not KIE_API_KEY:
+        raise HTTPException(status_code=500, detail="KIE_API_KEY is missing")
+
+    headers = {
+        "Authorization": f"Bearer {KIE_API_KEY}",
+        "Content-Type": "application/json",
+    }
+
+    async with httpx.AsyncClient(timeout=45) as client:
+        create_response = await client.post(
+            "https://api.kie.ai/api/v1/jobs/createTask",
+            headers=headers,
+            json={"model": model_id, "input": input_data},
+        )
+        create_response.raise_for_status()
+        create_data = create_response.json()
+        if create_data.get("code") not in (None, 200):
+            raise HTTPException(status_code=502, detail="KIE task creation failed")
+
+        task_id = (create_data.get("data") or {}).get("taskId") or create_data.get("taskId")
+        if not task_id:
+            raise HTTPException(status_code=502, detail="KIE task ID missing")
+
+        for _ in range(120):
+            await asyncio.sleep(5)
+            status_response = await client.get(
+                "https://api.kie.ai/api/v1/jobs/recordInfo",
+                headers=headers,
+                params={"taskId": task_id},
+            )
+            status_response.raise_for_status()
+            task_data = status_response.json().get("data") or {}
+            state = str(task_data.get("state", "")).lower()
+            if state == "success":
+                return task_data
+            if state in {"fail", "failed", "error"}:
+                raise HTTPException(status_code=502, detail="KIE generation failed")
+
+    raise HTTPException(status_code=504, detail="KIE generation timed out")
+
+
+def extract_kie_media_urls(task_data: dict) -> list[str]:
+    result = task_data.get("resultJson") or {}
+    if isinstance(result, str):
+        try:
+            result = json.loads(result)
+        except json.JSONDecodeError as exc:
+            raise HTTPException(status_code=502, detail="KIE returned invalid result data") from exc
+
+    urls: list[str] = []
+    url_keys = {
+        "url", "audioUrl", "audio_url", "videoUrl", "video_url",
+        "imageUrl", "image_url", "resultUrl", "result_url",
+    }
+
+    def visit(value):
+        if isinstance(value, dict):
+            for key, child in value.items():
+                if key in url_keys and isinstance(child, str) and child.startswith("https://"):
+                    if child not in urls:
+                        urls.append(child)
+                elif isinstance(child, (dict, list)):
+                    visit(child)
+        elif isinstance(value, list):
+            for child in value:
+                if isinstance(child, str) and child.startswith("https://"):
+                    if child not in urls:
+                        urls.append(child)
+                else:
+                    visit(child)
+
+    visit(result)
+    return urls
+
+
+@app.post("/generate-music")
+async def generate_music(
+    req: MusicGenerateRequest,
+    auth_user=Depends(get_authenticated_user),
+):
+    email = verify_email(str(req.email), auth_user)
+    if req.model not in {"V6", "V6.1", "V6 Wild", "V6.1 Wild", "V6 Mini"}:
+        raise HTTPException(status_code=400, detail="Unsupported music model")
+
+    charge = 8.55
+    if not is_admin_email(email) and get_user_credits(email) < charge:
+        raise HTTPException(status_code=402, detail="Insufficient credits")
+
+    try:
+        task_data = await run_kie_task(
+            "ai-music-api/generate",
+            {
+                "custom_mode": False,
+                "instrumental": req.instrumental,
+                "model": req.model,
+                "prompt": req.prompt.strip(),
+            },
+        )
+        media_urls = extract_kie_media_urls(task_data)
+        if not media_urls:
+            raise HTTPException(status_code=502, detail="KIE returned no audio URL")
+
+        remaining = deduct_credits(email, charge)
+        return {
+            "success": True,
+            "model": req.model,
+            "audio_url": media_urls[0],
+            "audio_urls": media_urls,
+            "charged_credits": charge,
+            "remaining_credits": remaining,
+        }
+    except HTTPException:
+        raise
+    except httpx.HTTPError as exc:
+        print(f"KIE music HTTP error: {type(exc).__name__}: {exc}")
+        raise HTTPException(status_code=502, detail="KIE music request failed")
+
+
+AUDIO_MODEL_PRICES = {
+    "bytedance/seed-audio-1-5-text-to-audio": 0.4275,
+    "bytedance/seed-audio-1-5-video-to-audio": 2.565,
+    "bytedance/seed-audio-1-5-video-dubbing": 1.71,
+}
+
+
+@app.post("/generate-audio")
+async def generate_audio(
+    req: AudioGenerateRequest,
+    auth_user=Depends(get_authenticated_user),
+):
+    email = verify_email(str(req.email), auth_user)
+    model_id = req.model
+
+    if model_id == "bytedance/seed-audio-1-5-text-to-audio":
+        if not req.prompt.strip():
+            raise HTTPException(status_code=400, detail="Prompt is required")
+        input_data = {
+            "prompt": f"{req.prompt.strip()} Create about {req.duration_seconds} seconds of audio.",
+            "output_format": "mp3",
+        }
+        charge = money(req.duration_seconds * AUDIO_MODEL_PRICES[model_id])
+    elif model_id in {
+        "bytedance/seed-audio-1-5-video-to-audio",
+        "bytedance/seed-audio-1-5-video-dubbing",
+    }:
+        if not req.source_url or not req.source_url.startswith("https://"):
+            raise HTTPException(status_code=400, detail="A public HTTPS video URL is required")
+        if model_id.endswith("video-to-audio"):
+            if not req.prompt.strip():
+                raise HTTPException(status_code=400, detail="Prompt is required")
+            input_data = {
+                "prompt": req.prompt.strip(),
+                "video_url": req.source_url,
+                "output_format": "mp3",
+            }
+        else:
+            input_data = {
+                "video_url": req.source_url,
+                "target_language": req.target_language,
+                "output_format": "mp3",
+            }
+        charge = money(req.duration_seconds * AUDIO_MODEL_PRICES[model_id])
+    elif model_id == "bytedance/seed-audio-1-5-audio-separation":
+        if not req.source_url or not req.source_url.startswith("https://"):
+            raise HTTPException(status_code=400, detail="A public HTTPS audio URL is required")
+        input_data = {
+            "audio_url": req.source_url,
+            "output_format": "mp3",
+        }
+        charge = money(req.duration_seconds * req.track_count * 8.55 / 60)
+    else:
+        raise HTTPException(status_code=400, detail="Unsupported audio model")
+
+    if not is_admin_email(email) and get_user_credits(email) < charge:
+        raise HTTPException(status_code=402, detail=f"Insufficient credits ({charge} required)")
+
+    try:
+        task_data = await run_kie_task(model_id, input_data)
+        media_urls = extract_kie_media_urls(task_data)
+        if not media_urls:
+            raise HTTPException(status_code=502, detail="KIE returned no audio URL")
+
+        remaining = deduct_credits(email, charge)
+        return {
+            "success": True,
+            "model": model_id,
+            "audio_url": media_urls[0],
+            "audio_urls": media_urls,
+            "charged_credits": charge,
+            "remaining_credits": remaining,
+        }
+    except HTTPException:
+        raise
+    except httpx.HTTPError as exc:
+        print(f"KIE audio HTTP error: {type(exc).__name__}: {exc}")
+        raise HTTPException(status_code=502, detail="KIE audio request failed")
+
+
+# ==================================================
 # VIDEO STUDIO - KIE AI + FAL.AI
 # 1 CREDIT = ₹1
 # Charge only after successful generation
 # ==================================================
 
 VIDEO_MODEL_PRICES = {
-    # KIE AI customer prices per second
     "seedance-2-6-flash": {
         "provider": "kie",
         "model_id": "bytedance/seedance-2-6-flash",
         "prices": {
-            ("720p", True): 16.00,
-            ("720p", False): 27.00,
-            ("1080p", True): 33.00,
-            ("1080p", False): 54.00,
+            "720p": {"with_video": 38.48, "without_video": 63.18},
+            "1080p": {"with_video": 95.48, "without_video": 159.13},
+            "4k": {"with_video": 157.23, "without_video": 253.65},
         },
+    },
+    "pixverse-v7": {
+        "provider": "kie",
+        "model_id": "pixverse-v7/text-to-video",
+        "prices": {"480p": 7.00, "720p": 14.00, "1080p": 27.00, "2k": 51.00},
     },
     "kling-4-5-preview": {
         "provider": "kie",
         "model_id": "kling-4.5-preview/text-to-video",
         "prices": {
-            ("480p", True): 8.42,
-            ("480p", False): 8.42,
-            ("1080p", True): 31.50,
-            ("1080p", False): 31.50,
+            "480p": 8.42,
+            "1080p": 31.50,
         },
     },
 
-    # fal.ai prices: API USD cost converted to INR
     "muse-video-2": {
         "provider": "fal",
         "model_id": "meta/muse-video-2/text-to-video",
-        "prices": {
-            ("720p", True): 11.40,
-            ("720p", False): 11.40,
-        },
+        "prices": {"720p": 15.20},
     },
     "h3-max": {
         "provider": "fal",
         "model_id": "minimax/h3-max/text-to-video",
         "prices": {
-            ("480P", True): 7.13,
-            ("480P", False): 7.13,
-            ("768P", True): 11.40,
-            ("768P", False): 11.40,
-            ("1080P", True): 22.80,
-            ("1080P", False): 22.80,
+            "480P": 9.50,
+            "768P": 15.20,
+            "1080P": 30.40,
         },
     },
 }
@@ -1784,7 +1916,7 @@ def get_video_charge(
     model: str,
     duration: float,
     resolution: str,
-    generate_audio: bool,
+    has_video_input: bool,
 ) -> float:
 
     config = VIDEO_MODEL_PRICES.get(model)
@@ -1795,13 +1927,12 @@ def get_video_charge(
             detail="Unsupported video model",
         )
 
-    price = config["prices"].get((resolution, generate_audio))
+    price = config["prices"].get(resolution)
+    if isinstance(price, dict):
+        price = price.get("with_video" if has_video_input else "without_video")
 
     if price is None:
-        raise HTTPException(
-            status_code=400,
-            detail="Unsupported resolution or audio setting for this model",
-        )
+        raise HTTPException(status_code=400, detail="Unsupported resolution or input mode for this model")
 
     return money(duration * price)
 
@@ -1825,9 +1956,16 @@ def validate_video_settings(req: VideoStudioGenerateRequest):
                 status_code=400,
                 detail="Seedance duration must be a whole number",
             )
-        resolution = req.resolution or "720p"
-        if resolution not in {"720p", "1080p"}:
+        resolution = (req.resolution or "720p").lower()
+        if resolution not in {"720p", "1080p", "4k"}:
             raise HTTPException(status_code=400, detail="Invalid Seedance resolution")
+
+    elif req.model == "pixverse-v7":
+        if not 3 <= req.duration <= 60 or req.duration != int(req.duration):
+            raise HTTPException(status_code=400, detail="PixVerse duration must be 3–60 whole seconds")
+        resolution = (req.resolution or "720p").lower()
+        if resolution not in {"480p", "720p", "1080p", "2k"}:
+            raise HTTPException(status_code=400, detail="Invalid PixVerse resolution")
 
     elif req.model == "kling-4-5-preview":
         if not 3 <= req.duration <= 45:
@@ -1840,7 +1978,7 @@ def validate_video_settings(req: VideoStudioGenerateRequest):
                 status_code=400,
                 detail="Kling duration must be a whole number",
             )
-        resolution = req.resolution or "1080p"
+        resolution = (req.resolution or "1080p").lower()
         if resolution not in {"480p", "1080p"}:
             raise HTTPException(status_code=400, detail="Invalid Kling resolution")
 
@@ -1858,7 +1996,7 @@ def validate_video_settings(req: VideoStudioGenerateRequest):
                 status_code=400,
                 detail="H3 Max duration must be 0.92–15 seconds",
             )
-        resolution = req.resolution or "768P"
+        resolution = (req.resolution or "768P").upper()
         if resolution not in {"480P", "768P", "1080P"}:
             raise HTTPException(status_code=400, detail="Invalid H3 Max resolution")
 
@@ -1872,35 +2010,8 @@ def validate_video_settings(req: VideoStudioGenerateRequest):
 
 
 def extract_kie_video_url(task_data: dict) -> Optional[str]:
-
-    result_json = task_data.get("resultJson", {})
-
-    if isinstance(result_json, str):
-        try:
-            result_json = json.loads(result_json)
-        except Exception:
-            return None
-
-    urls = result_json.get("resultUrls", [])
-
-    if not urls:
-        return None
-
-    item = urls[0]
-
-    if isinstance(item, dict):
-        url = (
-            item.get("url")
-            or item.get("videoUrl")
-            or item.get("video_url")
-        )
-    else:
-        url = item
-
-    if isinstance(url, str) and url.startswith("https://"):
-        return url
-
-    return None
+    urls = extract_kie_media_urls(task_data)
+    return urls[0] if urls else None
 
 
 async def generate_video_kie(
@@ -1924,6 +2035,8 @@ async def generate_video_kie(
             "aspect_ratio": req.aspect_ratio,
             "generate_audio": req.generate_audio,
         }
+        if req.video_url:
+            input_data["video_url"] = req.video_url
 
     elif req.model == "kling-4-5-preview":
         input_data = {
@@ -1931,6 +2044,15 @@ async def generate_video_kie(
             "resolution": resolution,
             "duration": int(req.duration),
             "aspect_ratio": req.aspect_ratio,
+        }
+
+    elif req.model == "pixverse-v7":
+        input_data = {
+            "prompt": req.prompt,
+            "quality": resolution,
+            "duration": int(req.duration),
+            "aspect_ratio": req.aspect_ratio,
+            "generate_audio_switch": req.generate_audio,
         }
 
     else:
@@ -2117,6 +2239,10 @@ async def generate_video_studio(
     verified_email = verify_email(str(req.email), auth_user)
 
     resolution = validate_video_settings(req)
+    if req.video_url and not req.video_url.startswith("https://"):
+        raise HTTPException(status_code=400, detail="Video reference must use HTTPS")
+    if req.video_url and req.model != "seedance-2-6-flash":
+        raise HTTPException(status_code=400, detail="Video reference input is supported only by Seedance 2.6 Flash")
 
     config = VIDEO_MODEL_PRICES[req.model]
 
@@ -2136,7 +2262,7 @@ async def generate_video_studio(
         req.model,
         req.duration,
         resolution,
-        req.generate_audio,
+        bool(req.video_url),
     )
 
     # Check balance before starting the provider job.
