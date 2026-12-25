@@ -208,6 +208,8 @@ class VideoStudioGenerateRequest(EmailRequest):
     aspect_ratio: Optional[str] = "16:9"
     generate_audio: bool = True
     video_url: Optional[str] = None
+    image_url: Optional[str] = None
+    audio_url: Optional[str] = None
 
 
 class MusicGenerateRequest(EmailRequest):
@@ -789,10 +791,10 @@ def list_models():
             {"id": "bytedance/seedance-2.6/reference-to-video", "name": "Seedance Reference-to-Video", "category": "video", "available": False},
             {"id": "kling/v4.5-preview/text-to-video", "name": "Kling 4.5 fal.ai", "category": "video", "available": False},
             {"id": "kling/v4.5-preview/draft-to-video", "name": "Kling 4.5 Draft Conversion", "category": "video", "available": False},
-            {"id": "ltx/2-5-fast-image-to-video", "name": "LTX Fast Image-to-Video", "category": "video", "available": False},
-            {"id": "ltx/2-5-fast-audio-to-video", "name": "LTX Fast Audio-to-Video", "category": "video", "available": False},
-            {"id": "ltx/2-5-pro-text-to-video", "name": "LTX Pro Text-to-Video", "category": "video", "available": False},
-            {"id": "ltx/2-5-pro-image-to-video", "name": "LTX Pro Image-to-Video", "category": "video", "available": False},
+            {"id": "ltx/2-5-fast-image-to-video", "name": "LTX Fast Image-to-Video", "category": "video", "available": True},
+            {"id": "ltx/2-5-fast-audio-to-video", "name": "LTX Fast Audio-to-Video", "category": "video", "available": True},
+            {"id": "ltx/2-5-pro-text-to-video", "name": "LTX Pro Text-to-Video", "category": "video", "available": True},
+            {"id": "ltx/2-5-pro-image-to-video", "name": "LTX Pro Image-to-Video", "category": "video", "available": True},
             {"id": "meta/muse-video-2/image-to-video", "name": "Muse 2 Image-to-Video", "category": "video", "available": False},
             {"id": "meta/muse-video-2/video-to-video", "name": "Muse 2 Video-to-Video", "category": "video", "available": False},
             {"id": "meta/muse-video-2/continue-video", "name": "Muse 2 Continue Video", "category": "video", "available": False},
@@ -858,10 +860,10 @@ def list_pricing():
             {"category": "video", "model": "bytedance/seedance-2.6/reference-to-video", "unit": "per_second", "generation_enabled": False, "rates": {"720p": 71.93, "1080p": 177.39, "4K": 287.71}},
             {"category": "video", "model": "kling/v4.5-preview/text-to-video", "unit": "per_second", "generation_enabled": False, "rates": {"480p_draft": 9.00, "1080p": 35.00}},
             {"category": "video", "model": "kling/v4.5-preview/draft-to-video", "unit": "per_second", "generation_enabled": False, "rates": {"1080p_conversion": 41.99}},
-            {"category": "video", "model": "ltx/2-5-fast-image-to-video", "unit": "per_second", "generation_enabled": False, "rates": {"1080p": 41.99}},
-            {"category": "video", "model": "ltx/2-5-fast-audio-to-video", "unit": "per_second", "generation_enabled": False, "rates": {"720p": 10.26, "1080p": 14.82, "1440p": 21.66}},
-            {"category": "video", "model": "ltx/2-5-pro-text-to-video", "unit": "per_second", "generation_enabled": False, "rates": {"720p": 13.68, "1080p": 19.38}},
-            {"category": "video", "model": "ltx/2-5-pro-image-to-video", "unit": "per_second", "generation_enabled": False, "rates": {"720p": 13.68, "1080p": 19.38}},
+            {"category": "video", "model": "ltx/2-5-fast-image-to-video", "unit": "per_second", "generation_enabled": True, "rates": {"1080p": 41.99}},
+            {"category": "video", "model": "ltx/2-5-fast-audio-to-video", "unit": "per_second", "generation_enabled": True, "rates": {"720p": 10.26, "1080p": 14.82, "1440p": 21.66}, "rate_note": "Enter the source-audio length used for billing."},
+            {"category": "video", "model": "ltx/2-5-pro-text-to-video", "unit": "per_second", "generation_enabled": True, "rates": {"720p": 13.68, "1080p": 19.38}},
+            {"category": "video", "model": "ltx/2-5-pro-image-to-video", "unit": "per_second", "generation_enabled": True, "rates": {"720p": 13.68, "1080p": 19.38}},
             {"category": "video", "model": "meta/muse-video-2/image-to-video", "unit": "per_second", "generation_enabled": False, "rates": {"720p": 11.40}},
             {"category": "video", "model": "meta/muse-video-2/video-to-video", "unit": "per_second", "generation_enabled": False, "rate_note": "Supplied duration examples range ₹114–₹684"},
             {"category": "video", "model": "meta/muse-video-2/continue-video", "unit": "per_second", "generation_enabled": False, "rate_note": "Supplied duration examples range ₹102.60–₹684"},
@@ -2186,6 +2188,26 @@ VIDEO_MODEL_PRICES = {
             "1080P": 30.40,
         },
     },
+    "ltx/2-5-fast-image-to-video": {
+        "provider": "kie",
+        "model_id": "ltx/2-5-fast-image-to-video",
+        "prices": {"1080p": 41.99},
+    },
+    "ltx/2-5-fast-audio-to-video": {
+        "provider": "kie",
+        "model_id": "ltx/2-5-fast-audio-to-video",
+        "prices": {"720p": 10.26, "1080p": 14.82, "1440p": 21.66},
+    },
+    "ltx/2-5-pro-text-to-video": {
+        "provider": "kie",
+        "model_id": "ltx/2-5-pro-text-to-video",
+        "prices": {"720p": 13.68, "1080p": 19.38},
+    },
+    "ltx/2-5-pro-image-to-video": {
+        "provider": "kie",
+        "model_id": "ltx/2-5-pro-image-to-video",
+        "prices": {"720p": 13.68, "1080p": 19.38},
+    },
 }
 
 
@@ -2282,6 +2304,30 @@ def validate_video_settings(req: VideoStudioGenerateRequest):
         if resolution not in {"480P", "768P", "1080P"}:
             raise HTTPException(status_code=400, detail="Invalid H3 Max resolution")
 
+    elif req.model == "ltx/2-5-fast-image-to-video":
+        if not 1 <= req.duration <= 10 or req.duration != int(req.duration):
+            raise HTTPException(status_code=400, detail="LTX Fast duration must be 1–10 whole seconds")
+        resolution = (req.resolution or "1080p").lower()
+        if resolution != "1080p":
+            raise HTTPException(status_code=400, detail="LTX Fast Image-to-Video supports 1080p only")
+
+    elif req.model == "ltx/2-5-fast-audio-to-video":
+        if not 1 <= req.duration <= 50 or req.duration != int(req.duration):
+            raise HTTPException(status_code=400, detail="LTX audio duration must be 1–50 whole seconds")
+        resolution = (req.resolution or "720p").lower()
+        if resolution not in {"720p", "1080p", "1440p"}:
+            raise HTTPException(status_code=400, detail="Invalid LTX Audio-to-Video resolution")
+
+    elif req.model in {
+        "ltx/2-5-pro-text-to-video",
+        "ltx/2-5-pro-image-to-video",
+    }:
+        if not 1 <= req.duration <= 10 or req.duration != int(req.duration):
+            raise HTTPException(status_code=400, detail="LTX Pro duration must be 1–10 whole seconds")
+        resolution = (req.resolution or "1080p").lower()
+        if resolution not in {"720p", "1080p"}:
+            raise HTTPException(status_code=400, detail="Invalid LTX Pro resolution")
+
     else:
         raise HTTPException(status_code=400, detail="Unsupported model")
 
@@ -2335,6 +2381,42 @@ async def generate_video_kie(
             "duration": int(req.duration),
             "aspect_ratio": req.aspect_ratio,
             "generate_audio_switch": req.generate_audio,
+        }
+
+    elif req.model == "ltx/2-5-fast-image-to-video":
+        input_data = {
+            "image_url": req.image_url,
+            "prompt": req.prompt,
+            "resolution": resolution,
+            "fps": 24,
+            "duration": int(req.duration),
+        }
+
+    elif req.model == "ltx/2-5-fast-audio-to-video":
+        input_data = {
+            "audio_url": req.audio_url,
+            "image_url": req.image_url,
+            "prompt": req.prompt,
+            "resolution": resolution,
+            "fps": 24,
+        }
+
+    elif req.model == "ltx/2-5-pro-text-to-video":
+        input_data = {
+            "prompt": req.prompt,
+            "resolution": resolution,
+            "fps": 24,
+            "duration": int(req.duration),
+            "aspect_ratio": req.aspect_ratio,
+        }
+
+    elif req.model == "ltx/2-5-pro-image-to-video":
+        input_data = {
+            "image_url": req.image_url,
+            "prompt": req.prompt,
+            "resolution": resolution,
+            "fps": 24,
+            "duration": int(req.duration),
         }
 
     else:
@@ -2525,6 +2607,26 @@ async def generate_video_studio(
         raise HTTPException(status_code=400, detail="Video reference must use HTTPS")
     if req.video_url and req.model != "seedance-2-6-flash":
         raise HTTPException(status_code=400, detail="Video reference input is supported only by Seedance 2.6 Flash")
+
+    image_input_models = {
+        "ltx/2-5-fast-image-to-video",
+        "ltx/2-5-fast-audio-to-video",
+        "ltx/2-5-pro-image-to-video",
+    }
+    required_image_models = image_input_models
+    if req.image_url and not req.image_url.startswith("https://"):
+        raise HTTPException(status_code=400, detail="Image input must use HTTPS")
+    if req.image_url and req.model not in image_input_models:
+        raise HTTPException(status_code=400, detail="Image input is not supported by this video model")
+    if req.model in required_image_models and not req.image_url:
+        raise HTTPException(status_code=400, detail="A public HTTPS image URL is required for this video model")
+
+    if req.audio_url and not req.audio_url.startswith("https://"):
+        raise HTTPException(status_code=400, detail="Audio input must use HTTPS")
+    if req.audio_url and req.model != "ltx/2-5-fast-audio-to-video":
+        raise HTTPException(status_code=400, detail="Audio input is supported only by LTX Fast Audio-to-Video")
+    if req.model == "ltx/2-5-fast-audio-to-video" and not req.audio_url:
+        raise HTTPException(status_code=400, detail="A public HTTPS audio URL is required")
 
     config = VIDEO_MODEL_PRICES[req.model]
 
