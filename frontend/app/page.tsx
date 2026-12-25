@@ -138,14 +138,7 @@ const dynamicQrUrl = rechargeUpiLink
     const [modelsList, setModelsList] = useState<any[]>([]);
   const [pricingList, setPricingList] = useState<any[]>([]);
   const [loadingModels, setLoadingModels] = useState(false);
-
-  // Chat state
-  const [prompt, setPrompt] = useState("");
-  const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
-  const [chatLoading, setChatLoading] = useState(false);
-  const [attachedFile, setAttachedFile] = useState<File | null>(null);
-  const [isListening, setIsListening] = useState(false);
-  const [copiedIndex, setCopiedIndex] = useState<number | null>(null);
+  
 
   // 👉 മോഡലുകളും പ്രൈസും ബാക്ക്‌എൻഡിൽ നിന്ന് ഫെച്ച് ചെയ്യാനുള്ള useEffect ഇവിടെ ചേർക്കുക:
   useEffect(() => {
