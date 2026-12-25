@@ -236,7 +236,7 @@ class ConversationCreateRequest(EmailRequest):
 
 
 class MemoryUpdateRequest(EmailRequest):
-    memory_text: str = Field(max_length=24000)
+    memory_text: str = Field(max_length=50000)
 
 
 
@@ -497,28 +497,59 @@ def generate_upi_qr_base64(
 
 def detect_language_override(text: str, current_language: str) -> str:
     lowered = text.lower()
-    if re.search(r"\b(malayalam|മലയാളം)\b", lowered) and any(
-        k in lowered
-        for k in ("parayu", "mathi", "speak", "reply", "language", "ചോദ", "പറ")
-    ):
+    asks_to_switch = re.search(
+        r"\b(in|to|into|speak|reply|answer|write|continue|switch|change|"
+        r"parayu|parayuka|samsarikkoo|bolo|likho|jawab|baat|mein|me|"
+        r"il|aayi|ayi)\b|പറ|മലയാള|हिन्दी|हिंदी|اردو|العربية",
+        lowered,
+    )
+    if not asks_to_switch:
+        return current_language
+
+    if re.search(r"\b(malayalam|malayalathil|മലയാളം|മലയാളത്തിൽ)\b", lowered):
         return "Malayalam"
-    if re.search(r"\b(english)\b", lowered) and any(
-        k in lowered for k in ("speak", "reply", "language", "mathi", "switch")
-    ):
+    if re.search(r"\b(english|englishil|in english)\b", lowered):
         return "English"
-    if re.search(r"\b(hindi|हिन्दी)\b", lowered) and any(
-        k in lowered for k in ("bolo", "speak", "reply", "language")
-    ):
+    if re.search(r"\b(hindi|hindi mein|hindi me|हिन्दी|हिंदी)\b", lowered):
         return "Hindi"
-    if re.search(r"\b(arabic|العربية)\b", lowered) and any(
-        k in lowered for k in ("speak", "reply", "language")
-    ):
+    if re.search(r"\b(arabic|العربية)\b", lowered):
         return "Arabic"
-    if re.search(r"\b(urdu|اردو)\b", lowered) and any(
-        k in lowered for k in ("speak", "reply", "language")
-    ):
+    if re.search(r"\b(urdu|اردو)\b", lowered):
         return "Urdu"
     return current_language
+
+
+def detect_script_language(text: str) -> Optional[str]:
+    if re.search(r"[\u0D00-\u0D7F]", text):
+        return "Malayalam"
+    if re.search(r"[\u0900-\u097F]", text):
+        return "Hindi"
+    if re.search(r"[\u0600-\u06FF]", text):
+        if re.search(r"[ٹڈڑںھہے]", text):
+            return "Urdu"
+        return "Arabic"
+
+    lowered = text.lower()
+    malayalam_tokens = {
+        "njan", "ente", "ningal", "sukhamano", "sukham", "entha",
+        "evide", "venam", "cheyyam", "cheyyuka", "parayu", "aannu",
+        "aanu", "undo", "ille", "alla", "engane", "kurichu", "ithellam",
+        "itheel", "enth", "cheyyanam", "aakkanam", "kaananam", "tharu",
+        "nirthanam", "mobileil", "pattum", "paranjathu", "parayan",
+        "enikku", "ella", "kodukkanam", "cheyyu", "mathi",
+        "eathanu", "poyi", "mukalil", "kurachu", "pakshe", "ithu",
+        "ithil", "aayi", "alle",
+    }
+    hindi_tokens = {
+        "namaste", "kaise", "hain", "mera", "mujhe", "aap", "kya",
+        "kyun", "kripya", "batao", "chahiye", "karna",
+    }
+    words = set(re.findall(r"[a-z]+", lowered))
+    if len(words & malayalam_tokens) >= 2:
+        return "Malayalam"
+    if len(words & hindi_tokens) >= 2:
+        return "Hindi"
+    return None
 
 
 def extract_locked_language(memory_text: str) -> Optional[str]:
@@ -534,7 +565,7 @@ def upsert_language_in_memory(memory_text: str, language: str) -> str:
     cleaned = re.sub(
         r"Preferred Language:\s*[A-Za-z]+\n?", "", memory_text or ""
     ).strip()
-    return f"Preferred Language: {language}\n{cleaned}".strip()[:24000]
+    return f"Preferred Language: {language}\n{cleaned}".strip()[:50000]
 
 
 
@@ -644,6 +675,12 @@ def update_user_memory_background(
     try:
         client = get_gemini_client()
         db = get_supabase()
+        locked_language = extract_locked_language(existing_memory)
+        memory_without_language = re.sub(
+            r"(?im)^Preferred Language:\s*[^\r\n]*\r?\n?",
+            "",
+            existing_memory or "",
+        ).strip()
 
         memory_prompt = (
             "You are the long-term memory manager for KPS POINT AI. "
@@ -654,9 +691,9 @@ def update_user_memory_background(
             "financial secrets or sensitive personal information. "
             "Remove outdated information. "
             "Keep the most useful information. "
-            "Maximum 24000 characters. "
+            "Maximum 50000 characters. "
             "Return only updated memory text, or NO_UPDATE.\n\n"
-            f"EXISTING MEMORY:\n{existing_memory[:50000]}\n\n"
+            f"EXISTING MEMORY:\n{memory_without_language[:30000]}\n\n"
             f"LATEST USER MESSAGE:\n{prompt[:5000]}\n\n"
             f"LATEST AI RESPONSE:\n{reply[:5000]}"
         )
@@ -674,11 +711,29 @@ def update_user_memory_background(
                 "",
                 updated_memory,
             ).strip()
+            current_memory_result = (
+                db.table("user_memories")
+                .select("memory_text")
+                .eq("user_email", email)
+                .limit(1)
+                .execute()
+            )
+            if current_memory_result.data:
+                locked_language = (
+                    extract_locked_language(
+                        current_memory_result.data[0].get("memory_text", "")
+                    )
+                    or locked_language
+                )
+            if locked_language:
+                final_memory = upsert_language_in_memory(
+                    final_memory, locked_language
+                )
 
             db.table("user_memories").upsert(
                 {
                     "user_email": email,
-                    "memory_text": final_memory[:24000],
+                    "memory_text": final_memory[:50000],
                     "updated_at": datetime.now(timezone.utc).isoformat(),
                 }
             ).execute()
@@ -717,6 +772,55 @@ def list_models():
             {"id": "bytedance/seed-audio-1-5-video-to-audio", "name": "Seed Audio Video to Audio", "category": "audio", "available": True},
             {"id": "bytedance/seed-audio-1-5-video-dubbing", "name": "Seed Audio Video Dubbing", "category": "audio", "available": True},
             {"id": "bytedance/seed-audio-1-5-audio-separation", "name": "Seed Audio Separation", "category": "audio", "available": True},
+            {"id": "nano-banana-pro", "name": "Nano Banana Pro", "category": "image", "available": False},
+            {"id": "nano-banana-3-layer-decomposition", "name": "Nano Banana 3 Layer Decomposition", "category": "image", "available": False},
+            {"id": "nano-banana-3-upscale", "name": "Nano Banana 3 Upscale", "category": "image", "available": False},
+            {"id": "nano-banana-3-segment", "name": "Nano Banana 3 Segment", "category": "image", "available": False},
+            {"id": "kling-4-0/image", "name": "Kling Image 4.0", "category": "image", "available": False},
+            {"id": "kling-4-0/long-image", "name": "Kling Long Image", "category": "image", "available": False},
+            {"id": "black-forest-labs/flux-1.1-pro", "name": "FLUX 1.1 Pro", "category": "image", "available": False},
+            {"id": "bytedance/seedance-2.6/flash/text-to-video", "name": "Seedance 2.6 Flash fal.ai", "category": "video", "available": False},
+            {"id": "bytedance/seedance-2.6/reference-to-video", "name": "Seedance Reference-to-Video", "category": "video", "available": False},
+            {"id": "kling/v4.5-preview/text-to-video", "name": "Kling 4.5 fal.ai", "category": "video", "available": False},
+            {"id": "kling/v4.5-preview/draft-to-video", "name": "Kling 4.5 Draft Conversion", "category": "video", "available": False},
+            {"id": "ltx/2-5-fast-image-to-video", "name": "LTX Fast Image-to-Video", "category": "video", "available": False},
+            {"id": "ltx/2-5-fast-audio-to-video", "name": "LTX Fast Audio-to-Video", "category": "video", "available": False},
+            {"id": "ltx/2-5-pro-text-to-video", "name": "LTX Pro Text-to-Video", "category": "video", "available": False},
+            {"id": "ltx/2-5-pro-image-to-video", "name": "LTX Pro Image-to-Video", "category": "video", "available": False},
+            {"id": "meta/muse-video-2/image-to-video", "name": "Muse 2 Image-to-Video", "category": "video", "available": False},
+            {"id": "meta/muse-video-2/video-to-video", "name": "Muse 2 Video-to-Video", "category": "video", "available": False},
+            {"id": "meta/muse-video-2/continue-video", "name": "Muse 2 Continue Video", "category": "video", "available": False},
+            {"id": "wavespeedai/wan-2.1-i2v-720p", "name": "WAN 2.1 Image-to-Video 720p", "category": "video", "available": False},
+            {"id": "wavespeedai/wan-2.1-i2v-480p", "name": "WAN 2.1 Image-to-Video 480p", "category": "video", "available": False},
+            {"id": "google/gemini-3-8-flash-tts", "name": "Gemini Flash TTS", "category": "audio", "available": False},
+            {"id": "google/gemini-3-8-flash-lite-tts", "name": "Gemini Flash-Lite TTS", "category": "audio", "available": False},
+            {"id": "gemini-live-1", "name": "Gemini Live Voice", "category": "audio", "available": False},
+            {"id": "gemini-3.8-flash", "name": "Gemini 3.8 Flash", "category": "ai", "available": False},
+            {"id": "gemini-4-neon", "name": "Gemini 4 Neon", "category": "ai", "available": False},
+            {"id": "fal-ai/workflow-utilities/auto-subtitle", "name": "Auto Subtitle", "category": "video", "available": False},
+            {"id": "ai-music-api/generate-voice", "name": "KIE Generate Voice", "category": "music", "available": False},
+            {"id": "ai-music-api/remove-fx", "name": "KIE Remove FX", "category": "music", "available": False},
+            {"id": "ai-music-api/speech", "name": "KIE Speech", "category": "music", "available": False},
+            {"id": "ai-music-api/extend", "name": "KIE Extend Music", "category": "music", "available": False},
+            {"id": "ai-music-api/sounds", "name": "KIE Sound Effects", "category": "music", "available": False},
+            {"id": "ai-music-api/generate-persona", "name": "KIE Generate Persona", "category": "music", "available": False},
+            {"id": "ai-music-api/timeStamped-lyrics", "name": "KIE Timestamped Lyrics", "category": "music", "available": False},
+            {"id": "ai-music-api/check-voice", "name": "KIE Check Voice", "category": "music", "available": False},
+            {"id": "ai-music-api/replace-section", "name": "KIE Replace Section", "category": "music", "available": False},
+            {"id": "ai-music-api/cover-generate", "name": "KIE Cover Generate", "category": "music", "available": False},
+            {"id": "ai-music-api/generate-lyrics", "name": "KIE Generate Lyrics", "category": "music", "available": False},
+            {"id": "ai-music-api/boost-music-style", "name": "KIE Boost Music Style", "category": "music", "available": False},
+            {"id": "ai-music-api/add-vocals", "name": "KIE Add Vocals", "category": "music", "available": False},
+            {"id": "ai-music-api/separate-vocals", "name": "KIE Separate Vocals", "category": "music", "available": False},
+            {"id": "ai-music-api/generate-midi-from-audio", "name": "KIE Generate MIDI", "category": "music", "available": False},
+            {"id": "ai-music-api/mashup", "name": "KIE Mashup", "category": "music", "available": False},
+            {"id": "ai-music-api/create-music-video", "name": "KIE Create Music Video", "category": "music", "available": False},
+            {"id": "ai-music-api/upload-and-extend-audio", "name": "KIE Upload and Extend Audio", "category": "music", "available": False},
+            {"id": "ai-music-api/upload-and-cover-audio", "name": "KIE Upload and Cover Audio", "category": "music", "available": False},
+            {"id": "ai-music-api/add-instrumental", "name": "KIE Add Instrumental", "category": "music", "available": False},
+            {"id": "ai-music-api/convert-to-wav-format", "name": "KIE Convert to WAV", "category": "music", "available": False},
+            {"id": "ai-music-api/validation-phrase", "name": "KIE Validation Phrase", "category": "music", "available": False},
+            {"id": "ai-music-api/regenerate-phrase", "name": "KIE Regenerate Phrase", "category": "music", "available": False},
         ],
     }
 
@@ -736,7 +840,56 @@ def list_pricing():
             {"category": "audio", "model": "bytedance/seed-audio-1-5-text-to-audio", "unit": "per_second", "rates": {"any": 0.4275}},
             {"category": "audio", "model": "bytedance/seed-audio-1-5-video-to-audio", "unit": "per_second", "rates": {"any": 2.565}},
             {"category": "audio", "model": "bytedance/seed-audio-1-5-video-dubbing", "unit": "per_second", "rates": {"any": 1.71}},
-            {"category": "audio", "model": "bytedance/seed-audio-1-5-audio-separation", "unit": "per_minute_per_track", "rates": {"any": 8.55}},
+            {"category": "audio", "model": "bytedance/seed-audio-1-5-audio-separation", "unit": "per_minute_per_track", "rates": {"any": 6.42}},
+            {"category": "image", "model": "nano-banana-pro", "unit": "per_image", "generation_enabled": False, "rates": {"1K": 12.83, "2K": 12.83, "4K": 17.10}},
+            {"category": "image", "model": "nano-banana-3-layer-decomposition", "unit": "per_image", "generation_enabled": False, "rates": {"1K": 3.80, "2K": 5.70, "4K": 8.55, "8K": 17.10}},
+            {"category": "image", "model": "nano-banana-3-upscale", "unit": "per_image", "generation_enabled": False, "rates": {"1K": 3.80, "2K": 5.70, "4K": 8.55, "8K": 17.10}},
+            {"category": "image", "model": "nano-banana-3-segment", "unit": "per_image", "generation_enabled": False, "rates": {"1K": 3.80, "2K": 5.70, "4K": 8.55, "8K": 17.10}},
+            {"category": "image", "model": "kling-4-0/image", "unit": "per_image", "generation_enabled": False, "rates": {"2K": 10.74, "4K": 16.15, "8K": 26.89}, "reference_image_rate": 0.48},
+            {"category": "image", "model": "kling-4-0/long-image", "unit": "per_image", "generation_enabled": False, "rates": {"webpage_1K": 94.05, "webpage_2K": 102.13, "product_short_1K": 40.38, "product_short_2K": 48.45, "product_medium_1K": 80.28, "product_medium_2K": 94.05, "product_long_1K": 133.95, "product_long_2K": 147.25}},
+            {"category": "image", "model": "black-forest-labs/flux-1.1-pro", "unit": "per_image", "generation_enabled": False, "rates": {"any": 5.70}},
+            {"category": "video", "model": "bytedance/seedance-2.6/flash/text-to-video", "unit": "per_second", "generation_enabled": False, "rates": {"720p": 28.93, "1080p": 58.17}},
+            {"category": "video", "model": "bytedance/seedance-2.6/reference-to-video", "unit": "per_second", "generation_enabled": False, "rates": {"720p": 71.93, "1080p": 177.39, "4K": 287.71}},
+            {"category": "video", "model": "kling/v4.5-preview/text-to-video", "unit": "per_second", "generation_enabled": False, "rates": {"480p_draft": 9.00, "1080p": 35.00}},
+            {"category": "video", "model": "kling/v4.5-preview/draft-to-video", "unit": "per_second", "generation_enabled": False, "rates": {"1080p_conversion": 41.99}},
+            {"category": "video", "model": "ltx/2-5-fast-image-to-video", "unit": "per_second", "generation_enabled": False, "rates": {"1080p": 41.99}},
+            {"category": "video", "model": "ltx/2-5-fast-audio-to-video", "unit": "per_second", "generation_enabled": False, "rates": {"720p": 10.26, "1080p": 14.82, "1440p": 21.66}},
+            {"category": "video", "model": "ltx/2-5-pro-text-to-video", "unit": "per_second", "generation_enabled": False, "rates": {"720p": 13.68, "1080p": 19.38}},
+            {"category": "video", "model": "ltx/2-5-pro-image-to-video", "unit": "per_second", "generation_enabled": False, "rates": {"720p": 13.68, "1080p": 19.38}},
+            {"category": "video", "model": "meta/muse-video-2/image-to-video", "unit": "per_second", "generation_enabled": False, "rates": {"720p": 11.40}},
+            {"category": "video", "model": "meta/muse-video-2/video-to-video", "unit": "per_second", "generation_enabled": False, "rate_note": "Supplied duration examples range ₹114–₹684"},
+            {"category": "video", "model": "meta/muse-video-2/continue-video", "unit": "per_second", "generation_enabled": False, "rate_note": "Supplied duration examples range ₹102.60–₹684"},
+            {"category": "video", "model": "wavespeedai/wan-2.1-i2v-720p", "unit": "per_second", "generation_enabled": False, "rates": {"720p": 35.625}},
+            {"category": "video", "model": "wavespeedai/wan-2.1-i2v-480p", "unit": "per_second", "generation_enabled": False, "rates": {"480p": 12.825}},
+            {"category": "audio", "model": "google/gemini-3-8-flash-tts", "unit": "estimated_per_minute", "generation_enabled": False, "rates": {"audio_minute": 1.80}, "rate_note": "Approximate usage-token estimate; input tokens extra"},
+            {"category": "audio", "model": "google/gemini-3-8-flash-lite-tts", "unit": "estimated_per_minute", "generation_enabled": False, "rates": {"audio_minute": 1.20}, "rate_note": "Approximate usage-token estimate; input tokens extra"},
+            {"category": "audio", "model": "gemini-live-1", "unit": "per_minute", "generation_enabled": False, "rates": {"audio": 5.00, "audio_video": 8.00}},
+            {"category": "ai", "model": "gemini-3.8-flash", "unit": "per_million_tokens", "generation_enabled": False, "rates": {"input": 285.00, "output": 1425.00}},
+            {"category": "ai", "model": "gemini-4-neon", "unit": "per_1k_tokens", "generation_enabled": False, "rates": {"input": 1.00, "output": 3.00}},
+            {"category": "video", "model": "fal-ai/workflow-utilities/auto-subtitle", "unit": "per_second", "generation_enabled": False, "rates": {"any": 0.071}},
+            {"category": "music", "model": "ai-music-api/generate-voice", "unit": "per_request", "generation_enabled": False, "rates": {"normal": 8.55, "max": 17.10}},
+            {"category": "music", "model": "ai-music-api/remove-fx", "unit": "per_request", "generation_enabled": False, "rates": {"normal": 8.55, "max": 17.10}, "rate_note": "As listed in supplied notes"},
+            {"category": "music", "model": "ai-music-api/speech", "unit": "per_request", "generation_enabled": False, "rates": {"any": 8.55}},
+            {"category": "music", "model": "ai-music-api/extend", "unit": "per_request", "generation_enabled": False, "rates": {"normal": 8.55, "max": 17.10}},
+            {"category": "music", "model": "ai-music-api/sounds", "unit": "per_request", "generation_enabled": False, "rates": {"any": 1.78}},
+            {"category": "music", "model": "ai-music-api/generate-persona", "unit": "per_request", "generation_enabled": False, "rates": {"any": 0.00}},
+            {"category": "music", "model": "ai-music-api/timeStamped-lyrics", "unit": "per_request", "generation_enabled": False, "rates": {"any": 0.36}},
+            {"category": "music", "model": "ai-music-api/check-voice", "unit": "per_request", "generation_enabled": False, "rates": {"any": 0.00}},
+            {"category": "music", "model": "ai-music-api/replace-section", "unit": "per_request", "generation_enabled": False, "rates": {"normal": 3.56, "max": 7.13}},
+            {"category": "music", "model": "ai-music-api/cover-generate", "unit": "per_request", "generation_enabled": False, "rates": {"any": 0.00}},
+            {"category": "music", "model": "ai-music-api/generate-lyrics", "unit": "per_request", "generation_enabled": False, "rates": {"any": 1.00}},
+            {"category": "music", "model": "ai-music-api/boost-music-style", "unit": "per_request", "generation_enabled": False, "rates": {"any": 1.00}},
+            {"category": "music", "model": "ai-music-api/add-vocals", "unit": "per_request", "generation_enabled": False, "rates": {"normal": 8.55, "max": 17.10}},
+            {"category": "music", "model": "ai-music-api/separate-vocals", "unit": "per_request", "generation_enabled": False, "rates": {"vocal": 7.13, "advanced_split": 14.25, "multi_stem": 35.63}},
+            {"category": "music", "model": "ai-music-api/generate-midi-from-audio", "unit": "per_request", "generation_enabled": False, "rates": {"any": 0.00}},
+            {"category": "music", "model": "ai-music-api/mashup", "unit": "per_request", "generation_enabled": False, "rates": {"normal": 8.55, "max": 17.10}},
+            {"category": "music", "model": "ai-music-api/create-music-video", "unit": "per_request", "generation_enabled": False, "rates": {"any": 1.43}},
+            {"category": "music", "model": "ai-music-api/upload-and-extend-audio", "unit": "per_request", "generation_enabled": False, "rates": {"normal": 8.55, "max": 17.10}},
+            {"category": "music", "model": "ai-music-api/upload-and-cover-audio", "unit": "per_request", "generation_enabled": False, "rates": {"normal": 8.55, "max": 17.10}},
+            {"category": "music", "model": "ai-music-api/add-instrumental", "unit": "per_request", "generation_enabled": False, "rates": {"normal": 8.55, "max": 17.10}},
+            {"category": "music", "model": "ai-music-api/convert-to-wav-format", "unit": "per_request", "generation_enabled": False, "rates": {"any": 1.00}},
+            {"category": "music", "model": "ai-music-api/validation-phrase", "unit": "per_request", "generation_enabled": False, "rates": {"any": 0.00}},
+            {"category": "music", "model": "ai-music-api/regenerate-phrase", "unit": "per_request", "generation_enabled": False, "rates": {"any": 0.00}},
         ],
     }
 
@@ -1094,10 +1247,10 @@ async def chat_endpoint(
     if not prompt:
         raise HTTPException(status_code=400, detail="Please enter a message.")
 
-    if len(prompt) > 1000000:
+    if len(prompt) > 100000:
         raise HTTPException(
             status_code=400,
-            detail="Message is too long. Maximum 1000000 characters.",
+            detail="Message is too long. Maximum 100000 characters.",
         )
 
     if language not in SUPPORTED_CHAT_LANGUAGES:
@@ -1177,7 +1330,7 @@ async def chat_endpoint(
                 .eq("conversation_id", current_conversation_id)
                 .eq("user_email", verified_email)
                 .order("created_at", desc=True)
-                .limit(24)
+                .limit(12)
                 .execute()
             )
 
@@ -1186,30 +1339,59 @@ async def chat_endpoint(
             asyncio.to_thread(_fetch_history),
         )
 
-        memory_text = (
+        raw_memory_text = (
             memory_result.data[0].get("memory_text", "")
             if memory_result.data
             else ""
         )
 
-    
-        # Website dropdown language must not control AI replies.
-        # Remove any old saved language preference from AI context.
+        locked_language = extract_locked_language(raw_memory_text)
+        language_override = detect_language_override(
+            prompt, locked_language or language
+        )
+        if locked_language:
+            active_language = language_override
+        else:
+            active_language = (
+                language_override
+                if language_override != language
+                else detect_script_language(prompt) or "English"
+            )
+
+        if active_language not in SUPPORTED_CHAT_LANGUAGES:
+            active_language = language
+
+        if locked_language != active_language:
+            raw_memory_text = upsert_language_in_memory(
+                raw_memory_text, active_language
+            )
+            await asyncio.to_thread(
+                lambda: db.table("user_memories")
+                .upsert(
+                    {
+                        "user_email": verified_email,
+                        "memory_text": raw_memory_text,
+                        "updated_at": datetime.now(timezone.utc).isoformat(),
+                    }
+                )
+                .execute()
+            )
+
         memory_text = re.sub(
             r"(?im)^Preferred Language:\s*[^\r\n]*\r?\n?",
             "",
-            memory_text or "",
+            raw_memory_text or "",
         ).strip()
 
         history = list(reversed(history_result.data or []))
         history_text = "\n".join(
             f"{'User' if item.get('role') == 'user' else 'Assistant'}: "
-            f"{str(item.get('content', ''))[:2000]}"
+            f"{str(item.get('content', ''))[:1200]}"
             for item in history
         )
 
         context_payload = (
-            f"Saved user memory:\n{memory_text[:24000]}\n\n"
+            f"Saved user memory:\n{memory_text[:16000]}\n\n"
             f"Recent conversation:\n{history_text}\n\n"
             f"Current user message:\n{prompt}"
         )
@@ -1245,40 +1427,10 @@ async def chat_endpoint(
             model=selected_model,
             contents=contents,
             config=types.GenerateContentConfig(
-                system_instruction=(
-                    "You are KPS POINT AI, a multilingual AI assistant.\n\n"
-                    "CRITICAL REPLY LANGUAGE RULES:\n"
-                    "1. Website language dropdown is ONLY for website UI. "
-                    "It must NEVER determine your reply language.\n"
-                    "2. Ignore saved language preferences and previous "
-                    "conversation language when selecting reply language.\n"
-                    "3. Identify the language of the CURRENT user message "
-                    "and reply in that language.\n"
-                    "4. If the user explicitly requests a different language, "
-                    "follow that request.\n\n"
-                    "MALAYALAM AND MANGLISH:\n"
-                    "5. Understand Malayalam written using English letters "
-                    "(Manglish) as Malayalam.\n"
-                    "6. Reply to Manglish in proper Malayalam script.\n"
-                    "7. Example: 'sukhamano' means 'സുഖമാണോ'. "
-                    "Reply in Malayalam script.\n"
-                    "8. Example: 'entha vishesham' means 'എന്താ വിശേഷം'.\n"
-                    "9. Never use Manglish unless explicitly requested.\n\n"
-                    "OTHER LANGUAGES:\n"
-                    "10. English message: reply in English.\n"
-                    "11. Hindi message: reply in Hindi.\n"
-                    "12. Arabic message: reply in Arabic.\n"
-                    "13. Urdu message: reply in Urdu.\n"
-                    "14. Apply the same rule to other languages.\n\n"
-                    "CONTEXT:\n"
-                    "15. Use conversation history and memory only to "
-                    "understand the question, not to choose reply language.\n"
-                    "16. Do not unnecessarily mix languages.\n"
-                    "17. Keep code, technical terms, URLs and brand names "
-                    "in their original form when appropriate.\n"
-                    "18. Answer the user's actual question helpfully.\n"
+                system_instruction=build_sticky_language_instruction(
+                    active_language
                 ),
-                temperature=0.5,
+                temperature=0.3,
             ),
         )
 
@@ -1351,7 +1503,7 @@ async def chat_endpoint(
         background_tasks.add_task(
             update_user_memory_background,
             verified_email,
-            memory_text,
+            raw_memory_text,
             prompt,
             reply,
             selected_model,
@@ -1360,7 +1512,7 @@ async def chat_endpoint(
         return {
             "success": True,
             "reply": reply,
-            "language": language,
+            "language": active_language,
             "model": selected_model,
             "conversation_id": current_conversation_id,
             "remaining_credits": remaining,
@@ -1831,7 +1983,7 @@ async def generate_audio(
             "audio_url": req.source_url,
             "output_format": "mp3",
         }
-        charge = money(req.duration_seconds * req.track_count * 8.55 / 60)
+        charge = money(req.duration_seconds * req.track_count * 6.42 / 60)
     else:
         raise HTTPException(status_code=400, detail="Unsupported audio model")
 
