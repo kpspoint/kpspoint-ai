@@ -61,6 +61,71 @@ RECHARGE_PRICE_INR = 100
 RECHARGE_CREDITS_ADDED = 100
 MIN_RECHARGE_INR = 100
 
+
+# ==================================================
+# KPS POINT AI - MODEL PRICING & CREDIT MAPPING (INR)
+# ==================================================
+
+IMAGE_MODEL_PRICING = {
+    "nano-banana-pro": {"1k": 17.10, "2k": 17.10, "4k": 22.80},
+    "google/nano-banana-edit": 3.80,
+    "nano-banana-3": {"1k": 3.80, "2k": 5.70, "4k": 8.55, "8k": 17.10},
+    "nano-banana-3-layer-decomposition": {"1k": 3.80, "2k": 5.70, "4k": 8.55, "8k": 17.10},
+    "nano-banana-3-upscale": {"1k": 3.80, "2k": 5.70, "4k": 8.55, "8k": 17.10},
+    "nano-banana-3-segment": {"1k": 3.80, "2k": 5.70, "4k": 8.55, "8k": 17.10},
+    "openai/gpt-image-2.6": 15.00,
+}
+
+VIDEO_MODEL_PRICING = {
+    "bytedance/seedance-2-6-flash": {
+        "with_video": {"720p": 38.48, "1080p": 95.48, "4k": 157.23},
+        "without_video": {"720p": 63.18, "1080p": 159.13, "4k": 253.65},
+    },
+    "pixverse-v7": {
+        "480p": {"5s": 25.00, "10s": 50.00},
+        "720p": {"5s": 45.00, "10s": 90.00},
+        "1080p": {"5s": 85.00, "10s": 170.00},
+    },
+    "kling-4.5-preview": {
+        "480p": {"5s": 47.03, "10s": 94.06},
+        "1080p": {"5s": 175.28, "10s": 350.56},
+    },
+    "meta/muse-video-2": {
+        "5s": 64.00,
+        "10s": 127.00,
+        "30s": 380.00,
+    },
+    "wavespeedai/wan-2.1": {
+        "720p": {"5s": 178.13, "10s": 356.25},
+
+        # --------------------------------------------------
+# COST CALCULATION HELPER FUNCTIONS
+# --------------------------------------------------
+def calculate_video_cost(model_name: str, resolution: str, duration_sec: int, has_video_input: bool = False) -> float:
+    """Calculates the cost in INR for video generation based on model and parameters."""
+    if model_name not in VIDEO_MODEL_PRICING:
+        return 50.00 # Default fallback cost
+    
+    model_pricing = VIDEO_MODEL_PRICING[model_name]
+    
+    # For Seedance 2.6 Flash
+    if model_name == "bytedance/seedance-2-6-flash":
+        mode = "with_video" if has_video_input else "without_video"
+        rate_per_sec = model_pricing.get(mode, {}).get(resolution, 50.00)
+        return rate_per_sec * duration_sec
+        
+    # For other standard video models
+    if resolution in model_pricing:
+        res_pricing = model_pricing[resolution]
+        if isinstance(res_pricing, dict):
+            key = f"{duration_sec}s"
+            return res_pricing.get(key, 50.00)
+        return float(res_pricing)
+        
+    return 50.00
+    }
+}
+
 # ==================================================
 # EMAIL CONFIG
 # ==================================================
@@ -1560,7 +1625,6 @@ VIDEO_MODEL_PRICES = {
     },
 
     # fal.ai prices: API USD cost converted to INR
-    # Existing image pricing uses 50% markup.
     "muse-video-2": {
         "provider": "fal",
         "model_id": "meta/muse-video-2/text-to-video",
