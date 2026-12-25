@@ -135,6 +135,48 @@ const dynamicQrUrl = rechargeUpiLink
     return "English";
   });
 
+    const [modelsList, setModelsList] = useState<any[]>([]);
+  const [pricingList, setPricingList] = useState<any[]>([]);
+  const [loadingModels, setLoadingModels] = useState(false);
+
+  // Chat state
+  const [prompt, setPrompt] = useState("");
+  const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
+  const [chatLoading, setChatLoading] = useState(false);
+  const [attachedFile, setAttachedFile] = useState<File | null>(null);
+  const [isListening, setIsListening] = useState(false);
+  const [copiedIndex, setCopiedIndex] = useState<number | null>(null);
+
+  // 👉 മോഡലുകളും പ്രൈസും ബാക്ക്‌എൻഡിൽ നിന്ന് ഫെച്ച് ചെയ്യാനുള്ള useEffect ഇവിടെ ചേർക്കുക:
+  useEffect(() => {
+    async function fetchModelsAndPricing() {
+      setLoadingModels(true);
+      try {
+        const [modelsRes, pricingRes] = await Promise.all([
+          fetch(`${API_URL}/models`).catch(() => null),
+          fetch(`${API_URL}/pricing`).catch(() => null),
+        ]);
+
+        if (modelsRes && modelsRes.ok) {
+          const mData = await modelsRes.json();
+          setModelsList(Array.isArray(mData) ? mData : mData.models || []);
+        }
+
+        if (pricingRes && pricingRes.ok) {
+          const pData = await pricingRes.json();
+          setPricingList(Array.isArray(pData) ? pData : pData.pricing || []);
+        }
+      } catch (err) {
+        console.error("Error fetching models/pricing:", err);
+      } finally {
+        setLoadingModels(false);
+      }
+    }
+
+    fetchModelsAndPricing();
+  }, []);
+
+
   const [credits, setCredits] = useState<number | null>(null);
 
   // Chat state
