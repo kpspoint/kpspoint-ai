@@ -133,39 +133,6 @@ export default function Home() {
     return "English";
   });
 
-  const [modelsList, setModelsList] = useState<any[]>([]);
-  const [pricingList, setPricingList] = useState<any[]>([]);
-  const [loadingModels, setLoadingModels] = useState(false);
-
-  // Fetch models and pricing from backend
-  useEffect(() => {
-    async function fetchModelsAndPricing() {
-      setLoadingModels(true);
-      try {
-        const [modelsRes, pricingRes] = await Promise.all([
-          fetch(`${API_URL}/models`).catch(() => null),
-          fetch(`${API_URL}/pricing`).catch(() => null),
-        ]);
-
-        if (modelsRes && modelsRes.ok) {
-          const mData = await modelsRes.json();
-          setModelsList(Array.isArray(mData) ? mData : mData.models || []);
-        }
-
-        if (pricingRes && pricingRes.ok) {
-          const pData = await pricingRes.json();
-          setPricingList(Array.isArray(pData) ? pData : pData.pricing || []);
-        }
-      } catch (err) {
-        console.error("Error fetching models/pricing:", err);
-      } finally {
-        setLoadingModels(false);
-      }
-    }
-
-    fetchModelsAndPricing();
-  }, []);
-
   const [credits, setCredits] = useState<number | null>(null);
 
   // Chat state
@@ -196,15 +163,20 @@ export default function Home() {
   const [videoResolution, setVideoResolution] = useState("720p");
   const [videoAspectRatio, setVideoAspectRatio] = useState("16:9");
   const [videoGenerateAudio, setVideoGenerateAudio] = useState(true);
+  const [videoReferenceUrl, setVideoReferenceUrl] = useState("");
 
   const [generatedVideo, setGeneratedVideo] = useState("");
   const [generatingVideo, setGeneratingVideo] = useState(false);
 
   // Music Studio state
   const [musicPrompt, setMusicPrompt] = useState("");
-  const [musicModel, setMusicModel] = useState("suno-v3");
+  const [musicModel, setMusicModel] = useState("ai-music-api/generate");
   const [generatingMusic, setGeneratingMusic] = useState(false);
   const [generatedMusic, setGeneratedMusic] = useState("");
+  const [audioSourceUrl, setAudioSourceUrl] = useState("");
+  const [audioDurationSeconds, setAudioDurationSeconds] = useState("30");
+  const [audioTrackCount, setAudioTrackCount] = useState("2");
+  const [audioTargetLanguage, setAudioTargetLanguage] = useState("en");
 
   // Feedback
   const [error, setError] = useState("");
@@ -1064,6 +1036,7 @@ export default function Home() {
           resolution: videoResolution,
           aspect_ratio: videoAspectRatio,
           generate_audio: videoGenerateAudio,
+          video_url: videoReferenceUrl.trim() || null,
         }),
       });
 
@@ -1096,7 +1069,12 @@ export default function Home() {
   };
 
   const handleGenerateMusic = async () => {
-    if (!musicPrompt.trim() || generatingMusic) return;
+    const needsPrompt = [
+      "ai-music-api/generate",
+      "bytedance/seed-audio-1-5-text-to-audio",
+      "bytedance/seed-audio-1-5-video-to-audio",
+    ].includes(musicModel);
+    if ((needsPrompt && !musicPrompt.trim()) || generatingMusic) return;
 
     if (!user?.email) {
       openLoginModal();
@@ -1118,18 +1096,34 @@ export default function Home() {
         throw new Error("Session expired. Please login again.");
       }
 
-      const response = await fetch(`${API_URL}/generate-music`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${session.access_token}`,
-        },
-        body: JSON.stringify({
-          email: user.email,
-          prompt: musicPrompt.trim(),
-          model: musicModel,
-        }),
-      });
+      const isMusicGeneration = musicModel === "ai-music-api/generate";
+      const response = await fetch(
+        `${API_URL}/${isMusicGeneration ? "generate-music" : "generate-audio"}`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${session.access_token}`,
+          },
+          body: JSON.stringify(
+            isMusicGeneration
+              ? {
+                  email: user.email,
+                  prompt: musicPrompt.trim(),
+                  model: "V6",
+                }
+              : {
+                  email: user.email,
+                  prompt: musicPrompt.trim(),
+                  model: musicModel,
+                  source_url: audioSourceUrl.trim() || null,
+                  duration_seconds: Number(audioDurationSeconds),
+                  track_count: Number(audioTrackCount),
+                  target_language: audioTargetLanguage,
+                }
+          ),
+        }
+      );
 
       const data = await response.json().catch(() => ({}));
 
@@ -1137,7 +1131,7 @@ export default function Home() {
         throw new Error(data.detail || "Music generation failed.");
       }
 
-      const musicUrl = data.music_url || data.url;
+      const musicUrl = data.audio_url || data.music_url || data.url;
       if (!musicUrl) {
         throw new Error("Music URL was not returned by the API.");
       }
@@ -1155,6 +1149,38 @@ export default function Home() {
       setGeneratingMusic(false);
     }
   };
+
+  const videoRateByModel: Record<string, Record<string, number>> = {
+    "seedance-2-6-flash": {
+      "720p": videoReferenceUrl ? 38.48 : 63.18,
+      "1080p": videoReferenceUrl ? 95.48 : 159.13,
+      "4k": videoReferenceUrl ? 157.23 : 253.65,
+    },
+    "pixverse-v7": { "480p": 7, "720p": 14, "1080p": 27, "2k": 51 },
+    "kling-4-5-preview": { "480p": 8.42, "1080p": 31.5 },
+    "muse-video-2": { "720p": 15.2 },
+    "h3-max": { "480P": 9.5, "768P": 15.2, "1080P": 30.4 },
+  };
+  const videoRate =
+    videoRateByModel[videoModel]?.[videoResolution] ??
+    videoRateByModel[videoModel]?.[videoResolution.toLowerCase()] ??
+    0;
+  const estimatedVideoCharge = (Number(videoDuration) * videoRate).toFixed(2);
+  const estimatedAudioCharge =
+    musicModel === "ai-music-api/generate"
+      ? "8.55"
+      : musicModel === "bytedance/seed-audio-1-5-text-to-audio"
+        ? (Number(audioDurationSeconds) * 0.4275).toFixed(2)
+        : musicModel === "bytedance/seed-audio-1-5-video-to-audio"
+          ? (Number(audioDurationSeconds) * 2.565).toFixed(2)
+          : musicModel === "bytedance/seed-audio-1-5-video-dubbing"
+            ? (Number(audioDurationSeconds) * 1.71).toFixed(2)
+            : (
+                (Number(audioDurationSeconds) *
+                  Number(audioTrackCount) *
+                  8.55) /
+                60
+              ).toFixed(2);
 
   if (checkingSession) {
     return (
@@ -1938,6 +1964,16 @@ export default function Home() {
                     className={`w-full rounded-xl border p-4 ${ui.input}`}
                   />
 
+                  {videoModel === "seedance-2-6-flash" && (
+                    <input
+                      type="url"
+                      value={videoReferenceUrl}
+                      onChange={(e) => setVideoReferenceUrl(e.target.value)}
+                      placeholder="Optional public HTTPS reference video URL"
+                      className={`w-full rounded-xl border p-3 text-sm ${ui.input}`}
+                    />
+                  )}
+
                   <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                     <div>
                       <label className="mb-2 block text-sm font-medium">
@@ -1948,42 +1984,19 @@ export default function Home() {
                         onChange={(e) => {
                           const nextModel = e.target.value;
                           setVideoModel(nextModel);
+                          setVideoDuration(nextModel === "pixverse-v7" ? "10" : "5");
                           if (nextModel === "h3-max") setVideoResolution("768P");
                           else if (nextModel === "kling-4-5-preview") setVideoResolution("1080p");
+                          else if (nextModel === "pixverse-v7") setVideoResolution("720p");
                           else setVideoResolution("720p");
                         }}
                         className={`w-full rounded-xl border p-3 ${ui.input}`}
                       >
-                        {loadingModels ? (
-                          <option>Loading models...</option>
-                        ) : modelsList.filter(
-                            (m) =>
-                              m.category === "video" || m.type === "video"
-                          ).length > 0 ? (
-                          modelsList
-                            .filter(
-                              (m) =>
-                                m.category === "video" || m.type === "video"
-                            )
-                            .map((m) => (
-                              <option key={m.id || m.name} value={m.id || m.name}>
-                                {m.name || m.id} ({m.price || 5} Credits)
-                              </option>
-                            ))
-                        ) : (
-                          <>
-                            <option value="seedance-2-6-flash">
-                              Seedance 2.6 Flash
-                            </option>
-                            <option value="kling-4-5-preview">
-                              Kling 4.5 Preview
-                            </option>
-                            <option value="muse-video-2">
-                              Meta Muse Video 2
-                            </option>
-                            <option value="h3-max">MiniMax H3 Max</option>
-                          </>
-                        )}
+                        <option value="seedance-2-6-flash">Seedance 2.6 Flash</option>
+                        <option value="pixverse-v7">PixVerse V7</option>
+                        <option value="kling-4-5-preview">Kling 4.5 Preview</option>
+                        <option value="muse-video-2">Meta Muse Video 2</option>
+                        <option value="h3-max">MiniMax H3 Max</option>
                       </select>
                     </div>
 
@@ -1993,8 +2006,8 @@ export default function Home() {
                       </label>
                       <input
                         type="number"
-                        min={1}
-                        max={30}
+                        min={videoModel === "pixverse-v7" ? 3 : videoModel === "kling-4-5-preview" ? 3 : 4}
+                        max={videoModel === "pixverse-v7" ? 60 : videoModel === "kling-4-5-preview" ? 45 : videoModel === "h3-max" ? 15 : 30}
                         value={videoDuration}
                         onChange={(e) => setVideoDuration(e.target.value)}
                         className={`w-full rounded-xl border p-3 ${ui.input}`}
@@ -2021,10 +2034,22 @@ export default function Home() {
                             <option value="480p">480p</option>
                             <option value="1080p">1080p</option>
                           </>
-                        ) : (
+                        ) : videoModel === "pixverse-v7" ? (
+                          <>
+                            <option value="480p">480p</option>
+                            <option value="720p">720p</option>
+                            <option value="1080p">1080p</option>
+                            <option value="2k">2K</option>
+                          </>
+                        ) : videoModel === "seedance-2-6-flash" ? (
                           <>
                             <option value="720p">720p</option>
                             <option value="1080p">1080p</option>
+                            <option value="4k">4K</option>
+                          </>
+                        ) : (
+                          <>
+                            <option value="720p">720p</option>
                           </>
                         )}
                       </select>
@@ -2064,10 +2089,11 @@ export default function Home() {
                     <h3 className="mb-3 text-sm font-bold">Video model rates</h3>
                     <div className="grid grid-cols-1 gap-2 text-xs sm:grid-cols-2">
                       {[
-                        ["Seedance 2.6 Flash", "720p ₹16/sec • 1080p ₹33/sec"],
+                        ["Seedance 2.6 Flash", "No reference: 720p ₹63.18/sec • 1080p ₹159.13/sec • 4K ₹253.65/sec. With reference video: ₹38.48/₹95.48/₹157.23 per sec."],
+                        ["PixVerse V7", "480p ₹7/sec • 720p ₹14/sec • 1080p ₹27/sec • 2K ₹51/sec"],
                         ["Kling 4.5 Preview", "480p ₹8.42/sec • 1080p ₹31.50/sec"],
-                        ["Muse Video 2", "720p ₹11.40/sec"],
-                        ["MiniMax H3 Max", "480P ₹7.13/sec • 768P ₹11.40/sec • 1080P ₹22.80/sec"],
+                        ["Muse Video 2", "720p ₹15.20/sec"],
+                        ["MiniMax H3 Max", "480P ₹9.50/sec • 768P ₹15.20/sec • 1080P ₹30.40/sec"],
                       ].map(([name, rate]) => (
                         <div key={name} className="rounded-lg border border-white/10 p-3">
                           <span className="block font-semibold">{name}</span>
@@ -2075,6 +2101,9 @@ export default function Home() {
                         </div>
                       ))}
                     </div>
+                    <p className="mt-3 text-sm font-semibold">
+                      Estimated customer charge: ₹{estimatedVideoCharge}
+                    </p>
                   </div>
 
                   <button
@@ -2116,38 +2145,100 @@ export default function Home() {
                     </div>
                   </div>
 
-                  <textarea
-                    rows={4}
-                    value={musicPrompt}
-                    onChange={(e) => setMusicPrompt(e.target.value)}
-                    placeholder="Describe the song or background music you want to generate (e.g., Chill lo-fi hip hop beat with acoustic guitar)..."
-                    className={`w-full rounded-xl border p-4 ${ui.input}`}
-                  />
-
                   <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                     <div>
                       <label className="mb-2 block text-sm font-medium">
-                        Music Model
+                        Music / Audio tool
                       </label>
                       <select
                         value={musicModel}
                         onChange={(e) => setMusicModel(e.target.value)}
                         className={`w-full rounded-xl border p-3 ${ui.input}`}
                       >
-                        <option value="suno-v3">Suno AI v3</option>
-                        <option value="suno-v3.5">Suno AI v3.5</option>
-                        <option value="udio-1">Udio v1</option>
+                        <option value="ai-music-api/generate">KIE Music V6 — generate</option>
+                        <option value="bytedance/seed-audio-1-5-text-to-audio">Seed Audio — text to audio</option>
+                        <option value="bytedance/seed-audio-1-5-video-to-audio">Seed Audio — video to audio</option>
+                        <option value="bytedance/seed-audio-1-5-video-dubbing">Seed Audio — video dubbing</option>
+                        <option value="bytedance/seed-audio-1-5-audio-separation">Seed Audio — separation</option>
                       </select>
                     </div>
                   </div>
 
+                  {musicModel !== "bytedance/seed-audio-1-5-audio-separation" &&
+                    musicModel !== "bytedance/seed-audio-1-5-video-dubbing" && (
+                      <textarea
+                        rows={4}
+                        value={musicPrompt}
+                        onChange={(e) => setMusicPrompt(e.target.value)}
+                        placeholder="Describe the music or audio you want to generate..."
+                        className={`w-full rounded-xl border p-4 ${ui.input}`}
+                      />
+                    )}
+
+                  {(musicModel === "bytedance/seed-audio-1-5-video-to-audio" ||
+                    musicModel === "bytedance/seed-audio-1-5-video-dubbing" ||
+                    musicModel === "bytedance/seed-audio-1-5-audio-separation") && (
+                    <input
+                      type="url"
+                      value={audioSourceUrl}
+                      onChange={(e) => setAudioSourceUrl(e.target.value)}
+                      placeholder={
+                        musicModel === "bytedance/seed-audio-1-5-audio-separation"
+                          ? "Public HTTPS audio file URL"
+                          : "Public HTTPS video file URL"
+                      }
+                      className={`w-full rounded-xl border p-3 text-sm ${ui.input}`}
+                    />
+                  )}
+
+                  {musicModel !== "ai-music-api/generate" && (
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                      <div>
+                        <label className="mb-2 block text-sm font-medium">Duration (seconds)</label>
+                        <input
+                          type="number"
+                          min={1}
+                          max={600}
+                          value={audioDurationSeconds}
+                          onChange={(e) => setAudioDurationSeconds(e.target.value)}
+                          className={`w-full rounded-xl border p-3 ${ui.input}`}
+                        />
+                      </div>
+                      {musicModel === "bytedance/seed-audio-1-5-audio-separation" ? (
+                        <div>
+                          <label className="mb-2 block text-sm font-medium">Expected output tracks</label>
+                          <input
+                            type="number"
+                            min={1}
+                            max={8}
+                            value={audioTrackCount}
+                            onChange={(e) => setAudioTrackCount(e.target.value)}
+                            className={`w-full rounded-xl border p-3 ${ui.input}`}
+                          />
+                        </div>
+                      ) : musicModel === "bytedance/seed-audio-1-5-video-dubbing" ? (
+                        <div>
+                          <label className="mb-2 block text-sm font-medium">Target language code</label>
+                          <input
+                            value={audioTargetLanguage}
+                            onChange={(e) => setAudioTargetLanguage(e.target.value)}
+                            placeholder="e.g. en, ml, hi"
+                            className={`w-full rounded-xl border p-3 ${ui.input}`}
+                          />
+                        </div>
+                      ) : null}
+                    </div>
+                  )}
+
                   <div className={`rounded-xl border p-4 ${ui.surface}`}>
-                    <h3 className="mb-3 text-sm font-bold">Music & audio model rates</h3>
-                    <div className="grid grid-cols-1 gap-2 text-xs sm:grid-cols-3">
+                    <h3 className="mb-3 text-sm font-bold">Customer rates</h3>
+                    <div className="grid grid-cols-1 gap-2 text-xs sm:grid-cols-2">
                       {[
-                        ["Suno AI v3", "Pricing unavailable"],
-                        ["Suno AI v3.5", "Pricing unavailable"],
-                        ["Udio v1", "Pricing unavailable"],
+                        ["KIE Music V6", "₹8.55 / generation"],
+                        ["Text to Audio", "₹25.65 / minute"],
+                        ["Video to Audio", "₹153.90 / minute"],
+                        ["Video Dubbing", "₹102.60 / minute"],
+                        ["Audio Separation", "₹8.55 / output-track minute"],
                       ].map(([name, rate]) => (
                         <div key={name} className="rounded-lg border border-white/10 p-3">
                           <span className="block font-semibold">{name}</span>
@@ -2155,14 +2246,26 @@ export default function Home() {
                         </div>
                       ))}
                     </div>
+                    <p className="mt-3 text-sm font-semibold">Estimated charge: ₹{estimatedAudioCharge}</p>
+                    <p className={`mt-1 text-xs ${ui.muted}`}>
+                      Usage estimates use the duration and track count entered above.
+                    </p>
                   </div>
 
                   <button
                     onClick={handleGenerateMusic}
-                    disabled
+                    disabled={
+                      generatingMusic ||
+                      (musicModel !== "bytedance/seed-audio-1-5-audio-separation" &&
+                        musicModel !== "bytedance/seed-audio-1-5-video-dubbing" &&
+                        !musicPrompt.trim()) ||
+                      (musicModel !== "ai-music-api/generate" &&
+                        musicModel !== "bytedance/seed-audio-1-5-text-to-audio" &&
+                        !audioSourceUrl.trim())
+                    }
                     className={`w-full rounded-xl bg-gradient-to-r p-4 font-bold text-white disabled:opacity-50 ${ui.accentBtn}`}
                   >
-                    Music generation is not configured
+                    {generatingMusic ? "Generating audio..." : "Generate"}
                   </button>
 
                   {generatedMusic && (
