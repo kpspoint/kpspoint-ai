@@ -204,6 +204,30 @@ const estimateImageCharge = (
   return unitRate * imageCount + referenceCharge;
 };
 
+const videoModelOptions: { id: string; label: string }[] = [
+  { id: "seedance-2-6-flash", label: "Seedance 2.6 Flash" },
+  { id: "pixverse-v7", label: "PixVerse V7" },
+  { id: "kling-4-5-preview", label: "Kling 4.5 Preview" },
+  { id: "muse-video-2", label: "Meta Muse Video 2" },
+  { id: "h3-max", label: "MiniMax H3 Max" },
+  {
+    id: "ltx/2-5-fast-image-to-video",
+    label: "LTX 2.5 Fast Image-to-Video",
+  },
+  {
+    id: "ltx/2-5-fast-audio-to-video",
+    label: "LTX 2.5 Fast Audio-to-Video",
+  },
+  {
+    id: "ltx/2-5-pro-text-to-video",
+    label: "LTX 2.5 Pro Text-to-Video",
+  },
+  {
+    id: "ltx/2-5-pro-image-to-video",
+    label: "LTX 2.5 Pro Image-to-Video",
+  },
+];
+
 const getToolLabel = (name: string, t: any) => {
   if (name === "AI Chat") return t.chat;
   if (name === "Image Studio") return t.image;
@@ -338,6 +362,8 @@ export default function Home() {
   const [videoAspectRatio, setVideoAspectRatio] = useState("16:9");
   const [videoGenerateAudio, setVideoGenerateAudio] = useState(true);
   const [videoReferenceUrl, setVideoReferenceUrl] = useState("");
+  const [videoImageUrl, setVideoImageUrl] = useState("");
+  const [videoAudioUrl, setVideoAudioUrl] = useState("");
 
   const [generatedVideo, setGeneratedVideo] = useState("");
   const [generatingVideo, setGeneratingVideo] = useState(false);
@@ -1214,8 +1240,23 @@ export default function Home() {
     }
   };
 
+  const videoImageInputRequired = [
+    "ltx/2-5-fast-image-to-video",
+    "ltx/2-5-fast-audio-to-video",
+    "ltx/2-5-pro-image-to-video",
+  ].includes(videoModel);
+  const videoAudioInputRequired =
+    videoModel === "ltx/2-5-fast-audio-to-video";
+
   const handleGenerateVideo = async () => {
-    if (!videoPrompt.trim() || generatingVideo) return;
+    if (
+      !videoPrompt.trim() ||
+      generatingVideo ||
+      (videoImageInputRequired && !videoImageUrl.trim()) ||
+      (videoAudioInputRequired && !videoAudioUrl.trim())
+    ) {
+      return;
+    }
 
     if (!user?.email) {
       openLoginModal();
@@ -1251,7 +1292,16 @@ export default function Home() {
           resolution: videoResolution,
           aspect_ratio: videoAspectRatio,
           generate_audio: videoGenerateAudio,
-          video_url: videoReferenceUrl.trim() || null,
+          video_url:
+            videoModel === "seedance-2-6-flash"
+              ? videoReferenceUrl.trim() || null
+              : null,
+          image_url: videoImageInputRequired
+            ? videoImageUrl.trim() || null
+            : null,
+          audio_url: videoAudioInputRequired
+            ? videoAudioUrl.trim() || null
+            : null,
         }),
       });
 
@@ -1375,6 +1425,14 @@ export default function Home() {
     "kling-4-5-preview": { "480p": 8.42, "1080p": 31.5 },
     "muse-video-2": { "720p": 15.2 },
     "h3-max": { "480P": 9.5, "768P": 15.2, "1080P": 30.4 },
+    "ltx/2-5-fast-image-to-video": { "1080p": 41.99 },
+    "ltx/2-5-fast-audio-to-video": {
+      "720p": 10.26,
+      "1080p": 14.82,
+      "1440p": 21.66,
+    },
+    "ltx/2-5-pro-text-to-video": { "720p": 13.68, "1080p": 19.38 },
+    "ltx/2-5-pro-image-to-video": { "720p": 13.68, "1080p": 19.38 },
   };
   const videoRate =
     videoRateByModel[videoModel]?.[videoResolution] ??
@@ -1849,6 +1907,8 @@ export default function Home() {
                     {modelRateCatalog.map((item) => {
                       const generationEnabled = imageModelOptions.some(
                         (model) => model.id === item.modelId
+                      ) || videoModelOptions.some(
+                        (model) => model.id === item.modelId
                       );
                       return (
                         <article
@@ -1880,7 +1940,7 @@ export default function Home() {
                           </p>
                           <p className={`mt-3 text-xs ${ui.muted}`}>
                             {generationEnabled
-                              ? "Available in Image Studio."
+                              ? `Available in ${item.category === "Image" ? "Image Studio" : "Video Studio"}.`
                               : "Generator is not connected in this page yet."}
                           </p>
                         </article>
@@ -2364,6 +2424,26 @@ export default function Home() {
                     />
                   )}
 
+                  {videoImageInputRequired && (
+                    <input
+                      type="url"
+                      value={videoImageUrl}
+                      onChange={(e) => setVideoImageUrl(e.target.value)}
+                      placeholder="Required public HTTPS image URL"
+                      className={`w-full rounded-xl border p-3 text-sm ${ui.input}`}
+                    />
+                  )}
+
+                  {videoAudioInputRequired && (
+                    <input
+                      type="url"
+                      value={videoAudioUrl}
+                      onChange={(e) => setVideoAudioUrl(e.target.value)}
+                      placeholder="Required public HTTPS audio URL"
+                      className={`w-full rounded-xl border p-3 text-sm ${ui.input}`}
+                    />
+                  )}
+
                   <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                     <div>
                       <label className="mb-2 block text-sm font-medium">
@@ -2374,34 +2454,75 @@ export default function Home() {
                         onChange={(e) => {
                           const nextModel = e.target.value;
                           setVideoModel(nextModel);
-                          setVideoDuration(nextModel === "pixverse-v7" ? "10" : "5");
+                          setVideoDuration(
+                            nextModel === "pixverse-v7" ||
+                              nextModel.startsWith("ltx/")
+                              ? "10"
+                              : "5"
+                          );
                           if (nextModel === "h3-max") setVideoResolution("768P");
                           else if (nextModel === "kling-4-5-preview") setVideoResolution("1080p");
                           else if (nextModel === "pixverse-v7") setVideoResolution("720p");
+                          else if (nextModel === "ltx/2-5-fast-image-to-video") setVideoResolution("1080p");
+                          else if (nextModel === "ltx/2-5-fast-audio-to-video") setVideoResolution("720p");
+                          else if (
+                            nextModel === "ltx/2-5-pro-text-to-video" ||
+                            nextModel === "ltx/2-5-pro-image-to-video"
+                          ) setVideoResolution("1080p");
                           else setVideoResolution("720p");
                         }}
                         className={`w-full rounded-xl border p-3 ${ui.input}`}
                       >
-                        <option value="seedance-2-6-flash">Seedance 2.6 Flash</option>
-                        <option value="pixverse-v7">PixVerse V7</option>
-                        <option value="kling-4-5-preview">Kling 4.5 Preview</option>
-                        <option value="muse-video-2">Meta Muse Video 2</option>
-                        <option value="h3-max">MiniMax H3 Max</option>
+                        {videoModelOptions.map((model) => (
+                          <option key={model.id} value={model.id}>
+                            {model.label}
+                          </option>
+                        ))}
                       </select>
                     </div>
 
                     <div>
                       <label className="mb-2 block text-sm font-medium">
-                        Duration (seconds)
+                        {videoAudioInputRequired
+                          ? "Source audio duration (seconds; for billing)"
+                          : "Duration (seconds)"}
                       </label>
                       <input
                         type="number"
-                        min={videoModel === "pixverse-v7" ? 3 : videoModel === "kling-4-5-preview" ? 3 : 4}
-                        max={videoModel === "pixverse-v7" ? 60 : videoModel === "kling-4-5-preview" ? 45 : videoModel === "h3-max" ? 15 : 30}
+                        min={
+                          videoModel === "pixverse-v7" ||
+                          videoModel === "kling-4-5-preview"
+                            ? 3
+                            : videoModel === "h3-max" ||
+                                videoModel === "ltx/2-5-fast-audio-to-video"
+                              ? 1
+                              : videoModel.startsWith("ltx/")
+                                ? 1
+                                : 4
+                        }
+                        max={
+                          videoModel === "pixverse-v7"
+                            ? 60
+                            : videoModel === "kling-4-5-preview"
+                              ? 45
+                              : videoModel === "h3-max"
+                                ? 15
+                                : videoModel === "ltx/2-5-fast-audio-to-video"
+                                  ? 50
+                                  : videoModel.startsWith("ltx/")
+                                    ? 10
+                                    : 30
+                        }
+                        step={1}
                         value={videoDuration}
                         onChange={(e) => setVideoDuration(e.target.value)}
                         className={`w-full rounded-xl border p-3 ${ui.input}`}
                       />
+                      {videoAudioInputRequired && (
+                        <p className={`mt-1 text-xs ${ui.muted}`}>
+                          Enter the exact linked audio length; the estimate and charge use this value.
+                        </p>
+                      )}
                     </div>
                   </div>
 
@@ -2437,6 +2558,20 @@ export default function Home() {
                             <option value="1080p">1080p</option>
                             <option value="4k">4K</option>
                           </>
+                        ) : videoModel === "ltx/2-5-fast-image-to-video" ? (
+                          <option value="1080p">1080p</option>
+                        ) : videoModel === "ltx/2-5-fast-audio-to-video" ? (
+                          <>
+                            <option value="720p">720p</option>
+                            <option value="1080p">1080p</option>
+                            <option value="1440p">1440p</option>
+                          </>
+                        ) : videoModel === "ltx/2-5-pro-text-to-video" ||
+                          videoModel === "ltx/2-5-pro-image-to-video" ? (
+                          <>
+                            <option value="720p">720p</option>
+                            <option value="1080p">1080p</option>
+                          </>
                         ) : (
                           <>
                             <option value="720p">720p</option>
@@ -2444,35 +2579,43 @@ export default function Home() {
                         )}
                       </select>
                     </div>
-                    <div>
-                      <label className="mb-2 block text-sm font-medium">Aspect Ratio</label>
-                      <select
-                        value={videoAspectRatio}
-                        onChange={(e) => setVideoAspectRatio(e.target.value)}
-                        className={`w-full rounded-xl border p-3 ${ui.input}`}
-                      >
-                        <option value="16:9">16:9</option>
-                        <option value="9:16">9:16</option>
-                        <option value="1:1">1:1</option>
-                        <option value="4:3">4:3</option>
-                        <option value="3:4">3:4</option>
-                        <option value="21:9">21:9</option>
-                      </select>
-                    </div>
-                    <div>
-                      <label className="mb-2 block text-sm font-medium">Audio</label>
-                      <button
-                        type="button"
-                        onClick={() => setVideoGenerateAudio((value) => !value)}
-                        className={`w-full rounded-xl border p-3 text-left ${
-                          videoGenerateAudio
-                            ? "border-cyan-400/60 bg-cyan-500/10"
-                            : ui.surface
-                        }`}
-                      >
-                        {videoGenerateAudio ? "Generate audio: On" : "Generate audio: Off"}
-                      </button>
-                    </div>
+                    {![
+                      "ltx/2-5-fast-image-to-video",
+                      "ltx/2-5-fast-audio-to-video",
+                      "ltx/2-5-pro-image-to-video",
+                    ].includes(videoModel) && (
+                      <div>
+                        <label className="mb-2 block text-sm font-medium">Aspect Ratio</label>
+                        <select
+                          value={videoAspectRatio}
+                          onChange={(e) => setVideoAspectRatio(e.target.value)}
+                          className={`w-full rounded-xl border p-3 ${ui.input}`}
+                        >
+                          <option value="16:9">16:9</option>
+                          <option value="9:16">9:16</option>
+                          <option value="1:1">1:1</option>
+                          <option value="4:3">4:3</option>
+                          <option value="3:4">3:4</option>
+                          <option value="21:9">21:9</option>
+                        </select>
+                      </div>
+                    )}
+                    {!videoModel.startsWith("ltx/") && (
+                      <div>
+                        <label className="mb-2 block text-sm font-medium">Audio</label>
+                        <button
+                          type="button"
+                          onClick={() => setVideoGenerateAudio((value) => !value)}
+                          className={`w-full rounded-xl border p-3 text-left ${
+                            videoGenerateAudio
+                              ? "border-cyan-400/60 bg-cyan-500/10"
+                              : ui.surface
+                          }`}
+                        >
+                          {videoGenerateAudio ? "Generate audio: On" : "Generate audio: Off"}
+                        </button>
+                      </div>
+                    )}
                   </div>
 
                   <div className={`rounded-xl border p-4 ${ui.surface}`}>
@@ -2484,6 +2627,10 @@ export default function Home() {
                         ["Kling 4.5 Preview", "480p ₹8.42/sec • 1080p ₹31.50/sec"],
                         ["Muse Video 2", "720p ₹15.20/sec"],
                         ["MiniMax H3 Max", "480P ₹9.50/sec • 768P ₹15.20/sec • 1080P ₹30.40/sec"],
+                        ["LTX 2.5 Fast Image-to-Video", "1080p ₹41.99/sec"],
+                        ["LTX 2.5 Fast Audio-to-Video", "720p ₹10.26/sec • 1080p ₹14.82/sec • 1440p ₹21.66/sec"],
+                        ["LTX 2.5 Pro Text-to-Video", "720p ₹13.68/sec • 1080p ₹19.38/sec"],
+                        ["LTX 2.5 Pro Image-to-Video", "720p ₹13.68/sec • 1080p ₹19.38/sec"],
                       ].map(([name, rate]) => (
                         <div key={name} className="rounded-lg border border-white/10 p-3">
                           <span className="block font-semibold">{name}</span>
@@ -2498,7 +2645,12 @@ export default function Home() {
 
                   <button
                     onClick={handleGenerateVideo}
-                    disabled={generatingVideo}
+                    disabled={
+                      generatingVideo ||
+                      !videoPrompt.trim() ||
+                      (videoImageInputRequired && !videoImageUrl.trim()) ||
+                      (videoAudioInputRequired && !videoAudioUrl.trim())
+                    }
                     className="w-full rounded-xl bg-cyan-600 p-4 font-bold text-white disabled:opacity-50"
                   >
                     {generatingVideo
