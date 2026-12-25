@@ -55,6 +55,71 @@ const tools = [
   { name: "Image Studio", icon: ImageIcon },
   { name: "Video Studio", icon: Video },
   { name: "Music Studio", icon: Music },
+  { name: "Models & Rates", icon: Wallet },
+];
+
+type ModelRate = {
+  category: "Image" | "Video" | "Audio" | "Music" | "AI";
+  name: string;
+  modelId: string;
+  rate: string;
+};
+
+const modelRateCatalog: ModelRate[] = [
+  { category: "Image", name: "Nano Banana Pro", modelId: "nano-banana-pro", rate: "1K ₹12.83 • 2K ₹12.83 • 4K ₹17.10 / image" },
+  { category: "Image", name: "Nano Banana 3 Layer Decomposition", modelId: "nano-banana-3-layer-decomposition", rate: "1K ₹3.80 • 2K ₹5.70 • 4K ₹8.55 • 8K ₹17.10 / image" },
+  { category: "Image", name: "Nano Banana 3 Upscale", modelId: "nano-banana-3-upscale", rate: "1K ₹3.80 • 2K ₹5.70 • 4K ₹8.55 • 8K ₹17.10 / image" },
+  { category: "Image", name: "Nano Banana 3 Segment", modelId: "nano-banana-3-segment", rate: "1K ₹3.80 • 2K ₹5.70 • 4K ₹8.55 • 8K ₹17.10 / image" },
+  { category: "Image", name: "Kling Image 4.0", modelId: "kling-4-0/image", rate: "2K ₹10.74 • 4K ₹16.15 • 8K ₹26.89 / image • reference image approx ₹0.48 each" },
+  { category: "Image", name: "Kling Long Image", modelId: "kling-4-0/long-image", rate: "Webpage: 1K ₹94.05, 2K ₹102.13 • Product page: ₹40.38–₹147.25 by length/resolution" },
+  { category: "Image", name: "FLUX 1.1 Pro", modelId: "black-forest-labs/flux-1.1-pro", rate: "₹5.70 / image" },
+  { category: "Video", name: "Seedance 2.6 Flash (fal.ai)", modelId: "bytedance/seedance-2.6/flash/text-to-video", rate: "720p ₹28.93/sec • 1080p ₹58.17/sec" },
+  { category: "Video", name: "Auto Subtitle", modelId: "fal-ai/workflow-utilities/auto-subtitle", rate: "₹0.071/sec • 1 minute approx ₹4.28" },
+  { category: "Video", name: "Seedance Reference-to-Video", modelId: "bytedance/seedance-2.6/reference-to-video", rate: "720p ₹71.93/sec • 1080p ₹177.39/sec • 4K ₹287.71/sec; input video rates may be higher" },
+  { category: "Video", name: "Kling 4.5 Preview (fal.ai)", modelId: "kling/v4.5-preview/text-to-video", rate: "480p draft ~₹9/sec • 1080p ~₹35/sec (rate notes vary by mode)" },
+  { category: "Video", name: "Kling 4.5 Draft Conversion", modelId: "kling/v4.5-preview/draft-to-video", rate: "1080p conversion ₹41.99/sec; draft-generation fee is separate" },
+  { category: "Video", name: "LTX 2.5 Fast Image-to-Video", modelId: "ltx/2-5-fast-image-to-video", rate: "1080p ₹41.99/sec" },
+  { category: "Video", name: "LTX 2.5 Fast Audio-to-Video", modelId: "ltx/2-5-fast-audio-to-video", rate: "720p ₹10.26/sec • 1080p ₹14.82/sec • 1440p ₹21.66/sec" },
+  { category: "Video", name: "LTX 2.5 Pro Text-to-Video", modelId: "ltx/2-5-pro-text-to-video", rate: "720p ₹13.68/sec • 1080p ₹19.38/sec" },
+  { category: "Video", name: "LTX 2.5 Pro Image-to-Video", modelId: "ltx/2-5-pro-image-to-video", rate: "720p ₹13.68/sec • 1080p ₹19.38/sec" },
+  { category: "Video", name: "Meta Muse 2 Image-to-Video", modelId: "meta/muse-video-2/image-to-video", rate: "Approx ₹11.40/sec • 4 sec ₹45 • 30 sec ₹342" },
+  { category: "Video", name: "Meta Muse 2 Video-to-Video", modelId: "meta/muse-video-2/video-to-video", rate: "Supplied examples: ₹114–₹684 by input/output duration" },
+  { category: "Video", name: "Meta Muse 2 Continue Video", modelId: "meta/muse-video-2/continue-video", rate: "Supplied examples: ₹102.60–₹684 by input/output duration" },
+  { category: "Video", name: "WAN 2.1 Image-to-Video 720p", modelId: "wavespeedai/wan-2.1-i2v-720p", rate: "₹35.625/sec • output seconds × rate" },
+  { category: "Video", name: "WAN 2.1 Image-to-Video 480p", modelId: "wavespeedai/wan-2.1-i2v-480p", rate: "₹12.825/sec • output seconds × rate" },
+  { category: "Audio", name: "Seed Audio Text-to-Audio", modelId: "bytedance/seed-audio-1-5-text-to-audio", rate: "₹25.65/min • 30 sec ₹12.83" },
+  { category: "Audio", name: "Seed Audio Video-to-Audio", modelId: "bytedance/seed-audio-1-5-video-to-audio", rate: "₹153.90/min • 30 sec ₹76.95" },
+  { category: "Audio", name: "Seed Audio Video Dubbing", modelId: "bytedance/seed-audio-1-5-video-dubbing", rate: "₹102.60/min • 30 sec ₹51.30" },
+  { category: "Audio", name: "Seed Audio Separation", modelId: "bytedance/seed-audio-1-5-audio-separation", rate: "₹6.42 per total output-track minute" },
+  { category: "Audio", name: "Gemini 3.8 Flash TTS", modelId: "google/gemini-3-8-flash-tts", rate: "Approx ₹1.80/min audio • usage/token based; input cost extra" },
+  { category: "Audio", name: "Gemini 3.8 Flash-Lite TTS", modelId: "google/gemini-3-8-flash-lite-tts", rate: "Approx ₹1.20/min audio • usage/token based; input cost extra" },
+  { category: "Audio", name: "Gemini Live Voice", modelId: "gemini-live-1", rate: "Audio ₹5/min • live audio + video ₹8/min" },
+  { category: "Music", name: "KIE Music API", modelId: "ai-music-api/generate", rate: "Normal ₹8.55 • Max mode ₹17.10 / request" },
+  { category: "Music", name: "KIE Generate Voice", modelId: "ai-music-api/generate-voice", rate: "Normal ₹8.55 • Max mode ₹17.10 / request (as supplied)" },
+  { category: "Music", name: "KIE Remove FX", modelId: "ai-music-api/remove-fx", rate: "Supplied note lists ₹8.55 normal • ₹17.10 max / request" },
+  { category: "Music", name: "KIE Speech", modelId: "ai-music-api/speech", rate: "₹8.55 / request" },
+  { category: "Music", name: "KIE Extend Music", modelId: "ai-music-api/extend", rate: "Normal ₹8.55 • Max ₹17.10 / request" },
+  { category: "Music", name: "KIE Sound Effects", modelId: "ai-music-api/sounds", rate: "₹1.78 / request" },
+  { category: "Music", name: "KIE Generate Persona", modelId: "ai-music-api/generate-persona", rate: "Free / ₹0 (as supplied)" },
+  { category: "Music", name: "KIE Timestamped Lyrics", modelId: "ai-music-api/timeStamped-lyrics", rate: "₹0.36 / request" },
+  { category: "Music", name: "KIE Check Voice", modelId: "ai-music-api/check-voice", rate: "Free / ₹0 (as supplied)" },
+  { category: "Music", name: "KIE Replace Section", modelId: "ai-music-api/replace-section", rate: "Normal ₹3.56 • Max ₹7.13 / request" },
+  { category: "Music", name: "KIE Cover Generate", modelId: "ai-music-api/cover-generate", rate: "Free / ₹0 (as supplied)" },
+  { category: "Music", name: "KIE Generate Lyrics", modelId: "ai-music-api/generate-lyrics", rate: "₹1 / request" },
+  { category: "Music", name: "KIE Boost Music Style", modelId: "ai-music-api/boost-music-style", rate: "₹1 / request" },
+  { category: "Music", name: "KIE Add Vocals", modelId: "ai-music-api/add-vocals", rate: "Normal ₹8.55 • Max ₹17.10 / request" },
+  { category: "Music", name: "KIE Separate Vocals", modelId: "ai-music-api/separate-vocals", rate: "Vocal ₹7.13 • Advanced split ₹14.25 • Multi-stem ₹35.63" },
+  { category: "Music", name: "KIE Generate MIDI", modelId: "ai-music-api/generate-midi-from-audio", rate: "Free / ₹0 (as supplied)" },
+  { category: "Music", name: "KIE Mashup", modelId: "ai-music-api/mashup", rate: "Normal ₹8.55 • Max ₹17.10 / request" },
+  { category: "Music", name: "KIE Create Music Video", modelId: "ai-music-api/create-music-video", rate: "₹1.43 / request" },
+  { category: "Music", name: "KIE Upload & Extend Audio", modelId: "ai-music-api/upload-and-extend-audio", rate: "Normal ₹8.55 • Max ₹17.10 / request" },
+  { category: "Music", name: "KIE Upload & Cover Audio", modelId: "ai-music-api/upload-and-cover-audio", rate: "Normal ₹8.55 • Max ₹17.10 / request" },
+  { category: "Music", name: "KIE Add Instrumental", modelId: "ai-music-api/add-instrumental", rate: "Normal ₹8.55 • Max ₹17.10 / request" },
+  { category: "Music", name: "KIE Convert to WAV", modelId: "ai-music-api/convert-to-wav-format", rate: "₹1 / request" },
+  { category: "Music", name: "KIE Validation Phrase", modelId: "ai-music-api/validation-phrase", rate: "Free / ₹0 (as supplied)" },
+  { category: "Music", name: "KIE Regenerate Phrase", modelId: "ai-music-api/regenerate-phrase", rate: "Free / ₹0 (as supplied)" },
+  { category: "AI", name: "Gemini 3.8 Flash", modelId: "gemini-3.8-flash", rate: "Input ₹285 / 1M tokens • output ₹1,425 / 1M tokens" },
+  { category: "AI", name: "Gemini 4 Neon", modelId: "gemini-4-neon", rate: "Input ₹1 / 1K tokens • output ₹3 / 1K tokens" },
 ];
 
 const getToolLabel = (name: string, t: any) => {
@@ -62,6 +127,7 @@ const getToolLabel = (name: string, t: any) => {
   if (name === "Image Studio") return t.image;
   if (name === "Video Studio") return t.video;
   if (name === "Music Studio") return t.music;
+  if (name === "Models & Rates") return "Models & Rates";
   if (name === "UPI Details") return "UPI Details";
   if (name === "QR Code") return "QR Code";
   return name;
@@ -123,7 +189,15 @@ export default function Home() {
   const [activeTool, setActiveTool] = useState("AI Chat");
   const [sidebarOpen, setSidebarOpen] = useState(false);
 
-  const [theme, setTheme] = useState<ThemeMode>("aurora");
+  const [theme, setTheme] = useState<ThemeMode>(() => {
+    if (typeof window !== "undefined") {
+      const saved = localStorage.getItem("kpspoint_theme");
+      if (saved === "aurora" || saved === "dark" || saved === "light") {
+        return saved;
+      }
+    }
+    return "aurora";
+  });
 
   const [language, setLanguage] = useState(() => {
     if (typeof window !== "undefined") {
@@ -312,11 +386,11 @@ export default function Home() {
 
   const ui = {
     aurora: {
-      shell: "bg-[#070a14] text-slate-100",
-      sidebar: "border-cyan-400/10 bg-[#0b1120]/95",
-      header: "border-cyan-400/10 bg-[#070a14]/85",
+      shell: "bg-[#060914] text-slate-100",
+      sidebar: "border-cyan-300/10 bg-[#090f1f]/95 shadow-2xl shadow-black/30",
+      header: "border-cyan-300/10 bg-[#080d1b]/90",
       surface: "border-white/10 bg-[#10192d]/85",
-      card: "border-white/10 bg-[#121c33]/85",
+      card: "border-white/10 bg-[#111a2e]/90 shadow-xl shadow-black/10",
       muted: "text-slate-400",
       input: "border-white/10 bg-[#10192d] text-white placeholder:text-slate-400",
       dock: "border-cyan-400/20 bg-[#0e1629]/95 shadow-cyan-950/30",
@@ -356,6 +430,10 @@ export default function Home() {
   useEffect(() => {
     localStorage.setItem("kpspoint_language", language);
   }, [language]);
+
+  useEffect(() => {
+    localStorage.setItem("kpspoint_theme", theme);
+  }, [theme]);
 
   // Supabase session
   useEffect(() => {
@@ -1176,10 +1254,7 @@ export default function Home() {
           : musicModel === "bytedance/seed-audio-1-5-video-dubbing"
             ? (Number(audioDurationSeconds) * 1.71).toFixed(2)
             : (
-                (Number(audioDurationSeconds) *
-                  Number(audioTrackCount) *
-                  8.55) /
-                60
+                (Number(audioDurationSeconds) * Number(audioTrackCount) * 6.42) / 60
               ).toFixed(2);
 
   if (checkingSession) {
@@ -1193,7 +1268,7 @@ export default function Home() {
   return (
     <main
       dir={language === "Arabic" || language === "Urdu" ? "rtl" : "ltr"}
-      className={`h-screen w-screen overflow-hidden ${ui.shell}`}
+      className={`h-[100dvh] w-screen overflow-hidden font-sans antialiased ${ui.shell}`}
     >
       <div className="flex h-full w-full overflow-hidden">
         {sidebarOpen && (
@@ -1210,14 +1285,14 @@ export default function Home() {
             ui.sidebar
           } ${sidebarOpen ? "translate-x-0" : "-translate-x-full"}`}
         >
-          <div className="flex h-24 flex-shrink-0 items-center justify-between border-b border-white/10 px-5">
+          <div className="flex h-28 flex-shrink-0 items-center justify-between border-b border-white/10 px-5">
             <Image
               src="/kpspoint-logo.png"
               alt="KPS POINT"
-              width={190}
-              height={86}
+              width={230}
+              height={104}
               priority
-              className="h-auto max-h-16 w-auto object-contain"
+              className="h-auto max-h-20 w-auto object-contain"
             />
 
             <button
@@ -1441,7 +1516,7 @@ export default function Home() {
         {/* MAIN AREA */}
         <div className="flex h-full flex-1 flex-col overflow-hidden">
           <header
-            className={`sticky top-0 z-30 flex h-16 flex-shrink-0 items-center justify-between border-b px-2 pt-[env(safe-area-inset-top)] backdrop-blur-xl sm:h-20 sm:px-6 ${ui.header}`}
+            className={`sticky top-0 z-30 flex h-[calc(4rem_+_env(safe-area-inset-top))] flex-shrink-0 items-center justify-between border-b px-2 pt-[env(safe-area-inset-top)] backdrop-blur-2xl shadow-lg shadow-black/10 sm:h-20 sm:px-6 ${ui.header}`}
           >
             <div className="flex min-w-0 flex-1 items-center gap-2 sm:gap-3">
               <button
@@ -1453,7 +1528,7 @@ export default function Home() {
               </button>
 
               <div className="min-w-0">
-                <h1 className="truncate text-sm font-semibold sm:text-lg">
+                <h1 className="truncate text-base font-bold tracking-tight sm:text-xl">
                   {getToolLabel(activeTool, t)}
                 </h1>
                 <p className={`hidden text-[11px] sm:block ${ui.muted}`}>
@@ -1515,14 +1590,14 @@ export default function Home() {
                   {chatMessages.length === 0 && (
                     <div className="py-10 text-center sm:py-14">
                       <div
-                        className={`mx-auto mb-5 flex h-16 w-16 items-center justify-center rounded-2xl border shadow-lg ${ui.card}`}
+                        className={`mx-auto mb-5 flex h-24 w-24 items-center justify-center rounded-3xl border shadow-lg ${ui.card}`}
                       >
                         <Image
                           src="/kpspoint-logo.png"
                           alt="KPS POINT"
-                          width={48}
-                          height={48}
-                          className="h-12 w-12 object-contain"
+                          width={72}
+                          height={72}
+                          className="h-[4.5rem] w-[4.5rem] object-contain"
                         />
                       </div>
 
@@ -1530,7 +1605,7 @@ export default function Home() {
                         {t.welcome}
                       </h2>
 
-                      <p className={`text-sm ${ui.muted}`}>{t.ask}</p>
+                      <p className={`text-base ${ui.muted}`}>{t.ask}</p>
 
                       {!user && (
                         <button
@@ -1617,6 +1692,52 @@ export default function Home() {
 
                   <div ref={chatEndRef} />
                 </div>
+              )}
+
+              {activeTool === "Models & Rates" && (
+                <section className="mx-auto w-full max-w-6xl space-y-6">
+                  <div className={`rounded-2xl border p-6 shadow-2xl shadow-cyan-950/20 sm:p-8 ${ui.card}`}>
+                    <p className="mb-2 text-xs font-semibold uppercase tracking-[0.2em] text-cyan-400">
+                      Customer pricing
+                    </p>
+                    <h2 className="text-2xl font-bold tracking-tight sm:text-3xl">
+                      AI Models & Rates
+                    </h2>
+                    <p className={`mt-2 text-base ${ui.muted}`}>
+                      1 credit = ₹1. Prices below are copied from the supplied rate notes.
+                      Rate display does not mean generation is enabled for that model.
+                    </p>
+                  </div>
+                  <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
+                    {modelRateCatalog.map((item) => (
+                      <article
+                        key={item.modelId}
+                        className={`rounded-2xl border p-5 shadow-lg shadow-black/10 transition hover:-translate-y-0.5 hover:border-cyan-400/30 ${ui.card}`}
+                      >
+                        <div className="mb-3 flex items-center justify-between gap-2">
+                          <span className="rounded-full border border-cyan-400/20 bg-cyan-500/10 px-2.5 py-1 text-xs font-semibold text-cyan-300">
+                            {item.category}
+                          </span>
+                          <span className="text-xs text-amber-400">Rate only</span>
+                        </div>
+                        <h3 className="text-lg font-semibold leading-snug">{item.name}</h3>
+                        <code className={`mt-1 block break-all text-xs ${ui.muted}`}>
+                          {item.modelId}
+                        </code>
+                        <p className="mt-4 text-base font-medium leading-relaxed">
+                          {item.rate}
+                        </p>
+                        <p className={`mt-3 text-xs ${ui.muted}`}>
+                          Generator is not connected in this page yet.
+                        </p>
+                      </article>
+                    ))}
+                  </div>
+                  <p className={`text-sm ${ui.muted}`}>
+                    Some supplied notes contain different prices for similarly named models or modes.
+                    Confirm provider pricing before enabling generation or billing.
+                  </p>
+                </section>
               )}
 
               {/* IMAGE STUDIO */}
@@ -2238,7 +2359,7 @@ export default function Home() {
                         ["Text to Audio", "₹25.65 / minute"],
                         ["Video to Audio", "₹153.90 / minute"],
                         ["Video Dubbing", "₹102.60 / minute"],
-                        ["Audio Separation", "₹8.55 / output-track minute"],
+                        ["Audio Separation", "₹6.42 / output-track minute"],
                       ].map(([name, rate]) => (
                         <div key={name} className="rounded-lg border border-white/10 p-3">
                           <span className="block font-semibold">{name}</span>
