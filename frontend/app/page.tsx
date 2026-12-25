@@ -1939,16 +1939,14 @@ useEffect(() => {
                 </div>
               )}
 
-              {/* VIDEO STUDIO */}
-             {activeTool === "Video Studio" && (
-  <div className={`space-y-5 rounded-2xl border p-5 ${ui.card}`}>
+           {/* VIDEO STUDIO */}
+{activeTool === "Video Studio" && (
+  <div className={`space-y-5 rounded-2xl border p-5 sm:p-6 ${ui.card}`}>
     <div className="flex items-center gap-3">
       <Video size={30} className="text-cyan-400" />
       <div>
         <h2 className="text-xl font-bold">{t.video}</h2>
-        <p className={`text-sm ${ui.muted}`}>
-          AI Video Generation Studio
-        </p>
+        <p className={`text-sm ${ui.muted}`}>AI Video Generation Studio</p>
       </div>
     </div>
 
@@ -1956,74 +1954,42 @@ useEffect(() => {
       value={videoPrompt}
       onChange={(e) => setVideoPrompt(e.target.value)}
       placeholder="Describe your video..."
-      rows={5}
+      rows={4}
       maxLength={32000}
       className={`w-full rounded-xl border p-4 ${ui.input}`}
     />
 
     <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
       <div>
-        <label className="mb-2 block text-sm font-medium">
-          AI Model
-        </label>
+        <label className="mb-2 block text-sm font-medium">AI Model</label>
         <select
           value={videoModel}
-          onChange={(e) => {
-            const model = e.target.value;
-            setVideoModel(model);
-
-            if (model === "seedance-2-6-flash") {
-              setVideoDuration("5");
-              setVideoResolution("720p");
-            } else if (model === "kling-4-5-preview") {
-              setVideoDuration("5");
-              setVideoResolution("480p");
-            } else if (model === "muse-video-2") {
-              setVideoDuration("5");
-              setVideoResolution("720p");
-            } else if (model === "h3-max") {
-              setVideoDuration("5");
-              setVideoResolution("768P");
-            }
-          }}
+          onChange={(e) => setVideoModel(e.target.value)}
           className={`w-full rounded-xl border p-3 ${ui.input}`}
         >
-          <option value="seedance-2-6-flash">
-            Seedance 2.6 Flash
-          </option>
-          <option value="kling-4-5-preview">
-            Kling 4.5 Preview
-          </option>
-          <option value="muse-video-2">
-            Meta Muse Video 2
-          </option>
-          <option value="h3-max">
-            MiniMax H3 Max
-          </option>
+          {modelsList.length > 0 ? (
+            modelsList.map((m: any) => (
+              <option key={m.id || m.name} value={m.id || m.name}>
+                {m.name || m.id}
+              </option>
+            ))
+          ) : (
+            <>
+              <option value="seedance-2-6-flash">Seedance 2.6 Flash</option>
+              <option value="kling-4-5-preview">Kling 4.5 Preview</option>
+              <option value="muse-video-2">Meta Muse Video 2</option>
+              <option value="h3-max">MiniMax H3 Max</option>
+            </>
+          )}
         </select>
       </div>
 
       <div>
-        <label className="mb-2 block text-sm font-medium">
-          Duration (seconds)
-        </label>
+        <label className="mb-2 block text-sm font-medium">Duration (seconds)</label>
         <input
           type="number"
-          min={
-            videoModel === "h3-max"
-              ? 0.92
-              : videoModel === "kling-4-5-preview"
-              ? 3
-              : 4
-          }
-          max={
-            videoModel === "h3-max"
-              ? 15
-              : videoModel === "kling-4-5-preview"
-              ? 45
-              : 30
-          }
-          step={videoModel === "h3-max" ? 0.01 : 1}
+          min={1}
+          max={60}
           value={videoDuration}
           onChange={(e) => setVideoDuration(e.target.value)}
           className={`w-full rounded-xl border p-3 ${ui.input}`}
@@ -2031,87 +1997,51 @@ useEffect(() => {
       </div>
 
       <div>
-        <label className="mb-2 block text-sm font-medium">
-          Resolution
-        </label>
+        <label className="mb-2 block text-sm font-medium">Resolution</label>
         <select
           value={videoResolution}
           onChange={(e) => setVideoResolution(e.target.value)}
           className={`w-full rounded-xl border p-3 ${ui.input}`}
         >
-          {(
-            videoModel === "seedance-2-6-flash"
-              ? ["720p", "1080p"]
-              : videoModel === "kling-4-5-preview"
-              ? ["480p", "1080p"]
-              : videoModel === "muse-video-2"
-              ? ["720p"]
-              : ["480P", "768P", "1080P"]
-          ).map((resolution) => (
-            <option key={resolution} value={resolution}>
-              {resolution}
-            </option>
-          ))}
+          <option value="480p">480p</option>
+          <option value="720p">720p</option>
+          <option value="1080p">1080p</option>
+          <option value="2K">2K</option>
         </select>
       </div>
 
       <div>
-        <label className="mb-2 block text-sm font-medium">
-          Aspect Ratio
-        </label>
+        <label className="mb-2 block text-sm font-medium">Aspect Ratio</label>
         <select
           value={videoAspectRatio}
           onChange={(e) => setVideoAspectRatio(e.target.value)}
           className={`w-full rounded-xl border p-3 ${ui.input}`}
         >
-          {["16:9", "9:16", "1:1", "4:3", "3:4", "21:9"].map(
-            (ratio) => (
-              <option key={ratio} value={ratio}>
-                {ratio}
-              </option>
-            )
-          )}
+          <option value="16:9">16:9 Landscape</option>
+          <option value="9:16">9:16 Portrait</option>
+          <option value="1:1">1:1 Square</option>
         </select>
       </div>
     </div>
 
-    {videoModel === "seedance-2-6-flash" && (
-      <label className="flex items-center gap-2 text-sm">
-        <input
-          type="checkbox"
-          checked={videoGenerateAudio}
-          onChange={(e) => setVideoGenerateAudio(e.target.checked)}
-        />
-        Generate Audio
-      </label>
-    )}
-
     <button
       onClick={handleGenerateVideo}
-      disabled={generatingVideo}
-      className="w-full rounded-xl bg-cyan-600 p-4 font-bold text-white disabled:opacity-50"
+      disabled={generatingVideo || !videoPrompt.trim()}
+      className={`w-full rounded-xl bg-gradient-to-r p-4 font-bold text-white disabled:opacity-50 ${ui.accentBtn}`}
     >
-      {generatingVideo
-        ? "Generating Video..."
-        : "Generate Video"}
+      {generatingVideo ? "Generating Video..." : "Generate Video"}
     </button>
 
     {generatingVideo && (
       <p className={`text-center text-sm ${ui.muted}`}>
-        Video generation may take several minutes. Please wait.
+        Video generation may take a few moments. Please wait.
       </p>
     )}
 
     {generatedVideo && (
       <div className="space-y-3">
         <h3 className="font-bold">Generated Video</h3>
-        <video
-          src={generatedVideo}
-          controls
-          playsInline
-          className="w-full rounded-xl"
-        />
-
+        <video src={generatedVideo} controls playsInline className="w-full rounded-xl" />
         <a
           href={generatedVideo}
           target="_blank"
