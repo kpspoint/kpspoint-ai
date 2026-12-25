@@ -67,12 +67,13 @@ MIN_RECHARGE_INR = 100
 # ==================================================
 
 IMAGE_MODEL_PRICING = {
-    "nano-banana-pro": {"1k": 17.10, "2k": 17.10, "4k": 22.80},
+    "nano-banana-pro": {"1k": 12.83, "2k": 12.83, "4k": 17.10},
     "google/nano-banana-edit": 3.80,
     "nano-banana-3": {"1k": 3.80, "2k": 5.70, "4k": 8.55, "8k": 17.10},
     "nano-banana-3-layer-decomposition": {"1k": 3.80, "2k": 5.70, "4k": 8.55, "8k": 17.10},
     "nano-banana-3-upscale": {"1k": 3.80, "2k": 5.70, "4k": 8.55, "8k": 17.10},
     "nano-banana-3-segment": {"1k": 3.80, "2k": 5.70, "4k": 8.55, "8k": 17.10},
+    "black-forest-labs/flux-1.1-pro": {"any": 7.00},
     "openai/gpt-image-2.6": 15.00,
 }
 
@@ -225,10 +226,15 @@ class AudioGenerateRequest(EmailRequest):
 
 
 class NanoBananaRequest(EmailRequest):
-    prompt: str = Field(min_length=1, max_length=20000)
+    prompt: str = Field(default="", max_length=20000)
+    model: str = "nano-banana-3"
     resolution: str = "1K"
     aspect_ratio: str = "1:1"
     background: str = "auto"
+    image_url: Optional[str] = None
+    image_count: int = Field(default=1, ge=1, le=10)
+    num_layers: int = Field(default=4, ge=2, le=10)
+    long_image_length: str = "medium"
 
 
 class ConversationCreateRequest(EmailRequest):
@@ -772,13 +778,13 @@ def list_models():
             {"id": "bytedance/seed-audio-1-5-video-to-audio", "name": "Seed Audio Video to Audio", "category": "audio", "available": True},
             {"id": "bytedance/seed-audio-1-5-video-dubbing", "name": "Seed Audio Video Dubbing", "category": "audio", "available": True},
             {"id": "bytedance/seed-audio-1-5-audio-separation", "name": "Seed Audio Separation", "category": "audio", "available": True},
-            {"id": "nano-banana-pro", "name": "Nano Banana Pro", "category": "image", "available": False},
-            {"id": "nano-banana-3-layer-decomposition", "name": "Nano Banana 3 Layer Decomposition", "category": "image", "available": False},
-            {"id": "nano-banana-3-upscale", "name": "Nano Banana 3 Upscale", "category": "image", "available": False},
+            {"id": "nano-banana-pro", "name": "Nano Banana Pro", "category": "image", "available": True},
+            {"id": "nano-banana-3-layer-decomposition", "name": "Nano Banana 3 Layer Decomposition", "category": "image", "available": True},
+            {"id": "nano-banana-3-upscale", "name": "Nano Banana 3 Upscale", "category": "image", "available": True},
             {"id": "nano-banana-3-segment", "name": "Nano Banana 3 Segment", "category": "image", "available": False},
-            {"id": "kling-4-0/image", "name": "Kling Image 4.0", "category": "image", "available": False},
-            {"id": "kling-4-0/long-image", "name": "Kling Long Image", "category": "image", "available": False},
-            {"id": "black-forest-labs/flux-1.1-pro", "name": "FLUX 1.1 Pro", "category": "image", "available": False},
+            {"id": "kling-4-0/image", "name": "Kling Image 4.0", "category": "image", "available": True},
+            {"id": "kling-4-0/long-image", "name": "Kling Long Image", "category": "image", "available": True},
+            {"id": "black-forest-labs/flux-1.1-pro", "name": "FLUX 1.1 Pro", "category": "image", "available": True},
             {"id": "bytedance/seedance-2.6/flash/text-to-video", "name": "Seedance 2.6 Flash fal.ai", "category": "video", "available": False},
             {"id": "bytedance/seedance-2.6/reference-to-video", "name": "Seedance Reference-to-Video", "category": "video", "available": False},
             {"id": "kling/v4.5-preview/text-to-video", "name": "Kling 4.5 fal.ai", "category": "video", "available": False},
@@ -830,7 +836,7 @@ def list_pricing():
     return {
         "success": True,
         "pricing": [
-            {"category": "image", "model": "nano-banana-3", "unit": "per_image", "rates": {"1K": 3.80, "2K": 5.70, "4K": 8.55, "8K": 17.10}},
+            {"category": "image", "model": "nano-banana-3", "unit": "per_image", "generation_enabled": True, "rates": {"1K": 3.80, "2K": 5.70, "4K": 8.55, "8K": 17.10}},
             {"category": "video", "model": "seedance-2-6-flash", "unit": "per_second", "rates": {"720p": {"with_video": 38.48, "without_video": 63.18}, "1080p": {"with_video": 95.48, "without_video": 159.13}, "4k": {"with_video": 157.23, "without_video": 253.65}}},
             {"category": "video", "model": "pixverse-v7", "unit": "per_second", "rates": {"480p": 7.00, "720p": 14.00, "1080p": 27.00, "2k": 51.00}},
             {"category": "video", "model": "kling-4-5-preview", "unit": "per_second", "rates": {"480p": 8.42, "1080p": 31.50}},
@@ -841,13 +847,13 @@ def list_pricing():
             {"category": "audio", "model": "bytedance/seed-audio-1-5-video-to-audio", "unit": "per_second", "rates": {"any": 2.565}},
             {"category": "audio", "model": "bytedance/seed-audio-1-5-video-dubbing", "unit": "per_second", "rates": {"any": 1.71}},
             {"category": "audio", "model": "bytedance/seed-audio-1-5-audio-separation", "unit": "per_minute_per_track", "rates": {"any": 6.42}},
-            {"category": "image", "model": "nano-banana-pro", "unit": "per_image", "generation_enabled": False, "rates": {"1K": 12.83, "2K": 12.83, "4K": 17.10}},
-            {"category": "image", "model": "nano-banana-3-layer-decomposition", "unit": "per_image", "generation_enabled": False, "rates": {"1K": 3.80, "2K": 5.70, "4K": 8.55, "8K": 17.10}},
-            {"category": "image", "model": "nano-banana-3-upscale", "unit": "per_image", "generation_enabled": False, "rates": {"1K": 3.80, "2K": 5.70, "4K": 8.55, "8K": 17.10}},
+            {"category": "image", "model": "nano-banana-pro", "unit": "per_image", "generation_enabled": True, "rates": {"1K": 12.83, "2K": 12.83, "4K": 17.10}},
+            {"category": "image", "model": "nano-banana-3-layer-decomposition", "unit": "per_image", "generation_enabled": True, "rates": {"1K": 3.80, "2K": 5.70, "4K": 8.55, "8K": 17.10}},
+            {"category": "image", "model": "nano-banana-3-upscale", "unit": "per_image", "generation_enabled": True, "rates": {"1K": 3.80, "2K": 5.70, "4K": 8.55, "8K": 17.10}},
             {"category": "image", "model": "nano-banana-3-segment", "unit": "per_image", "generation_enabled": False, "rates": {"1K": 3.80, "2K": 5.70, "4K": 8.55, "8K": 17.10}},
-            {"category": "image", "model": "kling-4-0/image", "unit": "per_image", "generation_enabled": False, "rates": {"2K": 10.74, "4K": 16.15, "8K": 26.89}, "reference_image_rate": 0.48},
-            {"category": "image", "model": "kling-4-0/long-image", "unit": "per_image", "generation_enabled": False, "rates": {"webpage_1K": 94.05, "webpage_2K": 102.13, "product_short_1K": 40.38, "product_short_2K": 48.45, "product_medium_1K": 80.28, "product_medium_2K": 94.05, "product_long_1K": 133.95, "product_long_2K": 147.25}},
-            {"category": "image", "model": "black-forest-labs/flux-1.1-pro", "unit": "per_image", "generation_enabled": False, "rates": {"any": 5.70}},
+            {"category": "image", "model": "kling-4-0/image", "unit": "per_image", "generation_enabled": True, "rates": {"2K": 10.74, "4K": 16.15, "8K": 26.89}, "reference_image_rate": 0.48},
+            {"category": "image", "model": "kling-4-0/long-image", "unit": "per_image", "generation_enabled": True, "rates": {"webpage_1K": 94.05, "webpage_2K": 102.13, "product_short_1K": 40.38, "product_short_2K": 48.45, "product_medium_1K": 80.28, "product_medium_2K": 94.05, "product_long_1K": 133.95, "product_long_2K": 147.25}, "rate_notes": "Webpage-generation schema not supplied; only ecommerce product-page generation is enabled.", "reference_image_rate": 0.48},
+            {"category": "image", "model": "black-forest-labs/flux-1.1-pro", "unit": "per_image", "generation_enabled": True, "rates": {"any": 7.00}},
             {"category": "video", "model": "bytedance/seedance-2.6/flash/text-to-video", "unit": "per_second", "generation_enabled": False, "rates": {"720p": 28.93, "1080p": 58.17}},
             {"category": "video", "model": "bytedance/seedance-2.6/reference-to-video", "unit": "per_second", "generation_enabled": False, "rates": {"720p": 71.93, "1080p": 177.39, "4K": 287.71}},
             {"category": "video", "model": "kling/v4.5-preview/text-to-video", "unit": "per_second", "generation_enabled": False, "rates": {"480p_draft": 9.00, "1080p": 35.00}},
@@ -1551,6 +1557,22 @@ NANO_BANANA_CUSTOMER_PRICES = {
     "8K": 17.10,
 }
 
+IMAGE_MODEL_CUSTOMER_PRICES = {
+    "nano-banana-3": NANO_BANANA_CUSTOMER_PRICES,
+    "nano-banana-pro": {"1K": 12.83, "2K": 12.83, "4K": 17.10},
+    "nano-banana-3-layer-decomposition": NANO_BANANA_CUSTOMER_PRICES,
+    "nano-banana-3-upscale": NANO_BANANA_CUSTOMER_PRICES,
+    "kling-4-0/image": {"2K": 10.74, "4K": 16.15, "8K": 26.89},
+}
+
+KLING_LONG_IMAGE_CUSTOMER_PRICES = {
+    "short": {"1K": 40.38, "2K": 48.45},
+    "medium": {"1K": 80.28, "2K": 94.05},
+    "long": {"1K": 133.95, "2K": 147.25},
+}
+
+IMAGE_REFERENCE_CUSTOMER_CHARGE = 0.48
+
 
 def calculate_image_charge(api_cost_usd: float) -> float:
     return money(
@@ -1631,66 +1653,186 @@ async def generate_image_kie(
 ):
     verified_email = verify_email(str(req.email), auth_user)
 
-    if not KIE_API_KEY:
+    model = req.model
+    supported_models = {
+        "nano-banana-3",
+        "nano-banana-pro",
+        "nano-banana-3-layer-decomposition",
+        "nano-banana-3-upscale",
+        "kling-4-0/image",
+        "kling-4-0/long-image",
+        "black-forest-labs/flux-1.1-pro",
+    }
+    if model not in supported_models:
+        raise HTTPException(status_code=400, detail="Unsupported image model")
+
+    if model == "black-forest-labs/flux-1.1-pro":
+        if not REPLICATE_API_TOKEN:
+            raise HTTPException(
+                status_code=500,
+                detail="REPLICATE_API_TOKEN is missing",
+            )
+    elif not KIE_API_KEY:
         raise HTTPException(
             status_code=500,
             detail="KIE_API_KEY is missing",
         )
 
-    if req.resolution not in {"1K", "2K", "4K", "8K"}:
-        raise HTTPException(
-            status_code=400,
-            detail="Invalid resolution",
-        )
+    image_url = (req.image_url or "").strip()
+    if image_url and not image_url.startswith("https://"):
+        raise HTTPException(status_code=400, detail="Image URL must use HTTPS")
 
-    if req.background not in {"auto", "transparent", "opaque"}:
+    prompt_required = model != "nano-banana-3-upscale"
+    if prompt_required and not req.prompt.strip():
+        raise HTTPException(status_code=400, detail="Prompt is required")
+
+    reference_required_models = {
+        "nano-banana-3-layer-decomposition",
+        "nano-banana-3-upscale",
+        "kling-4-0/long-image",
+    }
+    if model in reference_required_models and not image_url:
         raise HTTPException(
             status_code=400,
-            detail="Invalid background",
+            detail="A public HTTPS image URL is required for this model",
         )
 
     if req.aspect_ratio not in {
-        "1:1",
-        "16:9",
-        "9:16",
-        "4:3",
-        "3:4",
-        "3:2",
-        "2:3",
-        "5:4",
-        "4:5",
-        "21:9",
-        "auto",
+        "1:1", "16:9", "9:16", "4:3", "3:4", "3:2", "2:3",
+        "5:4", "4:5", "21:9", "auto",
     }:
+        raise HTTPException(status_code=400, detail="Invalid aspect ratio")
+    if model == "nano-banana-3" and req.background not in {
+        "auto", "transparent", "opaque",
+    }:
+        raise HTTPException(status_code=400, detail="Invalid background")
+
+    if model == "nano-banana-3":
+        valid_resolutions = {"1K", "2K", "4K", "8K"}
+    elif model == "nano-banana-pro":
+        valid_resolutions = {"1K", "2K", "4K"}
+    elif model == "black-forest-labs/flux-1.1-pro":
+        valid_resolutions = {"1K"}
+    elif model == "kling-4-0/image":
+        valid_resolutions = {"2K", "4K", "8K"}
+    elif model == "kling-4-0/long-image":
+        valid_resolutions = {"1K", "2K"}
+    else:
+        valid_resolutions = {"1K", "2K", "4K", "8K"}
+
+    if req.resolution not in valid_resolutions:
+        raise HTTPException(status_code=400, detail="Invalid resolution for image model")
+
+    if model == "black-forest-labs/flux-1.1-pro":
+        unit_price = 7.00
+    elif model == "kling-4-0/long-image":
+        if req.long_image_length not in KLING_LONG_IMAGE_CUSTOMER_PRICES:
+            raise HTTPException(status_code=400, detail="Invalid product page length")
+        unit_price = KLING_LONG_IMAGE_CUSTOMER_PRICES[req.long_image_length][req.resolution]
+    else:
+        unit_price = IMAGE_MODEL_CUSTOMER_PRICES[model][req.resolution]
+
+    if model != "kling-4-0/image" and req.image_count != 1:
         raise HTTPException(
             status_code=400,
-            detail="Invalid aspect ratio",
+            detail="Multiple outputs are only supported by Kling Image 4.0",
         )
 
-    charge = NANO_BANANA_CUSTOMER_PRICES[req.resolution]
+    requested_count = req.image_count if model == "kling-4-0/image" else 1
+    reference_charge = (
+        IMAGE_REFERENCE_CUSTOMER_CHARGE
+        if image_url and model in {"kling-4-0/image", "kling-4-0/long-image"}
+        else 0
+    )
+    estimated_charge = money(unit_price * requested_count + reference_charge)
 
     if (
         not is_admin_email(verified_email)
-        and get_user_credits(verified_email) < charge
+        and get_user_credits(verified_email) < estimated_charge
     ):
         raise HTTPException(
             status_code=402,
-            detail=f"Insufficient credits ({charge} required)",
+            detail=f"Insufficient credits ({estimated_charge} required)",
         )
+
+    if model == "black-forest-labs/flux-1.1-pro":
+        try:
+            output = await asyncio.to_thread(
+                replicate.run,
+                model,
+                input={
+                    "prompt": req.prompt.strip(),
+                    "prompt_upsampling": True,
+                },
+            )
+            image_url = extract_media_url(output)
+        except HTTPException:
+            raise
+        except Exception as exc:
+            print(f"Replicate FLUX image error: {type(exc).__name__}: {exc}")
+            raise HTTPException(
+                status_code=502,
+                detail="FLUX image generation failed. Check backend logs.",
+            )
+
+        charge = money(unit_price)
+        remaining = deduct_credits(verified_email, charge)
+        return {
+            "success": True,
+            "model": model,
+            "resolution": None,
+            "image_url": image_url,
+            "image_urls": [image_url],
+            "charged_credits": charge,
+            "remaining_credits": remaining,
+        }
+
+    if model in {"nano-banana-3", "nano-banana-pro"}:
+        input_data = {
+            "prompt": req.prompt.strip(),
+            "image_input": [image_url] if image_url else [],
+            "aspect_ratio": req.aspect_ratio,
+            "resolution": req.resolution,
+        }
+        if model == "nano-banana-3":
+            input_data["background"] = req.background
+        else:
+            input_data["output_format"] = "png"
+    elif model == "nano-banana-3-layer-decomposition":
+        input_data = {
+            "image_url": image_url,
+            "prompt": req.prompt.strip(),
+            "resolution": req.resolution,
+            "num_layers": req.num_layers,
+        }
+    elif model == "nano-banana-3-upscale":
+        input_data = {
+            "image_url": image_url,
+            "resolution": req.resolution,
+            "output_format": "png",
+        }
+    elif model == "kling-4-0/image":
+        input_data = {
+            "prompt": req.prompt.strip(),
+            "mode": "default",
+            "resolution": req.resolution.lower(),
+            "aspect_ratio": req.aspect_ratio,
+            "count": requested_count,
+        }
+        if image_url:
+            input_data["image_urls"] = [image_url]
+    else:
+        input_data = {
+            "skill": "ecommerce",
+            "prompt": req.prompt.strip(),
+            "image_urls": [image_url],
+            "length": req.long_image_length,
+            "resolution": req.resolution.lower(),
+        }
 
     headers = {
         "Authorization": f"Bearer {KIE_API_KEY}",
         "Content-Type": "application/json",
-    }
-
-    payload = {
-        "model": "nano-banana-3",
-        "input": {
-            "prompt": req.prompt,
-            "aspect_ratio": req.aspect_ratio,
-            "resolution": req.resolution,
-            "background": req.background,
-        },
     }
 
     try:
@@ -1698,11 +1840,16 @@ async def generate_image_kie(
             create_response = await client.post(
                 "https://api.kie.ai/api/v1/jobs/createTask",
                 headers=headers,
-                json=payload,
+                json={"model": model, "input": input_data},
             )
 
             create_response.raise_for_status()
             create_data = create_response.json()
+            if create_data.get("code") not in (None, 200):
+                raise HTTPException(
+                    status_code=502,
+                    detail=create_data.get("msg") or "KIE task creation failed",
+                )
 
             task_id = (
                 create_data.get("data", {}).get("taskId")
@@ -1727,38 +1874,20 @@ async def generate_image_kie(
                 status_response.raise_for_status()
                 status_data = status_response.json()
                 task_data = status_data.get("data", {})
-                state = task_data.get("state")
+                state = str(task_data.get("state", "")).lower()
 
                 if state == "success":
-                    result_json = task_data.get("resultJson", {})
-
-                    if isinstance(result_json, str):
-                        result_json = json.loads(result_json)
-
-                    result_urls = result_json.get("resultUrls", [])
-
-                    if not result_urls:
+                    image_urls = extract_kie_media_urls(task_data)
+                    if not image_urls:
                         raise HTTPException(
                             status_code=502,
                             detail="Generated image URL missing",
                         )
 
-                    first_result = result_urls[0]
-
-                    image_url = (
-                        (
-                            first_result.get("url")
-                            or first_result.get("imageUrl")
-                        )
-                        if isinstance(first_result, dict)
-                        else first_result
+                    delivered_urls = image_urls[:requested_count]
+                    charge = money(
+                        unit_price * len(delivered_urls) + reference_charge
                     )
-
-                    if not image_url:
-                        raise HTTPException(
-                            status_code=502,
-                            detail="Generated image URL missing",
-                        )
 
                     remaining = deduct_credits(
                         verified_email,
@@ -1767,9 +1896,10 @@ async def generate_image_kie(
 
                     return {
                         "success": True,
-                        "model": "nano-banana-3",
+                        "model": model,
                         "resolution": req.resolution,
-                        "image_url": image_url,
+                        "image_url": delivered_urls[0],
+                        "image_urls": delivered_urls,
                         "charged_credits": charge,
                         "remaining_credits": remaining,
                     }
