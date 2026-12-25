@@ -101,6 +101,9 @@ GEMINI_MODEL_NAME = os.getenv(
 ALLOWED_GEMINI_MODELS = {
     "gemini-3.5-flash-lite",
     "gemini-3.8-flash",
+    "gemini-4-carbon",
+    "gemini-neon",
+    "gemini-helium",
 }
 
 SUPPORTED_CHAT_LANGUAGES = {
