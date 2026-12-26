@@ -34,6 +34,7 @@ import {
   QrCode,
   ChevronDown,
   ExternalLink,
+  Download,
 } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 
@@ -1472,7 +1473,12 @@ export default function Home() {
         setCredits(data.remaining_credits);
       }
 
-      setStatusMessage("Image generated successfully.");
+      setStatusMessage(
+        typeof data.charged_credits === "number" &&
+          typeof data.remaining_credits === "number"
+          ? `Image generated • ${requestedImageCount} output${requestedImageCount === 1 ? "" : "s"} • ${data.charged_credits.toFixed(2)} credits used • ${data.remaining_credits.toFixed(2)} credits left.`
+          : "Image generated successfully."
+      );
     } catch (err: any) {
       setError(err?.message || "Unable to generate image.");
     } finally {
@@ -1574,7 +1580,12 @@ export default function Home() {
         setCredits(data.remaining_credits);
       }
 
-      setStatusMessage("Video generated successfully!");
+      setStatusMessage(
+        typeof data.charged_credits === "number" &&
+          typeof data.remaining_credits === "number"
+          ? `Video generated • ${data.charged_credits.toFixed(2)} credits used • ${data.remaining_credits.toFixed(2)} credits left.`
+          : "Video generated successfully!"
+      );
     } catch (err: any) {
       setError(err?.message || "Video generation failed.");
     } finally {
@@ -2264,7 +2275,22 @@ export default function Home() {
                 <div
                   className={`space-y-4 rounded-2xl border p-5 sm:p-6 ${ui.card}`}
                 >
-                  <h2 className="text-xl font-bold">{t.image}</h2>
+                  <div className="flex items-center gap-4 rounded-xl border border-cyan-400/15 bg-gradient-to-r from-cyan-500/10 via-transparent to-transparent p-4 sm:p-5">
+                    <div className="rounded-xl bg-cyan-400/10 p-3 text-cyan-300">
+                      <ImageIcon size={25} />
+                    </div>
+                    <div className="min-w-0">
+                      <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-cyan-300">
+                        Creative Studio
+                      </p>
+                      <h2 className="mt-1 text-xl font-bold sm:text-2xl">
+                        {t.image}
+                      </h2>
+                      <p className={`mt-1 text-xs sm:text-sm ${ui.muted}`}>
+                        Choose a model, set the output, and review your image before saving.
+                      </p>
+                    </div>
+                  </div>
 
                   <select
                     value={imageModel}
@@ -2317,6 +2343,33 @@ export default function Home() {
                           className={`w-full rounded-xl border px-3 py-2.5 text-sm outline-none ${ui.surface}`}
                         />
                       </label>
+                    )}
+
+                    {imageReferenceUrl.trim() && imageModel !== "black-forest-labs/flux-1.1-pro" && (
+                      <div className={`flex items-center gap-3 rounded-xl border p-3 sm:col-span-2 ${ui.surface}`}>
+                        <img
+                          src={imageReferenceUrl.trim()}
+                          alt="Reference image preview"
+                          className="h-16 w-16 rounded-lg object-cover"
+                          onError={(event) => {
+                            event.currentTarget.style.visibility = "hidden";
+                          }}
+                        />
+                        <div className="min-w-0">
+                          <p className="text-xs font-semibold">Reference image</p>
+                          <a
+                            href={imageReferenceUrl.trim()}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className={`mt-1 block truncate text-xs underline ${ui.accentText}`}
+                          >
+                            Open image
+                          </a>
+                          <p className={`mt-1 text-[11px] ${ui.muted}`}>
+                            Use a public HTTPS image URL the provider can access.
+                          </p>
+                        </div>
+                      </div>
                     )}
 
                     {imageModel !== "black-forest-labs/flux-1.1-pro" ? (
@@ -2422,9 +2475,11 @@ export default function Home() {
                   </div>
 
                   <div className={`flex flex-wrap items-center justify-between gap-3 rounded-xl border p-4 ${ui.surface}`}>
-                    <div>
+                    <div className="grid w-full grid-cols-1 gap-3 sm:grid-cols-3">
+                      <div>
+                        <p className={`text-xs ${ui.muted}`}>Estimated charge</p>
                       <p className="text-sm font-semibold">
-                        Estimated charge: ₹{estimatedImageCharge.toFixed(2)}
+                          ₹{estimatedImageCharge.toFixed(2)}
                       </p>
                       <p className={`mt-1 text-xs ${ui.muted}`}>
                         {imageModel === "kling-4-0/image"
@@ -2433,6 +2488,25 @@ export default function Home() {
                             ? "Product-page price plus reference-image fee."
                             : "Charge depends on the selected model and resolution."}
                       </p>
+                      </div>
+                      <div>
+                        <p className={`text-xs ${ui.muted}`}>Available credits</p>
+                        <p className="text-sm font-semibold">
+                          {credits === null ? "Login to view" : credits.toFixed(2)}
+                        </p>
+                      </div>
+                      <div>
+                        <p className={`text-xs ${ui.muted}`}>Estimated balance after</p>
+                        <p className={`text-sm font-semibold ${
+                          credits !== null && credits < estimatedImageCharge
+                            ? "text-amber-400"
+                            : ""
+                        }`}>
+                          {credits === null
+                            ? "—"
+                            : (credits - estimatedImageCharge).toFixed(2)}
+                        </p>
+                      </div>
                     </div>
                     <button
                       type="button"
@@ -2464,13 +2538,27 @@ export default function Home() {
                       {generatedImages.map((imageUrl, index) => (
                         <div
                           key={`${imageUrl}-${index}`}
-                          className="overflow-hidden rounded-xl border border-white/10"
+                          className={`overflow-hidden rounded-xl border ${ui.surface}`}
                         >
                           <img
                             src={imageUrl}
                             alt={`Generated AI image ${index + 1}`}
                             className="h-auto w-full object-cover"
                           />
+                          <div className="flex items-center justify-between gap-3 p-3">
+                            <span className={`text-xs font-medium ${ui.muted}`}>
+                              Image {index + 1}
+                            </span>
+                            <a
+                              href={imageUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold ${ui.accentTint} ${ui.accentText}`}
+                            >
+                              <Download size={14} />
+                              Open / Save
+                            </a>
+                          </div>
                         </div>
                       ))}
                     </div>
@@ -2703,12 +2791,19 @@ export default function Home() {
               {/* VIDEO STUDIO (Dynamic Model Mapping from Backend) */}
               {activeTool === "Video Studio" && (
                 <div className={`space-y-5 rounded-2xl border p-5 ${ui.card}`}>
-                  <div className="flex items-center gap-3">
-                    <Video size={30} className={ui.accentText} />
-                    <div>
-                      <h2 className="text-xl font-bold">{t.video}</h2>
-                      <p className={`text-sm ${ui.muted}`}>
-                        AI Video Generation Studio
+                  <div className="flex items-center gap-4 rounded-xl border border-cyan-400/15 bg-gradient-to-r from-cyan-500/10 via-transparent to-transparent p-4 sm:p-5">
+                    <div className="rounded-xl bg-cyan-400/10 p-3 text-cyan-300">
+                      <Video size={25} />
+                    </div>
+                    <div className="min-w-0">
+                      <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-cyan-300">
+                        Creative Studio
+                      </p>
+                      <h2 className="mt-1 text-xl font-bold sm:text-2xl">
+                        {t.video}
+                      </h2>
+                      <p className={`mt-1 text-xs sm:text-sm ${ui.muted}`}>
+                        Set your video options and review the estimated credits before generating.
                       </p>
                     </div>
                   </div>
@@ -2733,17 +2828,46 @@ export default function Home() {
                   )}
 
                   {videoImageInputRequired && (
-                    <input
-                      type="url"
-                      value={videoImageUrl}
-                      onChange={(e) => setVideoImageUrl(e.target.value)}
-                      placeholder={
-                        videoModel === "kling/v4.5-preview/image-to-video"
-                          ? "Required public HTTPS start-image URL"
-                          : "Required public HTTPS image URL"
-                      }
-                      className={`w-full rounded-xl border p-3 text-sm ${ui.input}`}
-                    />
+                    <div className="space-y-2">
+                      <label className="block text-sm font-medium">
+                        {videoModel === "kling/v4.5-preview/image-to-video"
+                          ? "Start image URL (required)"
+                          : "Reference image URL (required)"}
+                      </label>
+                      <input
+                        type="url"
+                        value={videoImageUrl}
+                        onChange={(e) => setVideoImageUrl(e.target.value)}
+                        placeholder="Public HTTPS image URL"
+                        className={`w-full rounded-xl border p-3 text-sm ${ui.input}`}
+                      />
+                      {videoImageUrl.trim() && (
+                        <div className={`flex items-center gap-3 rounded-xl border p-3 ${ui.surface}`}>
+                          <img
+                            src={videoImageUrl.trim()}
+                            alt="Video source image preview"
+                            className="h-16 w-16 rounded-lg object-cover"
+                            onError={(event) => {
+                              event.currentTarget.style.visibility = "hidden";
+                            }}
+                          />
+                          <div className="min-w-0">
+                            <p className="text-xs font-semibold">Start image</p>
+                            <a
+                              href={videoImageUrl.trim()}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className={`mt-1 block truncate text-xs underline ${ui.accentText}`}
+                            >
+                              Open image
+                            </a>
+                            <p className={`mt-1 text-[11px] ${ui.muted}`}>
+                              The provider must be able to access this HTTPS URL.
+                            </p>
+                          </div>
+                        </div>
+                      )}
+                    </div>
                   )}
 
                   {videoModel === "kling/v4.5-preview/image-to-video" && (
@@ -3005,9 +3129,33 @@ export default function Home() {
                         </div>
                       ))}
                     </div>
-                    <p className="mt-3 text-sm font-semibold">
-                      Estimated customer charge: ₹{estimatedVideoCharge}
-                    </p>
+                    <div className="mt-4 grid grid-cols-1 gap-3 border-t border-white/10 pt-4 sm:grid-cols-3">
+                      <div>
+                        <p className={`text-xs ${ui.muted}`}>Estimated charge</p>
+                        <p className="mt-1 text-base font-bold">₹{estimatedVideoCharge}</p>
+                        <p className={`mt-1 text-[11px] ${ui.muted}`}>
+                          The final charge is returned by the API after successful generation.
+                        </p>
+                      </div>
+                      <div>
+                        <p className={`text-xs ${ui.muted}`}>Available credits</p>
+                        <p className="mt-1 text-base font-bold">
+                          {credits === null ? "Login to view" : credits.toFixed(2)}
+                        </p>
+                      </div>
+                      <div>
+                        <p className={`text-xs ${ui.muted}`}>Estimated balance after</p>
+                        <p className={`mt-1 text-base font-bold ${
+                          credits !== null && credits < Number(estimatedVideoCharge)
+                            ? "text-amber-400"
+                            : ""
+                        }`}>
+                          {credits === null
+                            ? "—"
+                            : (credits - Number(estimatedVideoCharge)).toFixed(2)}
+                        </p>
+                      </div>
+                    </div>
                   </div>
 
                   <button
@@ -3026,13 +3174,30 @@ export default function Home() {
                   </button>
 
                   {generatedVideo && (
-                    <div className="space-y-3">
-                      <h3 className="font-bold">Generated Video</h3>
+                    <div className={`space-y-3 rounded-xl border p-4 ${ui.surface}`}>
+                      <div className="flex flex-wrap items-center justify-between gap-3">
+                        <div>
+                          <h3 className="font-bold">Generated Video</h3>
+                          <p className={`mt-1 text-xs ${ui.muted}`}>
+                            Preview your video or open it to save a copy.
+                          </p>
+                        </div>
+                        <a
+                          href={generatedVideo}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold ${ui.accentTint} ${ui.accentText}`}
+                        >
+                          <Download size={14} />
+                          Open / Save
+                        </a>
+                      </div>
                       <video
                         src={generatedVideo}
                         controls
                         playsInline
-                        className="w-full rounded-xl"
+                        preload="metadata"
+                        className="max-h-[70vh] w-full rounded-xl bg-black"
                       />
                     </div>
                   )}
