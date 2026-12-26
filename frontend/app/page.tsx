@@ -107,15 +107,16 @@ const modelRateCatalog: ModelRate[] = [
   { category: "Video", name: "WAN 2.1 Image-to-Video 720p", modelId: "wavespeedai/wan-2.1-i2v-720p", rate: "₹35.625/sec • output seconds × rate" },
   { category: "Video", name: "WAN 2.1 Image-to-Video 480p", modelId: "wavespeedai/wan-2.1-i2v-480p", rate: "5-second generator: ₹64.13 • 4s ₹51.30 • 10s ₹128.25 • 15s ₹192.38 • 20s ₹256.50 • 30s ₹384.75 (other durations rate-only; schema has no duration input)" },
   { category: "Video", name: "Kling 4.5 Image-to-Video (fal.ai)", modelId: "kling/v4.5-preview/image-to-video", rate: "480p Draft ₹9/sec • 1080p ₹35/sec • optional end frame" },
-  { category: "Audio", name: "Seed Audio Text-to-Audio", modelId: "bytedance/seed-audio-1-5-text-to-audio", rate: "₹25.65/min • 30 sec ₹12.83" },
-  { category: "Audio", name: "Seed Audio Video-to-Audio", modelId: "bytedance/seed-audio-1-5-video-to-audio", rate: "₹153.90/min • 30 sec ₹76.95" },
-  { category: "Audio", name: "Seed Audio Video Dubbing", modelId: "bytedance/seed-audio-1-5-video-dubbing", rate: "₹102.60/min • 30 sec ₹51.30" },
+  { category: "Audio", name: "Seed Audio Text-to-Audio", modelId: "bytedance/seed-audio-1-5-text-to-audio", rate: "₹19.80/min • 30 sec ₹9.90" },
+  { category: "Audio", name: "Seed Audio Video-to-Audio", modelId: "bytedance/seed-audio-1-5-video-to-audio", rate: "₹115.80/min • 30 sec ₹57.90" },
+  { category: "Audio", name: "Seed Audio Video Dubbing", modelId: "bytedance/seed-audio-1-5-video-dubbing", rate: "₹77.40/min • 30 sec ₹38.70" },
   { category: "Audio", name: "Seed Audio Separation", modelId: "bytedance/seed-audio-1-5-audio-separation", rate: "₹6.42 per total output-track minute" },
   { category: "Audio", name: "Gemini 3.8 Flash TTS", modelId: "google/gemini-3-8-flash-tts", rate: "Approx ₹1.80/min audio • usage/token based; input cost extra" },
   { category: "Audio", name: "Gemini 3.8 Flash-Lite TTS", modelId: "google/gemini-3-8-flash-lite-tts", rate: "Approx ₹1.20/min audio • usage/token based; input cost extra" },
   { category: "Audio", name: "Gemini Live Voice", modelId: "gemini-live-1", rate: "Audio ₹5/min • live audio + video ₹8/min" },
   { category: "Music", name: "KIE Music API", modelId: "ai-music-api/generate", rate: "Normal ₹8.55 • Max mode ₹17.10 / request" },
-  { category: "Music", name: "KIE Generate Voice", modelId: "ai-music-api/generate-voice", rate: "Normal ₹8.55 • Max mode ₹17.10 / request (as supplied)" },
+  { category: "Music", name: "KIE Generate Voice", modelId: "ai-music-api/generate-voice", rate: "₹8.55 / ₹17.10 • rate-only; endpoint schema unavailable" },
+  { category: "Music", name: "KIE Create Voice", modelId: "ai-music-api/create-voice", rate: "Free / ₹0 per request" },
   { category: "Music", name: "KIE Remove FX", modelId: "ai-music-api/remove-fx", rate: "Supplied note lists ₹8.55 normal • ₹17.10 max / request" },
   { category: "Music", name: "KIE Speech", modelId: "ai-music-api/speech", rate: "₹8.55 / request" },
   { category: "Music", name: "KIE Extend Music", modelId: "ai-music-api/extend", rate: "Normal ₹8.55 • Max ₹17.10 / request" },
@@ -130,7 +131,7 @@ const modelRateCatalog: ModelRate[] = [
   { category: "Music", name: "KIE Add Vocals", modelId: "ai-music-api/add-vocals", rate: "Normal ₹8.55 • Max ₹17.10 / request" },
   { category: "Music", name: "KIE Separate Vocals", modelId: "ai-music-api/separate-vocals", rate: "Vocal ₹7.13 • Advanced split ₹14.25 • Multi-stem ₹35.63" },
   { category: "Music", name: "KIE Generate MIDI", modelId: "ai-music-api/generate-midi-from-audio", rate: "Free / ₹0 (as supplied)" },
-  { category: "Music", name: "KIE Mashup", modelId: "ai-music-api/mashup", rate: "Normal ₹8.55 • Max ₹17.10 / request" },
+  { category: "Music", name: "KIE Mashup", modelId: "ai-music-api/mashup", rate: "₹8.55 / ₹17.10 • rate-only; upload schema not verified" },
   { category: "Music", name: "KIE Create Music Video", modelId: "ai-music-api/create-music-video", rate: "₹1.43 / request" },
   { category: "Music", name: "KIE Upload & Extend Audio", modelId: "ai-music-api/upload-and-extend-audio", rate: "Normal ₹8.55 • Max ₹17.10 / request" },
   { category: "Music", name: "KIE Upload & Cover Audio", modelId: "ai-music-api/upload-and-cover-audio", rate: "Normal ₹8.55 • Max ₹17.10 / request" },
@@ -147,6 +148,237 @@ const geminiChatOptions: { id: GeminiChatSelection; label: string }[] = [
   { id: "gemini-3.8-flash", label: "Gemini 3.8 Flash" },
   { id: "gemini-4-neon", label: "Gemini 4 Neon" },
 ];
+
+const musicToolOptions = [
+  { id: "ai-music-api/generate", label: "KIE — Generate Music", available: true },
+  { id: "ai-music-api/generate-voice", label: "KIE — Generate Voice (schema unavailable)", available: false },
+  { id: "ai-music-api/remove-fx", label: "KIE — Remove FX", available: true },
+  { id: "ai-music-api/speech", label: "KIE — Speech", available: true },
+  { id: "ai-music-api/extend", label: "KIE — Extend Music", available: true },
+  { id: "ai-music-api/sounds", label: "KIE — Sound Effects", available: true },
+  { id: "ai-music-api/generate-persona", label: "KIE — Generate Persona", available: true },
+  { id: "ai-music-api/timeStamped-lyrics", label: "KIE — Timestamped Lyrics", available: true },
+  { id: "ai-music-api/check-voice", label: "KIE — Check Voice", available: true },
+  { id: "ai-music-api/replace-section", label: "KIE — Replace Section", available: true },
+  { id: "ai-music-api/cover-generate", label: "KIE — Cover Generate", available: true },
+  { id: "ai-music-api/generate-lyrics", label: "KIE — Generate Lyrics", available: true },
+  { id: "ai-music-api/boost-music-style", label: "KIE — Boost Music Style", available: true },
+  { id: "ai-music-api/add-vocals", label: "KIE — Add Vocals", available: true },
+  { id: "ai-music-api/separate-vocals", label: "KIE — Separate Vocals", available: true },
+  { id: "ai-music-api/generate-midi-from-audio", label: "KIE — Generate MIDI", available: true },
+  { id: "ai-music-api/mashup", label: "KIE — Mashup (schema not verified)", available: false },
+  { id: "ai-music-api/create-music-video", label: "KIE — Create Music Video", available: true },
+  { id: "ai-music-api/upload-and-extend-audio", label: "KIE — Upload & Extend Audio", available: true },
+  { id: "ai-music-api/upload-and-cover-audio", label: "KIE — Upload & Cover Audio", available: true },
+  { id: "ai-music-api/add-instrumental", label: "KIE — Add Instrumental", available: true },
+  { id: "ai-music-api/convert-to-wav-format", label: "KIE — Convert to WAV", available: true },
+  { id: "ai-music-api/validation-phrase", label: "KIE — Validation Phrase (schema not available)", available: false },
+  { id: "ai-music-api/regenerate-phrase", label: "KIE — Regenerate Phrase (schema not available)", available: false },
+  { id: "ai-music-api/create-voice", label: "KIE — Create Voice", available: true },
+  { id: "bytedance/seed-audio-1-5-text-to-audio", label: "Seed Audio — Text to Audio", available: true },
+  { id: "bytedance/seed-audio-1-5-video-to-audio", label: "Seed Audio — Video to Audio", available: true },
+  { id: "bytedance/seed-audio-1-5-video-dubbing", label: "Seed Audio — Video Dubbing", available: true },
+  { id: "bytedance/seed-audio-1-5-audio-separation", label: "Seed Audio — Audio Separation", available: true },
+];
+
+type MusicToolField = {
+  key: string;
+  label: string;
+  type?: "text" | "textarea" | "number" | "checkbox" | "select" | "url";
+  required?: boolean;
+  placeholder?: string;
+  options?: string[];
+};
+
+const musicToolFields: Record<string, MusicToolField[]> = {
+  "ai-music-api/generate": [
+    { key: "model", label: "Music model", type: "select", options: ["V6", "V6_MINI", "V6_WILD"] },
+    { key: "custom_mode", label: "Custom mode", type: "checkbox" },
+    { key: "max_mode", label: "Max mode (2× rate)", type: "checkbox" },
+    { key: "instrumental", label: "Instrumental", type: "checkbox" },
+    { key: "prompt", label: "Song description", type: "textarea", placeholder: "Describe the song (required outside Custom Mode)" },
+    { key: "title", label: "Title", type: "text", placeholder: "Custom Mode: required, up to 80 characters" },
+    { key: "style", label: "Style", type: "textarea", placeholder: "Music style (up to 1,000 characters)" },
+    { key: "negative_tags", label: "Negative tags", type: "text" },
+    { key: "lyrics", label: "Lyrics", type: "textarea", placeholder: "Up to 5,000 characters" },
+    { key: "duration", label: "Duration (10–360 sec)", type: "number" },
+    { key: "vocal_gender", label: "Vocal gender", type: "select", options: ["", "m", "f"] },
+    { key: "persona_id", label: "Persona ID" },
+    { key: "persona_model", label: "Persona type", type: "select", options: ["style_persona", "voice_persona"] },
+    { key: "audio_weight", label: "Audio weight (0–1)", type: "number" },
+    { key: "style_weight", label: "Style weight (0–1)", type: "number" },
+    { key: "weirdness_constraint", label: "Weirdness (0–1)", type: "number" },
+    { key: "variety", label: "Variety (0–4)", type: "number" },
+  ],
+  "ai-music-api/create-voice": [
+    { key: "task_id", label: "Validation phrase task ID", required: true },
+    { key: "verify_url", label: "HTTPS validation recording URL", type: "url", required: true },
+    { key: "voice_name", label: "Voice name" },
+    { key: "description", label: "Voice description", type: "textarea" },
+    { key: "style", label: "Voice style" },
+    { key: "singer_skill_level", label: "Singer skill level", type: "select", options: ["beginner", "intermediate", "advanced", "professional"] },
+  ],
+  "ai-music-api/remove-fx": [
+    { key: "taskId", label: "Source task ID", required: true },
+    { key: "audioId", label: "Source audio ID", required: true },
+  ],
+  "ai-music-api/speech": [
+    { key: "model", label: "Music model", type: "select", required: true, options: ["V6", "V6_MINI", "V6_WILD"] },
+    { key: "custom_mode", label: "Custom mode", type: "checkbox" },
+    { key: "prompt", label: "Speech text", type: "textarea", required: true },
+  ],
+  "ai-music-api/extend": [
+    { key: "taskId", label: "Source task ID (optional)" },
+    { key: "audioId", label: "Source audio ID", required: true },
+    { key: "model", label: "Music model", type: "select", required: true, options: ["V6", "V6_MINI", "V6_WILD"] },
+    { key: "continueAt", label: "Continue at (seconds)", type: "number", required: true },
+    { key: "max_mode", label: "Max mode (2× rate)", type: "checkbox" },
+    { key: "title", label: "Title" },
+    { key: "style", label: "Style", type: "textarea" },
+    { key: "lyrics", label: "Lyrics", type: "textarea" },
+    { key: "negative_tags", label: "Negative tags" },
+    { key: "vocal_gender", label: "Vocal gender", type: "select", options: ["", "m", "f"] },
+    { key: "style_weight", label: "Style weight (0–1)", type: "number" },
+    { key: "weirdness_constraint", label: "Weirdness (0–1)", type: "number" },
+    { key: "audio_weight", label: "Audio weight (0–1)", type: "number" },
+    { key: "variety", label: "Variety (0–4)", type: "number" },
+    { key: "persona_id", label: "Persona ID" },
+    { key: "persona_model", label: "Persona type", type: "select", options: ["style_persona", "voice_persona"] },
+  ],
+  "ai-music-api/sounds": [
+    { key: "model", label: "Music model", type: "select", required: true, options: ["V6", "V6_MINI", "V6_WILD"] },
+    { key: "prompt", label: "Sound description (max 500 characters)", type: "textarea", required: true },
+    { key: "grabLyrics", label: "Fetch lyrics", type: "checkbox" },
+    { key: "sound_loop", label: "Loop sound", type: "checkbox" },
+    { key: "sound_tempo", label: "Tempo / BPM (1–300)", type: "number" },
+    { key: "sound_key", label: "Musical key" },
+  ],
+  "ai-music-api/generate-persona": [
+    { key: "taskId", label: "Music task ID", required: true },
+    { key: "audioId", label: "Audio ID", required: true },
+    { key: "name", label: "Persona name", required: true },
+    { key: "description", label: "Persona description", type: "textarea", required: true },
+    { key: "vocalStart", label: "Vocal start (seconds)", type: "number", required: true },
+    { key: "vocalEnd", label: "Vocal end (seconds)", type: "number", required: true },
+    { key: "style", label: "Style (optional)" },
+  ],
+  "ai-music-api/timeStamped-lyrics": [
+    { key: "taskId", label: "Music task ID", required: true },
+    { key: "audioId", label: "Audio ID", required: true },
+  ],
+  "ai-music-api/check-voice": [{ key: "task_id", label: "Validation phrase task ID", required: true }],
+  "ai-music-api/replace-section": [
+    { key: "taskId", label: "Music task ID", required: true },
+    { key: "audioId", label: "Audio ID", required: true },
+    { key: "max_mode", label: "Max mode (2× rate)", type: "checkbox" },
+    { key: "prompt", label: "Replacement section description", type: "textarea", required: true },
+    { key: "tags", label: "Style tags", type: "textarea", required: true },
+    { key: "title", label: "Title", required: true },
+    { key: "infillStartS", label: "Start time (seconds)", type: "number", required: true },
+    { key: "infillEndS", label: "End time (seconds)", type: "number", required: true },
+    { key: "fullLyrics", label: "Complete lyrics after replacement", type: "textarea", required: true },
+    { key: "negative_tags", label: "Negative tags" },
+    { key: "vocal_gender", label: "Vocal gender", type: "select", options: ["", "m", "f"] },
+    { key: "style_weight", label: "Style weight (0–1)", type: "number" },
+    { key: "weirdness_constraint", label: "Weirdness (0–1)", type: "number" },
+    { key: "audio_weight", label: "Audio weight (0–1)", type: "number" },
+    { key: "variety", label: "Variety (0–4)", type: "number" },
+    { key: "persona_id", label: "Persona ID" },
+  ],
+  "ai-music-api/cover-generate": [{ key: "taskId", label: "Music task ID", required: true }],
+  "ai-music-api/generate-lyrics": [
+    { key: "prompt", label: "Lyrics topic (max 200 characters)", type: "textarea", required: true },
+  ],
+  "ai-music-api/boost-music-style": [
+    { key: "content", label: "Style description", type: "textarea", required: true },
+  ],
+  "ai-music-api/add-vocals": [
+    { key: "model", label: "Music model", type: "select", required: true, options: ["V6", "V6_MINI", "V6_WILD"] },
+    { key: "max_mode", label: "Max mode (2× rate)", type: "checkbox" },
+    { key: "uploadUrl", label: "Public HTTPS audio URL", type: "url", required: true },
+    { key: "title", label: "Title", required: true },
+    { key: "style", label: "Style", type: "textarea", required: true },
+    { key: "lyrics", label: "Lyrics", type: "textarea" },
+    { key: "negative_tags", label: "Negative tags" },
+    { key: "vocal_gender", label: "Vocal gender", type: "select", options: ["", "m", "f"] },
+    { key: "style_weight", label: "Style weight (0–1)", type: "number" },
+    { key: "weirdness_constraint", label: "Weirdness (0–1)", type: "number" },
+    { key: "audio_weight", label: "Audio weight (0–1)", type: "number" },
+    { key: "variety", label: "Variety (0–4)", type: "number" },
+    { key: "persona_id", label: "Persona ID" },
+    { key: "persona_model", label: "Persona type", type: "select", options: ["style_persona", "voice_persona"] },
+  ],
+  "ai-music-api/separate-vocals": [
+    { key: "taskId", label: "Music task ID", required: true },
+    { key: "audioId", label: "Audio ID", required: true },
+    { key: "type", label: "Separation type", type: "select", required: true, options: ["separate_vocal", "split_stem_advanced", "split_stem"] },
+    { key: "stem_name", label: "Stem name (advanced split only)" },
+  ],
+  "ai-music-api/generate-midi-from-audio": [
+    { key: "taskId", label: "Completed separation task ID", required: true },
+    { key: "audioId", label: "Stem audio ID (optional)" },
+  ],
+  "ai-music-api/create-music-video": [
+    { key: "taskId", label: "Music task ID", required: true },
+    { key: "audioId", label: "Audio ID", required: true },
+    { key: "author", label: "Artist name (optional)" },
+    { key: "domainName", label: "Website / brand (optional)" },
+  ],
+  "ai-music-api/upload-and-extend-audio": [
+    { key: "model", label: "Music model", type: "select", required: true, options: ["V6", "V6_MINI", "V6_WILD"] },
+    { key: "max_mode", label: "Max mode (2× rate)", type: "checkbox" },
+    { key: "uploadUrl", label: "Public HTTPS audio URL", type: "url", required: true },
+    { key: "continueAt", label: "Continue at (seconds)", type: "number" },
+    { key: "title", label: "Title" },
+    { key: "style", label: "Style", type: "textarea" },
+    { key: "lyrics", label: "Lyrics", type: "textarea" },
+    { key: "negative_tags", label: "Negative tags" },
+    { key: "vocal_gender", label: "Vocal gender", type: "select", options: ["", "m", "f"] },
+    { key: "style_weight", label: "Style weight (0–1)", type: "number" },
+    { key: "weirdness_constraint", label: "Weirdness (0–1)", type: "number" },
+    { key: "audio_weight", label: "Audio weight (0–1)", type: "number" },
+    { key: "variety", label: "Variety (0–4)", type: "number" },
+    { key: "persona_id", label: "Persona ID" },
+    { key: "persona_model", label: "Persona type", type: "select", options: ["style_persona", "voice_persona"] },
+  ],
+  "ai-music-api/upload-and-cover-audio": [
+    { key: "model", label: "Music model", type: "select", required: true, options: ["V6", "V6_MINI", "V6_WILD"] },
+    { key: "max_mode", label: "Max mode (2× rate)", type: "checkbox" },
+    { key: "uploadUrl", label: "Public HTTPS audio URL", type: "url", required: true },
+    { key: "title", label: "Title", required: true },
+    { key: "style", label: "Style", type: "textarea", required: true },
+    { key: "lyrics", label: "Lyrics", type: "textarea" },
+    { key: "negative_tags", label: "Negative tags" },
+    { key: "vocal_gender", label: "Vocal gender", type: "select", options: ["", "m", "f"] },
+    { key: "style_weight", label: "Style weight (0–1)", type: "number" },
+    { key: "weirdness_constraint", label: "Weirdness (0–1)", type: "number" },
+    { key: "audio_weight", label: "Audio weight (0–1)", type: "number" },
+    { key: "variety", label: "Variety (0–4)", type: "number" },
+    { key: "persona_id", label: "Persona ID" },
+    { key: "persona_model", label: "Persona type", type: "select", options: ["style_persona", "voice_persona"] },
+  ],
+  "ai-music-api/add-instrumental": [
+    { key: "taskId", label: "Music task ID", required: true },
+    { key: "audioId", label: "Audio ID", required: true },
+    { key: "model", label: "Music model", type: "select", required: true, options: ["V6", "V6_MINI", "V6_WILD"] },
+    { key: "max_mode", label: "Max mode (2× rate)", type: "checkbox" },
+    { key: "title", label: "Title" },
+    { key: "style", label: "Style", type: "textarea" },
+    { key: "duration", label: "Duration (seconds)", type: "number" },
+    { key: "negative_tags", label: "Negative tags" },
+    { key: "vocal_gender", label: "Vocal gender", type: "select", options: ["", "m", "f"] },
+    { key: "style_weight", label: "Style weight (0–1)", type: "number" },
+    { key: "weirdness_constraint", label: "Weirdness (0–1)", type: "number" },
+    { key: "audio_weight", label: "Audio weight (0–1)", type: "number" },
+    { key: "variety", label: "Variety (0–4)", type: "number" },
+    { key: "persona_id", label: "Persona ID" },
+    { key: "persona_model", label: "Persona type", type: "select", options: ["style_persona", "voice_persona"] },
+  ],
+  "ai-music-api/convert-to-wav-format": [
+    { key: "taskId", label: "Music / separation task ID", required: true },
+    { key: "audioId", label: "Audio ID", required: true },
+  ],
+};
 
 type ImageModelId =
   | "nano-banana-3"
@@ -442,6 +674,21 @@ export default function Home() {
   const [musicModel, setMusicModel] = useState("ai-music-api/generate");
   const [generatingMusic, setGeneratingMusic] = useState(false);
   const [generatedMusic, setGeneratedMusic] = useState("");
+  const [musicResult, setMusicResult] = useState<{
+    task_id?: string;
+    audio_ids?: string[];
+    media_urls?: string[];
+    result?: unknown;
+  } | null>(null);
+  const [musicToolValues, setMusicToolValues] = useState<Record<string, string | boolean>>({
+    model: "V6",
+    instrumental: false,
+    custom_mode: false,
+    max_mode: false,
+    grabLyrics: false,
+    sound_loop: false,
+    type: "separate_vocal",
+  });
   const [audioSourceUrl, setAudioSourceUrl] = useState("");
   const [audioDurationSeconds, setAudioDurationSeconds] = useState("30");
   const [audioTrackCount, setAudioTrackCount] = useState("2");
@@ -1594,12 +1841,37 @@ export default function Home() {
   };
 
   const handleGenerateMusic = async () => {
-    const needsPrompt = [
-      "ai-music-api/generate",
-      "bytedance/seed-audio-1-5-text-to-audio",
-      "bytedance/seed-audio-1-5-video-to-audio",
-    ].includes(musicModel);
-    if ((needsPrompt && !musicPrompt.trim()) || generatingMusic) return;
+    if (generatingMusic) return;
+
+    const isKieMusic = musicModel.startsWith("ai-music-api/");
+    const toolFields = musicToolFields[musicModel] || [];
+    const isCustomMode = musicToolValues.custom_mode === true;
+    const missingRequired = toolFields.some((field) => {
+      if (!field.required) return false;
+      const value = field.key === "prompt" ? musicPrompt : musicToolValues[field.key];
+      return value === undefined || value === "" || value === false ||
+        (typeof value === "string" && !value.trim());
+    });
+    const promptRequired = (
+      musicModel === "ai-music-api/generate" ||
+      musicModel === "bytedance/seed-audio-1-5-text-to-audio" ||
+      musicModel === "bytedance/seed-audio-1-5-video-to-audio"
+    ) && !musicPrompt.trim() && !(musicModel === "ai-music-api/generate" && isCustomMode);
+    const customModeMissing =
+      musicModel === "ai-music-api/generate" &&
+      isCustomMode &&
+      (!String(musicToolValues.title || "").trim() ||
+        !["style", "lyrics", "negative_tags"].some((key) =>
+          String(musicToolValues[key] || "").trim()
+        ));
+    if (missingRequired || promptRequired || customModeMissing) {
+      setError(
+        customModeMissing
+          ? "Custom Mode needs a title and at least one of style, lyrics, or negative tags."
+          : "Complete the required fields before generating."
+      );
+      return;
+    }
 
     if (!user?.email) {
       openLoginModal();
@@ -1610,6 +1882,7 @@ export default function Home() {
     setError("");
     setStatusMessage("");
     setGeneratedMusic("");
+    setMusicResult(null);
 
     try {
       const {
@@ -1621,9 +1894,8 @@ export default function Home() {
         throw new Error("Session expired. Please login again.");
       }
 
-      const isMusicGeneration = musicModel === "ai-music-api/generate";
       const response = await fetch(
-        `${API_URL}/${isMusicGeneration ? "generate-music" : "generate-audio"}`,
+        `${API_URL}/${isKieMusic ? "music-tool" : "generate-audio"}`,
         {
           method: "POST",
           headers: {
@@ -1631,12 +1903,47 @@ export default function Home() {
             Authorization: `Bearer ${session.access_token}`,
           },
           body: JSON.stringify(
-            isMusicGeneration
-              ? {
-                  email: user.email,
-                  prompt: musicPrompt.trim(),
-                  model: "V6",
-                }
+            isKieMusic
+              ? (() => {
+                  const parameters: Record<string, string | number | boolean> = {};
+                  for (const field of toolFields) {
+                    let value: string | boolean | undefined =
+                      field.key === "prompt" ? musicPrompt : musicToolValues[field.key];
+                    if (value === undefined || value === "") continue;
+                    if (
+                      musicModel === "ai-music-api/generate" &&
+                      !isCustomMode &&
+                      [
+                        "title", "style", "negative_tags", "lyrics", "duration",
+                        "persona_id", "persona_model", "vocal_gender",
+                        "audio_weight", "style_weight", "weirdness_constraint", "variety",
+                      ].includes(field.key)
+                    ) {
+                      continue;
+                    }
+                    if (typeof value === "string") {
+                      value = value.trim();
+                      if (!value) continue;
+                      if (field.type === "number") {
+                        const numeric = Number(value);
+                        if (!Number.isFinite(numeric)) continue;
+                        parameters[field.key] = numeric;
+                        continue;
+                      }
+                    }
+                    parameters[field.key] = value;
+                  }
+                  if (musicModel === "ai-music-api/generate") {
+                    parameters.custom_mode = isCustomMode;
+                    parameters.instrumental = musicToolValues.instrumental === true;
+                    parameters.model = String(musicToolValues.model || "V6");
+                  }
+                  return {
+                    email: user.email,
+                    model: musicModel,
+                    parameters,
+                  };
+                })()
               : {
                   email: user.email,
                   prompt: musicPrompt.trim(),
@@ -1657,17 +1964,42 @@ export default function Home() {
       }
 
       const musicUrl = data.audio_url || data.music_url || data.url;
-      if (!musicUrl) {
+      if (!musicUrl && !isKieMusic) {
         throw new Error("Music URL was not returned by the API.");
       }
 
-      setGeneratedMusic(musicUrl);
+      if (isKieMusic) {
+        setMusicResult(data);
+        const previewModels = new Set([
+          "ai-music-api/generate",
+          "ai-music-api/remove-fx",
+          "ai-music-api/speech",
+          "ai-music-api/extend",
+          "ai-music-api/sounds",
+          "ai-music-api/add-vocals",
+          "ai-music-api/separate-vocals",
+          "ai-music-api/create-music-video",
+          "ai-music-api/upload-and-extend-audio",
+          "ai-music-api/upload-and-cover-audio",
+          "ai-music-api/add-instrumental",
+          "ai-music-api/convert-to-wav-format",
+        ]);
+        if (previewModels.has(musicModel) && typeof musicUrl === "string") {
+          setGeneratedMusic(musicUrl);
+        }
+      } else if (typeof musicUrl === "string") {
+        setGeneratedMusic(musicUrl);
+      }
 
       if (typeof data.remaining_credits === "number") {
         setCredits(data.remaining_credits);
       }
 
-      setStatusMessage("Music generated successfully!");
+      setStatusMessage(
+        typeof data.charged_credits === "number"
+          ? `Completed • ${data.charged_credits.toFixed(2)} credits used • ${Number(data.remaining_credits || 0).toFixed(2)} credits left.`
+          : "Music task completed successfully!"
+      );
     } catch (err: any) {
       setError(err?.message || "Music generation failed.");
     } finally {
@@ -1710,13 +2042,44 @@ export default function Home() {
   const estimatedVideoCharge = (Number(videoDuration) * videoRate).toFixed(2);
   const estimatedAudioCharge =
     musicModel === "ai-music-api/generate"
-      ? "8.55"
+      ? musicToolValues.max_mode === true ? "17.10" : "8.55"
+      : musicModel === "ai-music-api/remove-fx"
+        ? "8.55"
+      : musicModel === "ai-music-api/extend" ||
+            musicModel === "ai-music-api/add-vocals" ||
+            musicModel === "ai-music-api/upload-and-extend-audio" ||
+            musicModel === "ai-music-api/upload-and-cover-audio" ||
+            musicModel === "ai-music-api/add-instrumental"
+            ? musicToolValues.max_mode === true ? "17.10" : "8.55"
+          : musicModel === "ai-music-api/replace-section"
+            ? musicToolValues.max_mode === true ? "7.13" : "3.56"
+          : musicModel === "ai-music-api/separate-vocals"
+            ? musicToolValues.type === "split_stem"
+              ? "35.63"
+              : musicToolValues.type === "split_stem_advanced" ? "14.25" : "7.13"
+          : musicModel === "ai-music-api/speech"
+            ? "8.55"
+          : musicModel === "ai-music-api/sounds"
+            ? "1.78"
+          : musicModel === "ai-music-api/generate-persona" ||
+            musicModel === "ai-music-api/check-voice" ||
+            musicModel === "ai-music-api/cover-generate" ||
+            musicModel === "ai-music-api/generate-midi-from-audio"
+            ? "0.00"
+          : musicModel === "ai-music-api/timeStamped-lyrics"
+            ? "0.36"
+          : musicModel === "ai-music-api/generate-lyrics" ||
+            musicModel === "ai-music-api/boost-music-style" ||
+            musicModel === "ai-music-api/convert-to-wav-format"
+            ? "1.00"
+          : musicModel === "ai-music-api/create-music-video"
+            ? "1.43"
       : musicModel === "bytedance/seed-audio-1-5-text-to-audio"
-        ? (Number(audioDurationSeconds) * 0.4275).toFixed(2)
+            ? (Number(audioDurationSeconds) * 0.33).toFixed(2)
         : musicModel === "bytedance/seed-audio-1-5-video-to-audio"
-          ? (Number(audioDurationSeconds) * 2.565).toFixed(2)
+            ? (Number(audioDurationSeconds) * 1.93).toFixed(2)
           : musicModel === "bytedance/seed-audio-1-5-video-dubbing"
-            ? (Number(audioDurationSeconds) * 1.71).toFixed(2)
+            ? (Number(audioDurationSeconds) * 1.29).toFixed(2)
             : (
                 (Number(audioDurationSeconds) * Number(audioTrackCount) * 6.42) / 60
               ).toFixed(2);
@@ -3229,16 +3592,17 @@ export default function Home() {
                         onChange={(e) => setMusicModel(e.target.value)}
                         className={`w-full rounded-xl border p-3 ${ui.input}`}
                       >
-                        <option value="ai-music-api/generate">KIE Music V6 — generate</option>
-                        <option value="bytedance/seed-audio-1-5-text-to-audio">Seed Audio — text to audio</option>
-                        <option value="bytedance/seed-audio-1-5-video-to-audio">Seed Audio — video to audio</option>
-                        <option value="bytedance/seed-audio-1-5-video-dubbing">Seed Audio — video dubbing</option>
-                        <option value="bytedance/seed-audio-1-5-audio-separation">Seed Audio — separation</option>
+                        {musicToolOptions.map((option) => (
+                          <option key={option.id} value={option.id} disabled={!option.available}>
+                            {option.label}
+                          </option>
+                        ))}
                       </select>
                     </div>
                   </div>
 
-                  {musicModel !== "bytedance/seed-audio-1-5-audio-separation" &&
+                  {musicModel.startsWith("bytedance/") &&
+                    musicModel !== "bytedance/seed-audio-1-5-audio-separation" &&
                     musicModel !== "bytedance/seed-audio-1-5-video-dubbing" && (
                       <textarea
                         rows={4}
@@ -3248,6 +3612,96 @@ export default function Home() {
                         className={`w-full rounded-xl border p-4 ${ui.input}`}
                       />
                     )}
+
+                  {musicModel.startsWith("ai-music-api/") && (
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                      {(musicToolFields[musicModel] || []).map((field) => {
+                        const value =
+                          field.key === "prompt"
+                            ? musicPrompt
+                            : musicToolValues[field.key] ?? "";
+                        const commonProps = {
+                          id: `music-${field.key}`,
+                          required: field.required,
+                          className: `w-full rounded-xl border p-3 text-sm ${ui.input}`,
+                        };
+                        return (
+                          <div key={field.key} className={field.type === "textarea" ? "sm:col-span-2" : ""}>
+                            {field.type === "checkbox" ? (
+                              <label className="flex min-h-11 items-center gap-2 text-sm">
+                                <input
+                                  type="checkbox"
+                                  checked={value === true}
+                                  onChange={(event) =>
+                                    setMusicToolValues((current) => ({
+                                      ...current,
+                                      [field.key]: event.target.checked,
+                                    }))
+                                  }
+                                  className="h-4 w-4 accent-indigo-500"
+                                />
+                                {field.label}
+                              </label>
+                            ) : (
+                              <>
+                                <label htmlFor={`music-${field.key}`} className="mb-1.5 block text-sm font-medium">
+                                  {field.label}{field.required ? " *" : ""}
+                                </label>
+                                {field.type === "textarea" ? (
+                                  <textarea
+                                    {...commonProps}
+                                    rows={field.key === "lyrics" ? 6 : 3}
+                                    value={String(value)}
+                                    placeholder={field.placeholder}
+                                    onChange={(event) =>
+                                      field.key === "prompt"
+                                        ? setMusicPrompt(event.target.value)
+                                        : setMusicToolValues((current) => ({
+                                            ...current,
+                                            [field.key]: event.target.value,
+                                          }))
+                                    }
+                                  />
+                                ) : field.type === "select" ? (
+                                  <select
+                                    {...commonProps}
+                                    value={String(value)}
+                                    onChange={(event) =>
+                                      setMusicToolValues((current) => ({
+                                        ...current,
+                                        [field.key]: event.target.value,
+                                      }))
+                                    }
+                                  >
+                                    {(field.options || []).map((option) => (
+                                      <option key={option} value={option}>
+                                        {option || "Select"}
+                                      </option>
+                                    ))}
+                                  </select>
+                                ) : (
+                                  <input
+                                    {...commonProps}
+                                    type={field.type || "text"}
+                                    value={String(value)}
+                                    placeholder={field.placeholder}
+                                    min={field.type === "number" ? 0 : undefined}
+                                    step={field.type === "number" ? "any" : undefined}
+                                    onChange={(event) =>
+                                      setMusicToolValues((current) => ({
+                                        ...current,
+                                        [field.key]: event.target.value,
+                                      }))
+                                    }
+                                  />
+                                )}
+                              </>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
 
                   {(musicModel === "bytedance/seed-audio-1-5-video-to-audio" ||
                     musicModel === "bytedance/seed-audio-1-5-video-dubbing" ||
@@ -3265,7 +3719,7 @@ export default function Home() {
                     />
                   )}
 
-                  {musicModel !== "ai-music-api/generate" && (
+                  {musicModel.startsWith("bytedance/") && (
                     <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                       <div>
                         <label className="mb-2 block text-sm font-medium">Duration (seconds)</label>
@@ -3305,24 +3759,20 @@ export default function Home() {
                   )}
 
                   <div className={`rounded-xl border p-4 ${ui.surface}`}>
-                    <h3 className="mb-3 text-sm font-bold">Customer rates</h3>
-                    <div className="grid grid-cols-1 gap-2 text-xs sm:grid-cols-2">
-                      {[
-                        ["KIE Music V6", "₹8.55 / generation"],
-                        ["Text to Audio", "₹25.65 / minute"],
-                        ["Video to Audio", "₹153.90 / minute"],
-                        ["Video Dubbing", "₹102.60 / minute"],
-                        ["Audio Separation", "₹6.42 / output-track minute"],
-                      ].map(([name, rate]) => (
-                        <div key={name} className="rounded-lg border border-white/10 p-3">
-                          <span className="block font-semibold">{name}</span>
-                          <span className={ui.muted}>{rate}</span>
-                        </div>
-                      ))}
+                    <h3 className="mb-3 text-sm font-bold">Music & Audio customer rates</h3>
+                    <div className="grid max-h-64 grid-cols-1 gap-2 overflow-y-auto text-xs sm:grid-cols-2">
+                      {modelRateCatalog
+                        .filter((item) => item.category === "Music" || item.category === "Audio")
+                        .map(({ modelId, name, rate }) => (
+                          <div key={modelId} className="rounded-lg border border-white/10 p-3">
+                            <span className="block font-semibold">{name}</span>
+                            <span className={ui.muted}>{rate}</span>
+                          </div>
+                        ))}
                     </div>
                     <p className="mt-3 text-sm font-semibold">Estimated charge: ₹{estimatedAudioCharge}</p>
                     <p className={`mt-1 text-xs ${ui.muted}`}>
-                      Usage estimates use the duration and track count entered above.
+                      Failed tasks are not charged. Some voice and mashup tools remain disabled because KIE has not published a verifiable task schema.
                     </p>
                   </div>
 
@@ -3330,10 +3780,29 @@ export default function Home() {
                     onClick={handleGenerateMusic}
                     disabled={
                       generatingMusic ||
-                      (musicModel !== "bytedance/seed-audio-1-5-audio-separation" &&
+                      musicToolOptions.find((option) => option.id === musicModel)?.available === false ||
+                      (musicModel.startsWith("ai-music-api/") &&
+                        (musicToolFields[musicModel] || []).some((field) => {
+                          if (!field.required) return false;
+                          const value = field.key === "prompt" ? musicPrompt : musicToolValues[field.key];
+                          return value === undefined || value === "" || value === false ||
+                            (typeof value === "string" && !value.trim());
+                        })) ||
+                      ((musicModel === "ai-music-api/generate" &&
+                        musicToolValues.custom_mode !== true) &&
+                        !musicPrompt.trim()) ||
+                      (musicModel === "ai-music-api/generate" &&
+                        musicToolValues.custom_mode === true &&
+                        (!String(musicToolValues.title || "").trim() ||
+                          !["style", "lyrics", "negative_tags"].some((key) =>
+                            String(musicToolValues[key] || "").trim()
+                          ))) ||
+                      (musicModel.startsWith("bytedance/") &&
+                        musicModel !== "bytedance/seed-audio-1-5-audio-separation" &&
                         musicModel !== "bytedance/seed-audio-1-5-video-dubbing" &&
                         !musicPrompt.trim()) ||
                       (musicModel !== "ai-music-api/generate" &&
+                        musicModel.startsWith("bytedance/") &&
                         musicModel !== "bytedance/seed-audio-1-5-text-to-audio" &&
                         !audioSourceUrl.trim())
                     }
@@ -3345,11 +3814,11 @@ export default function Home() {
                   {generatedMusic && (
                     <div className="space-y-3 rounded-xl border border-white/10 p-4">
                       <h3 className="font-bold">Generated Music</h3>
-                      <audio
-                        src={generatedMusic}
-                        controls
-                        className="w-full"
-                      />
+                      {musicModel === "ai-music-api/create-music-video" ? (
+                        <video src={generatedMusic} controls playsInline className="max-h-[70vh] w-full rounded-xl bg-black" />
+                      ) : (
+                        <audio src={generatedMusic} controls className="w-full" />
+                      )}
                       <a
                         href={generatedMusic}
                         target="_blank"
@@ -3358,6 +3827,44 @@ export default function Home() {
                       >
                         Download Audio
                       </a>
+                    </div>
+                  )}
+                  {musicResult && (
+                    <div className={`space-y-3 rounded-xl border p-4 ${ui.surface}`}>
+                      <h3 className="font-bold">Task result</h3>
+                      {musicResult.task_id && (
+                        <p className="break-all text-xs">
+                          <span className="font-semibold">Task ID:</span> {musicResult.task_id}
+                        </p>
+                      )}
+                      {!!musicResult.audio_ids?.length && (
+                        <p className="break-all text-xs">
+                          <span className="font-semibold">Audio IDs:</span> {musicResult.audio_ids.join(", ")}
+                        </p>
+                      )}
+                      {!!musicResult.media_urls?.length && (
+                        <div className="space-y-1 text-xs">
+                          {musicResult.media_urls.map((url, index) => (
+                            <a
+                              key={url}
+                              href={url}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="block break-all text-indigo-300 underline"
+                            >
+                              Open output {index + 1}
+                            </a>
+                          ))}
+                        </div>
+                      )}
+                      {musicResult.result !== undefined && (
+                        <details>
+                          <summary className="cursor-pointer text-sm">Show complete task data</summary>
+                          <pre className="mt-2 max-h-64 overflow-auto whitespace-pre-wrap break-words text-xs">
+                            {JSON.stringify(musicResult.result, null, 2)}
+                          </pre>
+                        </details>
+                      )}
                     </div>
                   )}
                 </div>
