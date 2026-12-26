@@ -23,6 +23,9 @@ import {
   Loader2,
   Trash2,
   Volume2,
+  Pause,
+  Play,
+  Square,
   Copy,
   Check,
   Coins,
@@ -48,6 +51,11 @@ type GeminiChatSelection = "default" | "gemini-3.8-flash" | "gemini-4-neon";
 type ChatMessage = {
   role: "user" | "assistant";
   content: string;
+};
+
+type SpeechPlayback = {
+  messageKey: string;
+  paused: boolean;
 };
 
 type Conversation = {
@@ -379,6 +387,7 @@ export default function Home() {
   const [chatLoading, setChatLoading] = useState(false);
   const [attachedFile, setAttachedFile] = useState<File | null>(null);
   const [isListening, setIsListening] = useState(false);
+  const [speechPlayback, setSpeechPlayback] = useState<SpeechPlayback | null>(null);
   const [copiedIndex, setCopiedIndex] = useState<number | null>(null);
 
   // Chat history state
@@ -453,6 +462,7 @@ export default function Home() {
   const cameraInputRef = useRef<HTMLInputElement>(null);
   const chatInputRef = useRef<HTMLInputElement>(null);
   const chatEndRef = useRef<HTMLDivElement>(null);
+  const speechUtteranceRef = useRef<SpeechSynthesisUtterance | null>(null);
 
   const translations: Record<string, Record<string, string>> = {
     Malayalam: {
@@ -473,6 +483,10 @@ export default function Home() {
       attach: "ഫയൽ ചേർക്കുക",
       camera: "ക്യാമറ",
       voice: "വോയ്സ് ഇൻപുട്ട്",
+      listen: "ശബ്ദമായി കേൾക്കുക",
+      pauseAudio: "ശബ്ദം താൽക്കാലികമായി നിർത്തുക",
+      resumeAudio: "ശബ്ദം തുടരുക",
+      stopAudio: "ശബ്ദം പൂർണ്ണമായി നിർത്തുക",
       send: "സന്ദേശം അയക്കുക",
       generateImage: "ചിത്രം നിർമ്മിക്കുക",
       generatingImage: "ചിത്രം തയ്യാറാക്കുന്നു...",
@@ -495,6 +509,10 @@ export default function Home() {
       attach: "Attach file",
       camera: "Camera",
       voice: "Voice input",
+      listen: "Listen",
+      pauseAudio: "Pause audio",
+      resumeAudio: "Resume audio",
+      stopAudio: "Stop audio",
       send: "Send message",
       generateImage: "Generate Image",
       generatingImage: "Generating image...",
@@ -517,6 +535,10 @@ export default function Home() {
       attach: "फाइल जोड़ें",
       camera: "कैमरा",
       voice: "वॉयस इनपुट",
+      listen: "आवाज़ सुनें",
+      pauseAudio: "आवाज़ रोकें",
+      resumeAudio: "आवाज़ फिर शुरू करें",
+      stopAudio: "आवाज़ बंद करें",
       send: "संदेश भेजें",
       generateImage: "इमेज बनाएं",
       generatingImage: "इमेज बनाई जा रही है...",
@@ -539,6 +561,10 @@ export default function Home() {
       attach: "إرفاق ملف",
       camera: "الكاميرا",
       voice: "الإدخال الصوتي",
+      listen: "استمع",
+      pauseAudio: "إيقاف مؤقت للصوت",
+      resumeAudio: "استئناف الصوت",
+      stopAudio: "إيقاف الصوت",
       send: "إرسال الرسالة",
       generateImage: "توليد صورة",
       generatingImage: "جارٍ إنشاء الصورة...",
@@ -561,6 +587,10 @@ export default function Home() {
       attach: "فائل منسلک کریں",
       camera: "کیمرہ",
       voice: "آواز سے ان پٹ",
+      listen: "آواز سنیں",
+      pauseAudio: "آواز روکیں",
+      resumeAudio: "آواز جاری رکھیں",
+      stopAudio: "آواز بند کریں",
       send: "پیغام بھیجیں",
       generateImage: "تصویر بنائیں",
       generatingImage: "تصویر بن رہی ہے...",
@@ -1125,20 +1155,101 @@ export default function Home() {
     return "en-US";
   };
 
-  const speakText = (content: string) => {
-    if (
-      typeof window === "undefined" ||
-      !("speechSynthesis" in window)
-    ) {
+  useEffect(() => {
+    if (!("speechSynthesis" in window)) return;
+    window.speechSynthesis.cancel();
+    speechUtteranceRef.current = null;
+    setSpeechPlayback(null);
+  }, [currentConversationId]);
+
+  useEffect(
+    () => () => {
+      if ("speechSynthesis" in window) {
+        window.speechSynthesis.cancel();
+      }
+    },
+    []
+  );
+
+  const stopSpeaking = () => {
+    if ("speechSynthesis" in window) {
+      window.speechSynthesis.cancel();
+    }
+    speechUtteranceRef.current = null;
+    setSpeechPlayback(null);
+  };
+
+  const speakText = (content: string, messageKey: string) => {
+    if (!("speechSynthesis" in window)) {
+      setError("Audio playback is not supported in this browser.");
       return;
     }
 
-    window.speechSynthesis.cancel();
+    const speechSynthesis = window.speechSynthesis;
 
-    const utterance = new SpeechSynthesisUtterance(content);
-    utterance.lang = detectSpeechLanguage(content);
+    if (
+      speechPlayback?.messageKey === messageKey &&
+      speechUtteranceRef.current
+    ) {
+      if (speechSynthesis.paused) {
+        speechSynthesis.resume();
+        setSpeechPlayback({ messageKey, paused: false });
+        return;
+      }
 
-    window.speechSynthesis.speak(utterance);
+      if (speechSynthesis.speaking) {
+        speechSynthesis.pause();
+        setSpeechPlayback({ messageKey, paused: true });
+        return;
+      }
+    }
+
+    speechUtteranceRef.current = null;
+    speechSynthesis.cancel();
+
+    try {
+      const utterance = new SpeechSynthesisUtterance(content);
+      utterance.lang = detectSpeechLanguage(content);
+
+      utterance.onstart = () => {
+        if (speechUtteranceRef.current === utterance) {
+          setSpeechPlayback({ messageKey, paused: false });
+        }
+      };
+      utterance.onpause = () => {
+        if (speechUtteranceRef.current === utterance) {
+          setSpeechPlayback({ messageKey, paused: true });
+        }
+      };
+      utterance.onresume = () => {
+        if (speechUtteranceRef.current === utterance) {
+          setSpeechPlayback({ messageKey, paused: false });
+        }
+      };
+      utterance.onend = () => {
+        if (speechUtteranceRef.current === utterance) {
+          speechUtteranceRef.current = null;
+          setSpeechPlayback(null);
+        }
+      };
+      utterance.onerror = (event) => {
+        if (speechUtteranceRef.current !== utterance) return;
+        speechUtteranceRef.current = null;
+        setSpeechPlayback(null);
+        if (event.error !== "canceled" && event.error !== "interrupted") {
+          setError("Audio playback failed. Please try again.");
+        }
+      };
+
+      speechUtteranceRef.current = utterance;
+      setError("");
+      setSpeechPlayback({ messageKey, paused: false });
+      speechSynthesis.speak(utterance);
+    } catch {
+      speechUtteranceRef.current = null;
+      setSpeechPlayback(null);
+      setError("Audio playback failed. Please try again.");
+    }
   };
 
   const copyText = async (content: string, index: number) => {
@@ -1966,63 +2077,95 @@ export default function Home() {
                     </div>
                   )}
 
-                  {chatMessages.map((msg, index) => (
-                    <div
-                      key={`${currentConversationId || "new"}-${index}`}
-                      className={`flex ${
-                        msg.role === "user"
-                          ? "justify-end"
-                          : "justify-start"
-                      }`}
-                    >
+                  {chatMessages.map((msg, index) => {
+                    const messageKey = `${currentConversationId || "new"}-${index}`;
+                    const isSpeechActive =
+                      speechPlayback?.messageKey === messageKey;
+                    const speechTitle = isSpeechActive
+                      ? speechPlayback?.paused
+                        ? t.resumeAudio
+                        : t.pauseAudio
+                      : t.listen;
+
+                    return (
                       <div
-                        className={`max-w-[90%] rounded-2xl border p-4 text-sm leading-7 sm:max-w-[85%] ${
+                        key={messageKey}
+                        className={`flex ${
                           msg.role === "user"
-                            ? `rounded-br-md ${ui.userBubble}`
-                            : `rounded-bl-md ${ui.card}`
+                            ? "justify-end"
+                            : "justify-start"
                         }`}
                       >
-                        {msg.role === "assistant" && (
-                          <div className="mb-2 flex items-center justify-between gap-3 text-xs font-medium text-cyan-400">
-                            <span className="flex items-center gap-1.5">
-                              <Sparkles size={14} />
-                              KPS POINT AI
-                            </span>
+                        <div
+                          className={`max-w-[90%] rounded-2xl border p-4 text-sm leading-7 sm:max-w-[85%] ${
+                            msg.role === "user"
+                              ? `rounded-br-md ${ui.userBubble}`
+                              : `rounded-bl-md ${ui.card}`
+                          }`}
+                        >
+                          {msg.role === "assistant" && (
+                            <div className="mb-2 flex items-center justify-between gap-3 text-xs font-medium text-cyan-400">
+                              <span className="flex items-center gap-1.5">
+                                <Sparkles size={14} />
+                                KPS POINT AI
+                              </span>
 
-                            <span className="flex items-center gap-1">
-                              <button
-                                type="button"
-                                onClick={() => speakText(msg.content)}
-                                className="rounded p-1 hover:bg-white/10"
-                                title="Listen"
-                              >
-                                <Volume2 size={14} />
-                              </button>
+                              <span className="flex items-center gap-1">
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    speakText(msg.content, messageKey)
+                                  }
+                                  className="rounded p-1 hover:bg-white/10"
+                                  title={speechTitle}
+                                  aria-label={speechTitle}
+                                >
+                                  {isSpeechActive && !speechPlayback?.paused ? (
+                                    <Pause size={14} />
+                                  ) : isSpeechActive ? (
+                                    <Play size={14} />
+                                  ) : (
+                                    <Volume2 size={14} />
+                                  )}
+                                </button>
 
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  copyText(msg.content, index)
-                                }
-                                className="rounded p-1 hover:bg-white/10"
-                                title="Copy"
-                              >
-                                {copiedIndex === index ? (
-                                  <Check size={14} />
-                                ) : (
-                                  <Copy size={14} />
+                                {isSpeechActive && (
+                                  <button
+                                    type="button"
+                                    onClick={stopSpeaking}
+                                    className="rounded p-1 hover:bg-white/10"
+                                    title={t.stopAudio}
+                                    aria-label={t.stopAudio}
+                                  >
+                                    <Square size={12} />
+                                  </button>
                                 )}
-                              </button>
-                            </span>
-                          </div>
-                        )}
 
-                        <p className="whitespace-pre-wrap break-words">
-                          {msg.content}
-                        </p>
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    copyText(msg.content, index)
+                                  }
+                                  className="rounded p-1 hover:bg-white/10"
+                                  title="Copy"
+                                >
+                                  {copiedIndex === index ? (
+                                    <Check size={14} />
+                                  ) : (
+                                    <Copy size={14} />
+                                  )}
+                                </button>
+                              </span>
+                            </div>
+                          )}
+
+                          <p className="whitespace-pre-wrap break-words">
+                            {msg.content}
+                          </p>
+                        </div>
                       </div>
-                    </div>
-                  ))}
+                    );
+                  })}
 
                   {chatLoading && (
                     <div className="flex justify-start">
