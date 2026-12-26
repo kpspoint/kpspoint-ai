@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import "./globals.css";
+import MetaPixelConsent from "./MetaPixelConsent";
 
 export const metadata: Metadata = {
   title: "KPS POINT AI Studio",
@@ -13,7 +14,10 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en">
-      <body>{children}</body>
+      <body>
+        {children}
+        <MetaPixelConsent />
+      </body>
     </html>
   );
 }
