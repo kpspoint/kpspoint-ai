@@ -1548,6 +1548,7 @@ export default function Home() {
   // Save language
   useEffect(() => {
     localStorage.setItem("kpspoint_language", language);
+    window.dispatchEvent(new Event("kpspoint-language-change"));
   }, [language]);
 
   useEffect(() => {
