@@ -176,9 +176,12 @@ ALLOWED_GEMINI_MODELS = {
 SUPPORTED_CHAT_LANGUAGES = {
     "Malayalam": "Malayalam",
     "English": "English",
+    "Tamil": "Tamil",
     "Hindi": "Hindi",
     "Arabic": "Arabic",
     "Urdu": "Urdu",
+    "Kannada": "Kannada",
+    "Telugu": "Telugu",
 }
 
 if REPLICATE_API_TOKEN:
@@ -561,7 +564,9 @@ def detect_language_override(text: str, current_language: str) -> str:
     asks_to_switch = re.search(
         r"\b(in|to|into|speak|reply|answer|write|continue|switch|change|"
         r"parayu|parayuka|samsarikkoo|bolo|likho|jawab|baat|mein|me|"
-        r"il|aayi|ayi)\b|പറ|മലയാള|हिन्दी|हिंदी|اردو|العربية",
+        r"il|aayi|ayi|sollu|sollunga|heli|heliri|cheppu|cheppandi|"
+        r"matladu|matladi)\b|പറ|മലയാള|ഇംഗ്ലീഷ്|हिन्दी|हिंदी|اردو|"
+        r"العربية|தமிழ்|ಕನ್ನಡ|తెలుగు",
         lowered,
     )
     if not asks_to_switch:
@@ -569,20 +574,35 @@ def detect_language_override(text: str, current_language: str) -> str:
 
     if re.search(r"\b(malayalam|malayalathil|മലയാളം|മലയാളത്തിൽ)\b", lowered):
         return "Malayalam"
-    if re.search(r"\b(english|englishil|in english)\b", lowered):
+    if re.search(r"\b(english|englishil|in english)\b|ഇംഗ്ലീഷ്", lowered):
         return "English"
+    if re.search(r"\b(tamil|tamilil|tamil la)\b|தமிழ்", lowered):
+        return "Tamil"
     if re.search(r"\b(hindi|hindi mein|hindi me|हिन्दी|हिंदी)\b", lowered):
         return "Hindi"
     if re.search(r"\b(arabic|العربية)\b", lowered):
         return "Arabic"
     if re.search(r"\b(urdu|اردو)\b", lowered):
         return "Urdu"
+    if re.search(
+        r"\b(kannada|kannadadalli|kannada dalli)\b|ಕನ್ನಡ|ಕನ್ನಡದಲ್ಲಿ",
+        lowered,
+    ):
+        return "Kannada"
+    if re.search(r"\b(telugu|telugulo|telugu lo)\b|తెలుగు|తెలుగులో", lowered):
+        return "Telugu"
     return current_language
 
 
 def detect_script_language(text: str) -> Optional[str]:
     if re.search(r"[\u0D00-\u0D7F]", text):
         return "Malayalam"
+    if re.search(r"[\u0B80-\u0BFF]", text):
+        return "Tamil"
+    if re.search(r"[\u0C00-\u0C7F]", text):
+        return "Telugu"
+    if re.search(r"[\u0C80-\u0CFF]", text):
+        return "Kannada"
     if re.search(r"[\u0900-\u097F]", text):
         return "Hindi"
     if re.search(r"[\u0600-\u06FF]", text):
@@ -605,11 +625,29 @@ def detect_script_language(text: str) -> Optional[str]:
         "namaste", "kaise", "hain", "mera", "mujhe", "aap", "kya",
         "kyun", "kripya", "batao", "chahiye", "karna",
     }
+    tamil_tokens = {
+        "vanakkam", "naan", "enakku", "ungalukku", "enna", "eppadi",
+        "vendum", "sollunga", "tamilil", "irukku",
+    }
+    kannada_tokens = {
+        "namaskara", "nimage", "nanage", "hege", "yenu", "heli",
+        "beku", "kannadadalli", "ide",
+    }
+    telugu_tokens = {
+        "namaskaram", "meeru", "nenu", "naaku", "ela", "enti",
+        "cheppandi", "kavali", "telugulo",
+    }
     words = set(re.findall(r"[a-z]+", lowered))
     if len(words & malayalam_tokens) >= 2:
         return "Malayalam"
     if len(words & hindi_tokens) >= 2:
         return "Hindi"
+    if len(words & tamil_tokens) >= 2:
+        return "Tamil"
+    if len(words & kannada_tokens) >= 2:
+        return "Kannada"
+    if len(words & telugu_tokens) >= 2:
+        return "Telugu"
     return None
 
 
@@ -650,10 +688,26 @@ def build_sticky_language_instruction(language: str) -> str:
             "Switch language ONLY if the user explicitly asks to change it."
         )
 
+    native_scripts = {
+        "Tamil": "Tamil",
+        "Hindi": "Devanagari",
+        "Arabic": "Arabic",
+        "Urdu": "Urdu",
+        "Kannada": "Kannada",
+        "Telugu": "Telugu",
+    }
+    script_instruction = (
+        f" Use the native {native_scripts[target]} script; do not write "
+        "the language using English-letter transliteration."
+        if target in native_scripts
+        else ""
+    )
+
     return (
         "You are KPS POINT AI Assistant. "
         f"STRICT LANGUAGE LOCK: Reply ONLY in {target} for every single turn "
         "in this conversation and future conversations. "
+        f"{script_instruction} "
         "Never drift back to English just because the user types English "
         "words, numbers, code, or brand names. "
         "Switch language ONLY if the user explicitly asks to change the language."
@@ -1305,6 +1359,7 @@ async def chat_endpoint(
     email: EmailStr = Form(...),
     conversation_id: Optional[str] = Form(None),
     language: str = Form("English"),
+    language_change: bool = Form(False),
     model: Optional[str] = Form(None),
     file: Optional[UploadFile] = File(None),
     auth_user=Depends(get_authenticated_user),
@@ -1417,7 +1472,9 @@ async def chat_endpoint(
         language_override = detect_language_override(
             prompt, locked_language or language
         )
-        if locked_language:
+        if language_change and language_override == (locked_language or language):
+            active_language = language
+        elif locked_language:
             active_language = language_override
         else:
             active_language = (
