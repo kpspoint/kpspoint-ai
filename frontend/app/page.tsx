@@ -139,8 +139,9 @@ const modelRateCatalog: ModelRate[] = [
   { category: "Music", name: "KIE Convert to WAV", modelId: "ai-music-api/convert-to-wav-format", rate: "₹1 / request" },
   { category: "Music", name: "KIE Validation Phrase", modelId: "ai-music-api/validation-phrase", rate: "Free / ₹0 (as supplied)" },
   { category: "Music", name: "KIE Regenerate Phrase", modelId: "ai-music-api/regenerate-phrase", rate: "Free / ₹0 (as supplied)" },
-  { category: "AI", name: "Gemini 3.8 Flash", modelId: "gemini-3.8-flash", rate: "Input ₹285 / 1M tokens • output ₹1,425 / 1M tokens" },
-  { category: "AI", name: "Gemini 4 Neon", modelId: "gemini-4-neon", rate: "Input ₹1 / 1K tokens • output ₹3 / 1K tokens" },
+  { category: "AI", name: "Gemini 3.5 Flash-Lite", modelId: "gemini-3.5-flash-lite", rate: "Input ₹0.10 / 1K tokens • output ₹0.60 / 1K tokens" },
+  { category: "AI", name: "Gemini 3.8 Flash", modelId: "gemini-3.8-flash", rate: "Input ₹0.50 / 1K tokens • output ₹1.50 / 1K tokens" },
+  { category: "AI", name: "Gemini 4 Neon", modelId: "gemini-4-neon", rate: "Input ₹5 / 1K tokens • output ₹5 / 1K tokens • paid tier required" },
 ];
 
 const geminiChatOptions: { id: GeminiChatSelection; label: string }[] = [
@@ -510,7 +511,7 @@ const getToolLabel = (name: string, t: any) => {
   if (name === "Image Studio") return t.image;
   if (name === "Video Studio") return t.video;
   if (name === "Music Studio") return t.music;
-  if (name === "Models & Rates") return "Models & Rates";
+  if (name === "Models & Rates") return t.modelsRates;
   if (name === "UPI Details") return "UPI Details";
   if (name === "QR Code") return "QR Code";
   return name;
@@ -725,6 +726,7 @@ export default function Home() {
       image: "ഇമേജ് സ്റ്റുഡിയോ",
       video: "വീഡിയോ സ്റ്റുഡിയോ",
       music: "മ്യൂസിക് സ്റ്റുഡിയോ",
+      modelsRates: "മോഡലുകളും നിരക്കുകളും",
       history: "ചാറ്റ് ചരിത്രം",
       newChat: "പുതിയ ചാറ്റ്",
       dashboard: "ഡാഷ്ബോർഡ്",
@@ -751,6 +753,7 @@ export default function Home() {
       image: "Image Studio",
       video: "Video Studio",
       music: "Music Studio",
+      modelsRates: "Models & Rates",
       history: "Chat History",
       newChat: "New Chat",
       dashboard: "Dashboard",
@@ -777,6 +780,7 @@ export default function Home() {
       image: "इमेज स्टूडियो",
       video: "वीडियो स्टूडियो",
       music: "म्यूजिक स्टूडियो",
+      modelsRates: "मॉडल और दरें",
       history: "चैट इतिहास",
       newChat: "नई चैट",
       dashboard: "डैशबोर्ड",
@@ -803,6 +807,7 @@ export default function Home() {
       image: "استوديو الصور",
       video: "استوديو الفيديو",
       music: "استوديو الموسيقى",
+      modelsRates: "النماذج والأسعار",
       history: "سجل المحادثات",
       newChat: "محادثة جديدة",
       dashboard: "لوحة التحكم",
@@ -829,6 +834,7 @@ export default function Home() {
       image: "امیج اسٹوڈیو",
       video: "ویڈیو اسٹوڈیو",
       music: "میوزک اسٹوڈیو",
+      modelsRates: "ماڈلز اور نرخ",
       history: "چیٹ کی تاریخ",
       newChat: "نئی چیٹ",
       dashboard: "ڈیش بورڈ",
@@ -855,6 +861,7 @@ export default function Home() {
       image: "பட ஸ்டுடியோ",
       video: "காணொளி ஸ்டுடியோ",
       music: "இசை ஸ்டுடியோ",
+      modelsRates: "மாதிரிகள் மற்றும் கட்டணங்கள்",
       history: "அரட்டை வரலாறு",
       newChat: "புதிய அரட்டை",
       dashboard: "முகப்புப் பலகை",
@@ -881,6 +888,7 @@ export default function Home() {
       image: "ಚಿತ್ರ ಸ್ಟುಡಿಯೋ",
       video: "ವೀಡಿಯೊ ಸ್ಟುಡಿಯೋ",
       music: "ಸಂಗೀತ ಸ್ಟುಡಿಯೋ",
+      modelsRates: "ಮಾದರಿಗಳು ಮತ್ತು ದರಗಳು",
       history: "ಚಾಟ್ ಇತಿಹಾಸ",
       newChat: "ಹೊಸ ಚಾಟ್",
       dashboard: "ಡ್ಯಾಶ್‌ಬೋರ್ಡ್",
@@ -907,6 +915,7 @@ export default function Home() {
       image: "చిత్ర స్టూడియో",
       video: "వీడియో స్టూడియో",
       music: "సంగీత స్టూడియో",
+      modelsRates: "మోడళ్లు మరియు ధరలు",
       history: "చాట్ చరిత్ర",
       newChat: "కొత్త చాట్",
       dashboard: "డాష్‌బోర్డ్",
@@ -976,6 +985,23 @@ export default function Home() {
       generatePlusRate: "Generate + rate",
       imageSuccess: "Image generated successfully.",
       videoSuccess: "Video generated successfully!",
+      categoryImage: "Image",
+      categoryVideo: "Video",
+      categoryAudio: "Audio",
+      categoryMusic: "Music",
+      categoryAI: "AI",
+      usageImage: "In Image Studio, choose this model, enter a prompt, set image options, and provide a public HTTPS reference image if required.",
+      usageVideo: "In Video Studio, choose this model, enter a prompt, add any required public HTTPS image/audio/video URL, set duration and resolution, then generate.",
+      usageMusic: "In Music Studio, choose the tool, complete required fields or source-media URL, review the charge, then generate.",
+      usageAudio: "In Music Studio, select the audio tool, provide the required source audio/video or prompt, and generate.",
+      usageAI: "In AI Chat, select this model and send a prompt. Chat history and system instructions count as input tokens.",
+      rateOnlyExplanation: "Listed for pricing only; generation is not enabled.",
+      neonPaidTier: "Gemini 4 Neon requires a paid Google API tier.",
+      inputRate: "Input",
+      outputRate: "Output",
+      tokens: "tokens",
+      defaultModelRate: "Input ₹0.10 / 1K tokens • output ₹0.60 / 1K tokens",
+      rateDisclaimer: "Provider prices can change; confirm them before billing customers.",
     },
     Malayalam: {
       studioLabel: "ക്രിയേറ്റീവ് സ്റ്റുഡിയോ",
@@ -1021,6 +1047,23 @@ export default function Home() {
       generatePlusRate: "സൃഷ്ടിക്കാം + നിരക്ക്",
       imageSuccess: "ചിത്രം വിജയകരമായി സൃഷ്ടിച്ചു.",
       videoSuccess: "വീഡിയോ വിജയകരമായി സൃഷ്ടിച്ചു.",
+      categoryImage: "ചിത്രം",
+      categoryVideo: "വീഡിയോ",
+      categoryAudio: "ഓഡിയോ",
+      categoryMusic: "സംഗീതം",
+      categoryAI: "AI",
+      usageImage: "Image Studio-യിൽ ഈ മോഡൽ തിരഞ്ഞെടുത്ത് prompt നൽകുക; ആവശ്യമായാൽ പൊതുവായി തുറക്കാവുന്ന HTTPS റഫറൻസ് ചിത്രം നൽകുകയും ഔട്ട്പുട്ട് ഓപ്ഷനുകൾ ക്രമീകരിക്കുകയും ചെയ്യുക.",
+      usageVideo: "Video Studio-യിൽ മോഡൽ തിരഞ്ഞെടുത്ത് prompt നൽകുക; ആവശ്യമായ HTTPS ചിത്രം/ഓഡിയോ/വീഡിയോ URL നൽകി ദൈർഘ്യവും റെസല്യൂഷനും ക്രമീകരിച്ച് സൃഷ്ടിക്കുക.",
+      usageMusic: "Music Studio-യിൽ ഈ ടൂൾ തിരഞ്ഞെടുത്ത് ആവശ്യമായ വിവരങ്ങളോ മീഡിയ URL-ഓ നൽകി ചാർജ് പരിശോധിച്ച് സൃഷ്ടിക്കുക.",
+      usageAudio: "Music Studio-യിൽ ഓഡിയോ ടൂൾ തിരഞ്ഞെടുത്ത് ആവശ്യമായ ഓഡിയോ/വീഡിയോ URL അല്ലെങ്കിൽ prompt നൽകി സൃഷ്ടിക്കുക.",
+      usageAI: "AI Chat-ൽ ഈ മോഡൽ തിരഞ്ഞെടുത്ത് ചോദ്യം അയയ്ക്കുക. മുൻ ചാറ്റും system നിർദ്ദേശങ്ങളും input tokens-ൽ ഉൾപ്പെടും.",
+      rateOnlyExplanation: "നിരക്ക് വിവരത്തിനായി മാത്രം; ഇവിടെ generation ലഭ്യമല്ല.",
+      neonPaidTier: "Gemini 4 Neon ഉപയോഗിക്കാൻ പണമടച്ച Google API tier ആവശ്യമാണ്.",
+      inputRate: "ഇൻപുട്ട്",
+      outputRate: "ഔട്ട്പുട്ട്",
+      tokens: "ടോക്കണുകൾ",
+      defaultModelRate: "ഇൻപുട്ട് ₹0.10 / 1K ടോക്കണുകൾ • ഔട്ട്പുട്ട് ₹0.60 / 1K ടോക്കണുകൾ",
+      rateDisclaimer: "പ്രൊവൈഡർ നിരക്കുകൾ മാറാം; ഉപഭോക്താക്കളിൽ നിന്ന് ഈടാക്കുന്നതിന് മുമ്പ് പരിശോധിക്കുക.",
     },
     Tamil: {
       studioLabel: "படைப்பு ஸ்டுடியோ",
@@ -1066,6 +1109,23 @@ export default function Home() {
       generatePlusRate: "உருவாக்கம் + கட்டணம்",
       imageSuccess: "படம் வெற்றிகரமாக உருவாக்கப்பட்டது.",
       videoSuccess: "காணொளி வெற்றிகரமாக உருவாக்கப்பட்டது.",
+      categoryImage: "படம்",
+      categoryVideo: "காணொளி",
+      categoryAudio: "ஒலி",
+      categoryMusic: "இசை",
+      categoryAI: "AI",
+      usageImage: "Image Studio-வில் இந்த மாதிரியைத் தேர்ந்தெடுத்து prompt எழுதவும்; தேவைப்பட்டால் பொதுவாக அணுகக்கூடிய HTTPS குறிப்பு படத்தை வழங்கி வெளியீட்டு விருப்பங்களை அமைக்கவும்.",
+      usageVideo: "Video Studio-வில் மாதிரியைத் தேர்ந்தெடுத்து prompt எழுதவும்; தேவையான HTTPS படம்/ஒலி/காணொளி URL-ஐச் சேர்த்து கால அளவு மற்றும் தெளிவுத்திறனை அமைத்து உருவாக்கவும்.",
+      usageMusic: "Music Studio-வில் கருவியைத் தேர்ந்தெடுத்து தேவையான புலங்கள் அல்லது மூல ஊடக URL-ஐ நிரப்பி கட்டணத்தைப் பார்த்து உருவாக்கவும்.",
+      usageAudio: "Music Studio-வில் ஒலி கருவியைத் தேர்ந்தெடுத்து தேவையான ஒலி/காணொளி URL அல்லது prompt-ஐ வழங்கி உருவாக்கவும்.",
+      usageAI: "AI Chat-ல் இந்த மாதிரியைத் தேர்ந்தெடுத்து prompt அனுப்பவும். முந்தைய உரையாடலும் system வழிமுறைகளும் input tokens-ல் சேரும்.",
+      rateOnlyExplanation: "கட்டணத் தகவலுக்காக மட்டும் பட்டியலிடப்பட்டுள்ளது; இங்கு உருவாக்கம் இயங்காது.",
+      neonPaidTier: "Gemini 4 Neon-க்கு கட்டண Google API tier தேவை.",
+      inputRate: "உள்ளீடு",
+      outputRate: "வெளியீடு",
+      tokens: "tokens",
+      defaultModelRate: "உள்ளீடு ₹0.10 / 1K டோக்கன்கள் • வெளியீடு ₹0.60 / 1K டோக்கன்கள்",
+      rateDisclaimer: "சேவை வழங்குநர் விலைகள் மாறலாம்; வாடிக்கையாளரிடம் கட்டணம் பெறும் முன் சரிபார்க்கவும்.",
     },
     Hindi: {
       studioLabel: "क्रिएटिव स्टूडियो",
@@ -1111,6 +1171,23 @@ export default function Home() {
       generatePlusRate: "जनरेट + दर",
       imageSuccess: "चित्र सफलतापूर्वक बनाया गया।",
       videoSuccess: "वीडियो सफलतापूर्वक बनाया गया।",
+      categoryImage: "चित्र",
+      categoryVideo: "वीडियो",
+      categoryAudio: "ऑडियो",
+      categoryMusic: "संगीत",
+      categoryAI: "AI",
+      usageImage: "Image Studio में यह मॉडल चुनें, prompt लिखें, विकल्प सेट करें और ज़रूरत पड़ने पर सार्वजनिक HTTPS संदर्भ चित्र दें।",
+      usageVideo: "Video Studio में मॉडल चुनें, prompt लिखें, ज़रूरी HTTPS चित्र/ऑडियो/वीडियो URL दें और अवधि व रिज़ॉल्यूशन सेट करके जनरेट करें।",
+      usageMusic: "Music Studio में टूल चुनें, ज़रूरी जानकारी या स्रोत मीडिया URL भरें, शुल्क देखें और जनरेट करें।",
+      usageAudio: "Music Studio में ऑडियो टूल चुनें और आवश्यक स्रोत ऑडियो/वीडियो URL या prompt देकर जनरेट करें।",
+      usageAI: "AI Chat में यह मॉडल चुनकर prompt भेजें। पिछली चैट और system निर्देश input tokens में गिने जाते हैं।",
+      rateOnlyExplanation: "केवल मूल्य जानकारी के लिए सूचीबद्ध; यहां जनरेशन उपलब्ध नहीं है।",
+      neonPaidTier: "Gemini 4 Neon के लिए Google API का paid tier चाहिए।",
+      inputRate: "इनपुट",
+      outputRate: "आउटपुट",
+      tokens: "टोकन",
+      defaultModelRate: "इनपुट ₹0.10 / 1K टोकन • आउटपुट ₹0.60 / 1K टोकन",
+      rateDisclaimer: "प्रदाता की कीमतें बदल सकती हैं; ग्राहक से शुल्क लेने से पहले जांच लें।",
     },
     Arabic: {
       studioLabel: "استوديو الإبداع",
@@ -1156,6 +1233,23 @@ export default function Home() {
       generatePlusRate: "إنشاء + سعر",
       imageSuccess: "تم إنشاء الصورة بنجاح.",
       videoSuccess: "تم إنشاء الفيديو بنجاح.",
+      categoryImage: "صورة",
+      categoryVideo: "فيديو",
+      categoryAudio: "صوت",
+      categoryMusic: "موسيقى",
+      categoryAI: "ذكاء اصطناعي",
+      usageImage: "في استوديو الصور، اختر النموذج واكتب الوصف واضبط الخيارات، وأضف رابط HTTPS عاماً للصورة المرجعية عند الحاجة.",
+      usageVideo: "في استوديو الفيديو، اختر النموذج واكتب الوصف وأضف رابط HTTPS المطلوب للصورة أو الصوت أو الفيديو، ثم اضبط المدة والدقة.",
+      usageMusic: "في استوديو الموسيقى، اختر الأداة وأكمل الحقول المطلوبة أو رابط الوسائط، وراجع التكلفة ثم أنشئ.",
+      usageAudio: "في استوديو الموسيقى، اختر أداة الصوت وقدّم رابط الصوت أو الفيديو المطلوب أو الوصف.",
+      usageAI: "في محادثة الذكاء الاصطناعي، اختر النموذج وأرسل طلبك. تُحسب رسائل المحادثة السابقة وتعليمات النظام ضمن رموز الإدخال.",
+      rateOnlyExplanation: "مدرج لمعرفة السعر فقط؛ الإنشاء غير متاح هنا.",
+      neonPaidTier: "يتطلب Gemini 4 Neon خطة Google API مدفوعة.",
+      inputRate: "الإدخال",
+      outputRate: "الإخراج",
+      tokens: "رمز",
+      defaultModelRate: "الإدخال ₹0.10 / 1K رمز • الإخراج ₹0.60 / 1K رمز",
+      rateDisclaimer: "قد تتغير أسعار المزود؛ تحقق منها قبل تحصيل الرسوم من العملاء.",
     },
     Urdu: {
       studioLabel: "تخلیقی اسٹوڈیو",
@@ -1201,6 +1295,23 @@ export default function Home() {
       generatePlusRate: "جنریشن + نرخ",
       imageSuccess: "تصویر کامیابی سے بن گئی۔",
       videoSuccess: "ویڈیو کامیابی سے بن گئی۔",
+      categoryImage: "تصویر",
+      categoryVideo: "ویڈیو",
+      categoryAudio: "آڈیو",
+      categoryMusic: "موسیقی",
+      categoryAI: "اے آئی",
+      usageImage: "Image Studio میں یہ ماڈل منتخب کریں، prompt لکھیں، اختیارات طے کریں اور ضرورت پڑنے پر عوامی HTTPS حوالہ تصویر دیں۔",
+      usageVideo: "Video Studio میں ماڈل اور prompt منتخب کریں، مطلوبہ HTTPS تصویر/آڈیو/ویڈیو URL دیں، پھر دورانیہ اور ریزولوشن طے کرکے بنائیں۔",
+      usageMusic: "Music Studio میں ٹول منتخب کریں، مطلوبہ معلومات یا ماخذ میڈیا URL دیں، چارج دیکھیں اور بنائیں۔",
+      usageAudio: "Music Studio میں آڈیو ٹول منتخب کرکے مطلوبہ آڈیو/ویڈیو URL یا prompt دیں اور بنائیں۔",
+      usageAI: "AI Chat میں یہ ماڈل منتخب کرکے prompt بھیجیں۔ پچھلی چیٹ اور system ہدایات input tokens میں شمار ہوتی ہیں۔",
+      rateOnlyExplanation: "صرف قیمت کی معلومات کے لیے درج ہے؛ یہاں تخلیق دستیاب نہیں۔",
+      neonPaidTier: "Gemini 4 Neon کے لیے Google API کا paid tier درکار ہے۔",
+      inputRate: "ان پٹ",
+      outputRate: "آؤٹ پٹ",
+      tokens: "ٹوکن",
+      defaultModelRate: "ان پٹ ₹0.10 / 1K ٹوکن • آؤٹ پٹ ₹0.60 / 1K ٹوکن",
+      rateDisclaimer: "فراہم کنندہ کے نرخ بدل سکتے ہیں؛ صارفین سے چارج کرنے سے پہلے تصدیق کریں۔",
     },
     Kannada: {
       studioLabel: "ಸೃಜನಾತ್ಮಕ ಸ್ಟುಡಿಯೋ",
@@ -1246,6 +1357,23 @@ export default function Home() {
       generatePlusRate: "ರಚನೆ + ದರ",
       imageSuccess: "ಚಿತ್ರ ಯಶಸ್ವಿಯಾಗಿ ರಚಿಸಲಾಗಿದೆ.",
       videoSuccess: "ವೀಡಿಯೊ ಯಶಸ್ವಿಯಾಗಿ ರಚಿಸಲಾಗಿದೆ.",
+      categoryImage: "ಚಿತ್ರ",
+      categoryVideo: "ವೀಡಿಯೊ",
+      categoryAudio: "ಆಡಿಯೊ",
+      categoryMusic: "ಸಂಗೀತ",
+      categoryAI: "AI",
+      usageImage: "Image Studioನಲ್ಲಿ ಮಾದರಿಯನ್ನು ಆಯ್ಕೆಮಾಡಿ, prompt ನೀಡಿ, ಆಯ್ಕೆಗಳನ್ನು ಹೊಂದಿಸಿ ಮತ್ತು ಅಗತ್ಯವಿದ್ದರೆ ಸಾರ್ವಜನಿಕ HTTPS ಉಲ್ಲೇಖ ಚಿತ್ರವನ್ನು ನೀಡಿ.",
+      usageVideo: "Video Studioನಲ್ಲಿ ಮಾದರಿ ಮತ್ತು prompt ಆಯ್ಕೆಮಾಡಿ, ಅಗತ್ಯ HTTPS ಚಿತ್ರ/ಆಡಿಯೊ/ವೀಡಿಯೊ URL ನೀಡಿ, ಅವಧಿ ಮತ್ತು ರೆಸಲ್ಯೂಶನ್ ಹೊಂದಿಸಿ ರಚಿಸಿ.",
+      usageMusic: "Music Studioನಲ್ಲಿ ಉಪಕರಣ ಆಯ್ಕೆಮಾಡಿ, ಅಗತ್ಯ ವಿವರಗಳು ಅಥವಾ ಮೂಲ ಮಾಧ್ಯಮ URL ನೀಡಿ, ಶುಲ್ಕ ಪರಿಶೀಲಿಸಿ ರಚಿಸಿ.",
+      usageAudio: "Music Studioನಲ್ಲಿ ಆಡಿಯೊ ಉಪಕರಣ ಆಯ್ಕೆಮಾಡಿ, ಅಗತ್ಯ ಮೂಲ ಆಡಿಯೊ/ವೀಡಿಯೊ URL ಅಥವಾ prompt ನೀಡಿ ರಚಿಸಿ.",
+      usageAI: "AI Chatನಲ್ಲಿ ಈ ಮಾದರಿ ಆಯ್ಕೆಮಾಡಿ prompt ಕಳುಹಿಸಿ. ಹಿಂದಿನ ಚಾಟ್ ಮತ್ತು system ಸೂಚನೆಗಳು input tokensನಲ್ಲಿ ಸೇರುತ್ತವೆ.",
+      rateOnlyExplanation: "ದರ ಮಾಹಿತಿಗಾಗಿ ಮಾತ್ರ; ಇಲ್ಲಿ ರಚನೆ ಲಭ್ಯವಿಲ್ಲ.",
+      neonPaidTier: "Gemini 4 Neonಗೆ ಪಾವತಿಸಿದ Google API tier ಅಗತ್ಯ.",
+      inputRate: "ಇನ್‌ಪುಟ್",
+      outputRate: "ಔಟ್‌ಪುಟ್",
+      tokens: "ಟೋಕನ್‌ಗಳು",
+      defaultModelRate: "ಇನ್‌ಪುಟ್ ₹0.10 / 1K ಟೋಕನ್‌ಗಳು • ಔಟ್‌ಪುಟ್ ₹0.60 / 1K ಟೋಕನ್‌ಗಳು",
+      rateDisclaimer: "ಪೂರೈಕೆದಾರರ ದರಗಳು ಬದಲಾಗಬಹುದು; ಗ್ರಾಹಕರಿಗೆ ಶುಲ್ಕ ವಿಧಿಸುವ ಮೊದಲು ಪರಿಶೀಲಿಸಿ.",
     },
     Telugu: {
       studioLabel: "క్రియేటివ్ స్టూడియో",
@@ -1291,6 +1419,23 @@ export default function Home() {
       generatePlusRate: "జనరేట్ + ధర",
       imageSuccess: "చిత్రం విజయవంతంగా రూపొందించబడింది.",
       videoSuccess: "వీడియో విజయవంతంగా రూపొందించబడింది.",
+      categoryImage: "చిత్రం",
+      categoryVideo: "వీడియో",
+      categoryAudio: "ఆడియో",
+      categoryMusic: "సంగీతం",
+      categoryAI: "AI",
+      usageImage: "Image Studioలో ఈ మోడల్ ఎంచుకుని prompt ఇవ్వండి; అవసరమైతే అందరికీ అందుబాటులో ఉండే HTTPS రిఫరెన్స్ చిత్రాన్ని ఇచ్చి ఎంపికలను సెట్ చేయండి.",
+      usageVideo: "Video Studioలో మోడల్, prompt ఎంచుకుని అవసరమైన HTTPS చిత్రం/ఆడియో/వీడియో URL ఇవ్వండి; వ్యవధి, రిజల్యూషన్ సెట్ చేసి రూపొందించండి.",
+      usageMusic: "Music Studioలో టూల్ ఎంచుకుని అవసరమైన వివరాలు లేదా మూల మీడియా URL ఇచ్చి ఛార్జీ చూసి రూపొందించండి.",
+      usageAudio: "Music Studioలో ఆడియో టూల్ ఎంచుకుని అవసరమైన ఆడియో/వీడియో URL లేదా prompt ఇచ్చి రూపొందించండి.",
+      usageAI: "AI Chatలో ఈ మోడల్ ఎంచుకుని prompt పంపండి. గత చాట్, system సూచనలు input tokensలో లెక్కవుతాయి.",
+      rateOnlyExplanation: "ధర సమాచారం కోసం మాత్రమే; ఇక్కడ జనరేషన్ అందుబాటులో లేదు.",
+      neonPaidTier: "Gemini 4 Neonకు చెల్లింపు Google API tier అవసరం.",
+      inputRate: "ఇన్‌పుట్",
+      outputRate: "అవుట్‌పుట్",
+      tokens: "టోకెన్లు",
+      defaultModelRate: "ఇన్‌పుట్ ₹0.10 / 1K టోకెన్లు • అవుట్‌పుట్ ₹0.60 / 1K టోకెన్లు",
+      rateDisclaimer: "ప్రొవైడర్ ధరలు మారవచ్చు; కస్టమర్‌కు ఛార్జీ చేసే ముందు తనిఖీ చేయండి.",
     },
   };
   const studio = studioTranslations[language] || studioTranslations.English;
@@ -2562,14 +2707,14 @@ export default function Home() {
             ui.sidebar
           } ${sidebarOpen ? "translate-x-0" : "-translate-x-full"}`}
         >
-          <div className="flex h-28 flex-shrink-0 items-center justify-between border-b border-white/10 px-5">
+          <div className="flex h-32 flex-shrink-0 items-center justify-between border-b border-white/10 px-5">
             <Image
               src="/kpspoint-logo.png"
               alt="KPS POINT"
-              width={230}
-              height={104}
+              width={255}
+              height={116}
               priority
-              className="h-auto max-h-24 w-auto object-contain"
+              className="h-auto max-h-28 w-auto object-contain"
             />
 
             <button
@@ -2867,7 +3012,7 @@ export default function Home() {
             </div>
           </header>
 
-          <div className="relative flex flex-1 flex-col justify-between overflow-y-auto p-4 sm:p-6">
+          <div className="site-readable relative flex flex-1 flex-col justify-between overflow-y-auto p-4 sm:p-6">
             {theme !== "light" && (
               <div className="pointer-events-none absolute inset-0 overflow-hidden">
                 <div className={`absolute -left-24 top-10 h-72 w-72 rounded-full blur-[120px] ${ui.glow}`} />
@@ -2882,14 +3027,14 @@ export default function Home() {
                   {chatMessages.length === 0 && (
                     <div className="py-10 text-center sm:py-14">
                       <div
-                        className={`mx-auto mb-5 flex h-24 w-24 items-center justify-center rounded-3xl border shadow-lg ${ui.card}`}
+                        className={`mx-auto mb-5 flex h-28 w-28 items-center justify-center rounded-3xl border shadow-lg ${ui.card}`}
                       >
                         <Image
                           src="/kpspoint-logo.png"
                           alt="KPS POINT"
-                          width={72}
-                          height={72}
-                          className="h-[5.5rem] w-[5.5rem] object-contain"
+                          width={88}
+                          height={88}
+                          className="h-24 w-24 object-contain"
                         />
                       </div>
 
@@ -3039,7 +3184,8 @@ export default function Home() {
                         (model) => model.id === item.modelId
                       ) || (
                         item.category === "AI" &&
-                        geminiChatOptions.some((model) => model.id === item.modelId)
+                        (item.modelId === "gemini-3.5-flash-lite" ||
+                          geminiChatOptions.some((model) => model.id === item.modelId))
                       ) || musicToolOptions.some(
                         (option) =>
                           option.id === item.modelId && option.available
@@ -3052,6 +3198,18 @@ export default function Home() {
                             : item.category === "Music" || item.category === "Audio"
                               ? t.music
                               : t.chat;
+                      const categoryLabel = studio[`category${item.category}`];
+                      const rateText =
+                        item.modelId === "gemini-3.5-flash-lite"
+                          ? studio.defaultModelRate
+                          : item.modelId === "gemini-3.8-flash"
+                          ? `${studio.inputRate} ₹0.50 / 1K ${studio.tokens} • ${studio.outputRate} ₹1.50 / 1K ${studio.tokens}`
+                          : item.modelId === "gemini-4-neon"
+                            ? `${studio.inputRate} ₹5 / 1K ${studio.tokens} • ${studio.outputRate} ₹5 / 1K ${studio.tokens}`
+                            : item.rate;
+                      const usageGuide = generationEnabled
+                        ? studio[`usage${item.category}`]
+                        : studio.rateOnlyExplanation;
                       return (
                         <article
                           key={item.modelId}
@@ -3059,7 +3217,7 @@ export default function Home() {
                         >
                           <div className="mb-3 flex items-center justify-between gap-2">
                             <span className="rounded-full border border-cyan-400/20 bg-cyan-500/10 px-2.5 py-1 text-xs font-semibold text-cyan-300">
-                              {item.category}
+                              {categoryLabel}
                             </span>
                             <span
                               className={`text-xs ${
@@ -3073,27 +3231,31 @@ export default function Home() {
                                 : studio.rateOnly}
                             </span>
                           </div>
-                          <h3 className="text-lg font-semibold leading-snug">
+                          <h3 className="text-xl font-semibold leading-snug">
                             {item.name}
                           </h3>
                           <code className={`mt-1 block break-all text-xs ${ui.muted}`}>
                             {item.modelId}
                           </code>
-                          <p className="mt-4 text-base font-medium leading-relaxed">
-                            {item.rate}
+                          <p className="mt-4 text-lg font-medium leading-relaxed">
+                            {rateText}
+                            {item.modelId === "gemini-4-neon" && (
+                              <span className={`mt-1 block text-sm ${ui.muted}`}>
+                                {studio.neonPaidTier}
+                              </span>
+                            )}
                           </p>
-                          <p className={`mt-3 text-xs ${ui.muted}`}>
+                          <p className={`mt-3 text-sm ${ui.muted}`}>
                             {generationEnabled
-                              ? `${studio.availableIn} ${availableIn}.`
-                              : "Generator is not connected in this page yet."}
+                              ? `${studio.availableIn} ${availableIn}. ${usageGuide}`
+                              : usageGuide}
                           </p>
                         </article>
                       );
                     })}
                   </div>
                   <p className={`text-sm ${ui.muted}`}>
-                    Some supplied notes contain different prices for similarly named models or modes.
-                    Confirm provider pricing before enabling generation or billing.
+                    {studio.rateDisclaimer}
                   </p>
                 </section>
               )}
