@@ -345,10 +345,11 @@ def verify_email(request_email: str, auth_user) -> str:
 
 from decimal import Decimal, ROUND_HALF_UP
 
-CHAT_CREDIT_PER_MESSAGE = 0.04
+GEMINI_CHAT_MINIMUM_CHARGE = 0.01
 GEMINI_CHAT_TOKEN_RATES_PER_MILLION = {
-    "gemini-3.8-flash": {"input": 285.00, "output": 1425.00},
-    "gemini-4-neon": {"input": 1000.00, "output": 3000.00},
+    "gemini-3.5-flash-lite": {"input": 100.00, "output": 600.00},
+    "gemini-3.8-flash": {"input": 500.00, "output": 1500.00},
+    "gemini-4-neon": {"input": 5000.00, "output": 5000.00},
 }
 GEMINI_CHAT_MAX_OUTPUT_TOKENS = 2048
 
@@ -365,7 +366,10 @@ def money(value) -> float:
 def calculate_gemini_chat_charge(model: str, usage_metadata) -> float:
     rates = GEMINI_CHAT_TOKEN_RATES_PER_MILLION.get(model)
     if not rates:
-        return CHAT_CREDIT_PER_MESSAGE
+        raise HTTPException(
+            status_code=500,
+            detail="Gemini chat pricing is not configured for this model.",
+        )
     if usage_metadata is None:
         raise HTTPException(
             status_code=502,
@@ -388,7 +392,7 @@ def calculate_gemini_chat_charge(model: str, usage_metadata) -> float:
         )
         / 1_000_000
     )
-    return max(0.01, charge)
+    return max(GEMINI_CHAT_MINIMUM_CHARGE, charge)
 
 
 def get_user_credits(email: str) -> float:
@@ -912,6 +916,7 @@ def list_models():
             {"id": "google/gemini-3-8-flash-tts", "name": "Gemini Flash TTS", "category": "audio", "available": False},
             {"id": "google/gemini-3-8-flash-lite-tts", "name": "Gemini Flash-Lite TTS", "category": "audio", "available": False},
             {"id": "gemini-live-1", "name": "Gemini Live Voice", "category": "audio", "available": False},
+            {"id": "gemini-3.5-flash-lite", "name": "Gemini 3.5 Flash-Lite", "category": "ai", "available": True},
             {"id": "gemini-3.8-flash", "name": "Gemini 3.8 Flash", "category": "ai", "available": True},
             {"id": "gemini-4-neon", "name": "Gemini 4 Neon", "category": "ai", "available": True},
             {"id": "fal-ai/workflow-utilities/auto-subtitle", "name": "Auto Subtitle", "category": "video", "available": False},
@@ -984,8 +989,9 @@ def list_pricing():
             {"category": "audio", "model": "google/gemini-3-8-flash-tts", "unit": "estimated_per_minute", "generation_enabled": False, "rates": {"audio_minute": 1.80}, "rate_note": "Approximate usage-token estimate; input tokens extra"},
             {"category": "audio", "model": "google/gemini-3-8-flash-lite-tts", "unit": "estimated_per_minute", "generation_enabled": False, "rates": {"audio_minute": 1.20}, "rate_note": "Approximate usage-token estimate; input tokens extra"},
             {"category": "audio", "model": "gemini-live-1", "unit": "per_minute", "generation_enabled": False, "rates": {"audio": 5.00, "audio_video": 8.00}},
-            {"category": "ai", "model": "gemini-3.8-flash", "unit": "per_million_tokens", "generation_enabled": True, "rates": {"input": 285.00, "output": 1425.00}},
-            {"category": "ai", "model": "gemini-4-neon", "unit": "per_1k_tokens", "generation_enabled": True, "rates": {"input": 1.00, "output": 3.00}},
+            {"category": "ai", "model": "gemini-3.5-flash-lite", "unit": "per_1k_tokens", "generation_enabled": True, "rates": {"input": 0.10, "output": 0.60}, "rate_note": "Token-based billing; ₹0.70 per 1,000 input + 1,000 output tokens."},
+            {"category": "ai", "model": "gemini-3.8-flash", "unit": "per_1k_tokens", "generation_enabled": True, "rates": {"input": 0.50, "output": 1.50}, "rate_note": "Token-based billing; ₹2 per 1,000 input + 1,000 output tokens."},
+            {"category": "ai", "model": "gemini-4-neon", "unit": "per_1k_tokens", "generation_enabled": True, "rates": {"input": 5.00, "output": 5.00}, "rate_note": "Paid Gemini API tier required; ₹10 per 1,000 input + 1,000 output tokens."},
             {"category": "video", "model": "fal-ai/workflow-utilities/auto-subtitle", "unit": "per_second", "generation_enabled": False, "rates": {"any": 0.071}},
             {"category": "music", "model": "ai-music-api/generate-voice", "unit": "per_request", "generation_enabled": False, "rates": {"normal": 8.55, "max": 17.10}, "rate_note": "The KIE playground does not publish an API schema for this separate voice-generation tool."},
             {"category": "music", "model": "ai-music-api/remove-fx", "unit": "per_request", "generation_enabled": True, "rates": {"normal": 8.55, "max": 17.10}, "rate_note": "As listed in supplied notes"},
@@ -1392,10 +1398,12 @@ async def chat_endpoint(
             status_code=400, detail="This Gemini model is not available."
         )
 
-    if (
-        selected_model not in GEMINI_CHAT_TOKEN_RATES_PER_MILLION
-        and get_user_credits(verified_email) < CHAT_CREDIT_PER_MESSAGE
-    ):
+    if selected_model not in GEMINI_CHAT_TOKEN_RATES_PER_MILLION:
+        raise HTTPException(
+            status_code=500,
+            detail="Gemini chat pricing is not configured for this model.",
+        )
+    if get_user_credits(verified_email) < GEMINI_CHAT_MINIMUM_CHARGE:
         raise HTTPException(
             status_code=402,
             detail="Insufficient credits. Please recharge to continue.",
