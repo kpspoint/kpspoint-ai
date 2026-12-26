@@ -215,9 +215,27 @@ class VideoStudioGenerateRequest(EmailRequest):
 
 
 class MusicGenerateRequest(EmailRequest):
-    prompt: str = Field(min_length=1, max_length=5000)
+    prompt: str = Field(default="", max_length=5000)
     instrumental: bool = False
     model: str = "V6"
+    custom_mode: bool = False
+    max_mode: bool = False
+    title: Optional[str] = Field(default=None, max_length=80)
+    style: Optional[str] = Field(default=None, max_length=1000)
+    lyrics: Optional[str] = Field(default=None, max_length=5000)
+    negative_tags: Optional[str] = Field(default=None, max_length=1000)
+    duration: Optional[int] = Field(default=None, ge=10, le=360)
+    persona_id: Optional[str] = None
+    vocal_gender: Optional[str] = None
+    audio_weight: Optional[float] = Field(default=None, ge=0, le=1)
+    style_weight: Optional[float] = Field(default=None, ge=0, le=1)
+    weirdness_constraint: Optional[float] = Field(default=None, ge=0, le=1)
+    variety: Optional[float] = Field(default=None, ge=0, le=4)
+
+
+class MusicToolRequest(EmailRequest):
+    model: str
+    parameters: dict = Field(default_factory=dict)
 
 
 class AudioGenerateRequest(EmailRequest):
@@ -844,28 +862,29 @@ def list_models():
             {"id": "gemini-4-neon", "name": "Gemini 4 Neon", "category": "ai", "available": True},
             {"id": "fal-ai/workflow-utilities/auto-subtitle", "name": "Auto Subtitle", "category": "video", "available": False},
             {"id": "ai-music-api/generate-voice", "name": "KIE Generate Voice", "category": "music", "available": False},
-            {"id": "ai-music-api/remove-fx", "name": "KIE Remove FX", "category": "music", "available": False},
-            {"id": "ai-music-api/speech", "name": "KIE Speech", "category": "music", "available": False},
-            {"id": "ai-music-api/extend", "name": "KIE Extend Music", "category": "music", "available": False},
-            {"id": "ai-music-api/sounds", "name": "KIE Sound Effects", "category": "music", "available": False},
-            {"id": "ai-music-api/generate-persona", "name": "KIE Generate Persona", "category": "music", "available": False},
-            {"id": "ai-music-api/timeStamped-lyrics", "name": "KIE Timestamped Lyrics", "category": "music", "available": False},
-            {"id": "ai-music-api/check-voice", "name": "KIE Check Voice", "category": "music", "available": False},
-            {"id": "ai-music-api/replace-section", "name": "KIE Replace Section", "category": "music", "available": False},
-            {"id": "ai-music-api/cover-generate", "name": "KIE Cover Generate", "category": "music", "available": False},
-            {"id": "ai-music-api/generate-lyrics", "name": "KIE Generate Lyrics", "category": "music", "available": False},
-            {"id": "ai-music-api/boost-music-style", "name": "KIE Boost Music Style", "category": "music", "available": False},
-            {"id": "ai-music-api/add-vocals", "name": "KIE Add Vocals", "category": "music", "available": False},
-            {"id": "ai-music-api/separate-vocals", "name": "KIE Separate Vocals", "category": "music", "available": False},
-            {"id": "ai-music-api/generate-midi-from-audio", "name": "KIE Generate MIDI", "category": "music", "available": False},
+            {"id": "ai-music-api/remove-fx", "name": "KIE Remove FX", "category": "music", "available": True},
+            {"id": "ai-music-api/speech", "name": "KIE Speech", "category": "music", "available": True},
+            {"id": "ai-music-api/extend", "name": "KIE Extend Music", "category": "music", "available": True},
+            {"id": "ai-music-api/sounds", "name": "KIE Sound Effects", "category": "music", "available": True},
+            {"id": "ai-music-api/generate-persona", "name": "KIE Generate Persona", "category": "music", "available": True},
+            {"id": "ai-music-api/timeStamped-lyrics", "name": "KIE Timestamped Lyrics", "category": "music", "available": True},
+            {"id": "ai-music-api/check-voice", "name": "KIE Check Voice", "category": "music", "available": True},
+            {"id": "ai-music-api/replace-section", "name": "KIE Replace Section", "category": "music", "available": True},
+            {"id": "ai-music-api/cover-generate", "name": "KIE Cover Generate", "category": "music", "available": True},
+            {"id": "ai-music-api/generate-lyrics", "name": "KIE Generate Lyrics", "category": "music", "available": True},
+            {"id": "ai-music-api/boost-music-style", "name": "KIE Boost Music Style", "category": "music", "available": True},
+            {"id": "ai-music-api/add-vocals", "name": "KIE Add Vocals", "category": "music", "available": True},
+            {"id": "ai-music-api/separate-vocals", "name": "KIE Separate Vocals", "category": "music", "available": True},
+            {"id": "ai-music-api/generate-midi-from-audio", "name": "KIE Generate MIDI", "category": "music", "available": True},
             {"id": "ai-music-api/mashup", "name": "KIE Mashup", "category": "music", "available": False},
-            {"id": "ai-music-api/create-music-video", "name": "KIE Create Music Video", "category": "music", "available": False},
-            {"id": "ai-music-api/upload-and-extend-audio", "name": "KIE Upload and Extend Audio", "category": "music", "available": False},
-            {"id": "ai-music-api/upload-and-cover-audio", "name": "KIE Upload and Cover Audio", "category": "music", "available": False},
-            {"id": "ai-music-api/add-instrumental", "name": "KIE Add Instrumental", "category": "music", "available": False},
-            {"id": "ai-music-api/convert-to-wav-format", "name": "KIE Convert to WAV", "category": "music", "available": False},
+            {"id": "ai-music-api/create-music-video", "name": "KIE Create Music Video", "category": "music", "available": True},
+            {"id": "ai-music-api/upload-and-extend-audio", "name": "KIE Upload and Extend Audio", "category": "music", "available": True},
+            {"id": "ai-music-api/upload-and-cover-audio", "name": "KIE Upload and Cover Audio", "category": "music", "available": True},
+            {"id": "ai-music-api/add-instrumental", "name": "KIE Add Instrumental", "category": "music", "available": True},
+            {"id": "ai-music-api/convert-to-wav-format", "name": "KIE Convert to WAV", "category": "music", "available": True},
             {"id": "ai-music-api/validation-phrase", "name": "KIE Validation Phrase", "category": "music", "available": False},
             {"id": "ai-music-api/regenerate-phrase", "name": "KIE Regenerate Phrase", "category": "music", "available": False},
+            {"id": "ai-music-api/create-voice", "name": "KIE Create Voice", "category": "music", "available": True},
         ],
     }
 
@@ -883,10 +902,10 @@ def list_pricing():
             {"category": "video", "model": "kling/v4.5-preview/image-to-video", "unit": "per_second", "generation_enabled": True, "rates": {"480p": 9.00, "1080p": 35.00}},
             {"category": "video", "model": "muse-video-2", "unit": "per_second", "rates": {"720p": 15.20}},
             {"category": "video", "model": "h3-max", "unit": "per_second", "rates": {"480P": 9.50, "768P": 15.20, "1080P": 30.40}},
-            {"category": "music", "model": "ai-music-api/generate", "unit": "per_request", "rates": {"V6": 8.55}},
-            {"category": "audio", "model": "bytedance/seed-audio-1-5-text-to-audio", "unit": "per_second", "rates": {"any": 0.4275}},
-            {"category": "audio", "model": "bytedance/seed-audio-1-5-video-to-audio", "unit": "per_second", "rates": {"any": 2.565}},
-            {"category": "audio", "model": "bytedance/seed-audio-1-5-video-dubbing", "unit": "per_second", "rates": {"any": 1.71}},
+            {"category": "music", "model": "ai-music-api/generate", "unit": "per_request", "rates": {"V6": 8.55, "max": 17.10}},
+            {"category": "audio", "model": "bytedance/seed-audio-1-5-text-to-audio", "unit": "per_second", "rates": {"any": 0.33}},
+            {"category": "audio", "model": "bytedance/seed-audio-1-5-video-to-audio", "unit": "per_second", "rates": {"any": 1.93}},
+            {"category": "audio", "model": "bytedance/seed-audio-1-5-video-dubbing", "unit": "per_second", "rates": {"any": 1.29}},
             {"category": "audio", "model": "bytedance/seed-audio-1-5-audio-separation", "unit": "per_minute_per_track", "rates": {"any": 6.42}},
             {"category": "image", "model": "nano-banana-pro", "unit": "per_image", "generation_enabled": True, "rates": {"1K": 12.83, "2K": 12.83, "4K": 17.10}},
             {"category": "image", "model": "nano-banana-3-layer-decomposition", "unit": "per_image", "generation_enabled": True, "rates": {"1K": 3.80, "2K": 5.70, "4K": 8.55, "8K": 17.10}},
@@ -914,29 +933,31 @@ def list_pricing():
             {"category": "ai", "model": "gemini-3.8-flash", "unit": "per_million_tokens", "generation_enabled": True, "rates": {"input": 285.00, "output": 1425.00}},
             {"category": "ai", "model": "gemini-4-neon", "unit": "per_1k_tokens", "generation_enabled": True, "rates": {"input": 1.00, "output": 3.00}},
             {"category": "video", "model": "fal-ai/workflow-utilities/auto-subtitle", "unit": "per_second", "generation_enabled": False, "rates": {"any": 0.071}},
-            {"category": "music", "model": "ai-music-api/generate-voice", "unit": "per_request", "generation_enabled": False, "rates": {"normal": 8.55, "max": 17.10}},
-            {"category": "music", "model": "ai-music-api/remove-fx", "unit": "per_request", "generation_enabled": False, "rates": {"normal": 8.55, "max": 17.10}, "rate_note": "As listed in supplied notes"},
-            {"category": "music", "model": "ai-music-api/speech", "unit": "per_request", "generation_enabled": False, "rates": {"any": 8.55}},
-            {"category": "music", "model": "ai-music-api/extend", "unit": "per_request", "generation_enabled": False, "rates": {"normal": 8.55, "max": 17.10}},
-            {"category": "music", "model": "ai-music-api/sounds", "unit": "per_request", "generation_enabled": False, "rates": {"any": 1.78}},
-            {"category": "music", "model": "ai-music-api/generate-persona", "unit": "per_request", "generation_enabled": False, "rates": {"any": 0.00}},
-            {"category": "music", "model": "ai-music-api/timeStamped-lyrics", "unit": "per_request", "generation_enabled": False, "rates": {"any": 0.36}},
-            {"category": "music", "model": "ai-music-api/check-voice", "unit": "per_request", "generation_enabled": False, "rates": {"any": 0.00}},
-            {"category": "music", "model": "ai-music-api/replace-section", "unit": "per_request", "generation_enabled": False, "rates": {"normal": 3.56, "max": 7.13}},
-            {"category": "music", "model": "ai-music-api/cover-generate", "unit": "per_request", "generation_enabled": False, "rates": {"any": 0.00}},
-            {"category": "music", "model": "ai-music-api/generate-lyrics", "unit": "per_request", "generation_enabled": False, "rates": {"any": 1.00}},
-            {"category": "music", "model": "ai-music-api/boost-music-style", "unit": "per_request", "generation_enabled": False, "rates": {"any": 1.00}},
-            {"category": "music", "model": "ai-music-api/add-vocals", "unit": "per_request", "generation_enabled": False, "rates": {"normal": 8.55, "max": 17.10}},
-            {"category": "music", "model": "ai-music-api/separate-vocals", "unit": "per_request", "generation_enabled": False, "rates": {"vocal": 7.13, "advanced_split": 14.25, "multi_stem": 35.63}},
-            {"category": "music", "model": "ai-music-api/generate-midi-from-audio", "unit": "per_request", "generation_enabled": False, "rates": {"any": 0.00}},
+            {"category": "music", "model": "ai-music-api/generate-voice", "unit": "per_request", "generation_enabled": False, "rates": {"normal": 8.55, "max": 17.10}, "rate_note": "The KIE playground does not publish an API schema for this separate voice-generation tool."},
+            {"category": "music", "model": "ai-music-api/remove-fx", "unit": "per_request", "generation_enabled": True, "rates": {"normal": 8.55, "max": 17.10}, "rate_note": "As listed in supplied notes"},
+            {"category": "music", "model": "ai-music-api/speech", "unit": "per_request", "generation_enabled": True, "rates": {"any": 8.55}},
+            {"category": "music", "model": "ai-music-api/extend", "unit": "per_request", "generation_enabled": True, "rates": {"normal": 8.55, "max": 17.10}},
+            {"category": "music", "model": "ai-music-api/sounds", "unit": "per_request", "generation_enabled": True, "rates": {"any": 1.78}},
+            {"category": "music", "model": "ai-music-api/generate-persona", "unit": "per_request", "generation_enabled": True, "rates": {"any": 0.00}},
+            {"category": "music", "model": "ai-music-api/timeStamped-lyrics", "unit": "per_request", "generation_enabled": True, "rates": {"any": 0.36}},
+            {"category": "music", "model": "ai-music-api/check-voice", "unit": "per_request", "generation_enabled": True, "rates": {"any": 0.00}},
+            {"category": "music", "model": "ai-music-api/replace-section", "unit": "per_request", "generation_enabled": True, "rates": {"normal": 3.56, "max": 7.13}},
+            {"category": "music", "model": "ai-music-api/cover-generate", "unit": "per_request", "generation_enabled": True, "rates": {"any": 0.00}},
+            {"category": "music", "model": "ai-music-api/generate-lyrics", "unit": "per_request", "generation_enabled": True, "rates": {"any": 1.00}},
+            {"category": "music", "model": "ai-music-api/boost-music-style", "unit": "per_request", "generation_enabled": True, "rates": {"any": 1.00}},
+            {"category": "music", "model": "ai-music-api/add-vocals", "unit": "per_request", "generation_enabled": True, "rates": {"normal": 8.55, "max": 17.10}},
+            {"category": "music", "model": "ai-music-api/separate-vocals", "unit": "per_request", "generation_enabled": True, "rates": {"vocal": 7.13, "advanced_split": 14.25, "multi_stem": 35.63}},
+            {"category": "music", "model": "ai-music-api/generate-midi-from-audio", "unit": "per_request", "generation_enabled": True, "rates": {"any": 0.00}},
             {"category": "music", "model": "ai-music-api/mashup", "unit": "per_request", "generation_enabled": False, "rates": {"normal": 8.55, "max": 17.10}},
-            {"category": "music", "model": "ai-music-api/create-music-video", "unit": "per_request", "generation_enabled": False, "rates": {"any": 1.43}},
-            {"category": "music", "model": "ai-music-api/upload-and-extend-audio", "unit": "per_request", "generation_enabled": False, "rates": {"normal": 8.55, "max": 17.10}},
-            {"category": "music", "model": "ai-music-api/upload-and-cover-audio", "unit": "per_request", "generation_enabled": False, "rates": {"normal": 8.55, "max": 17.10}},
-            {"category": "music", "model": "ai-music-api/add-instrumental", "unit": "per_request", "generation_enabled": False, "rates": {"normal": 8.55, "max": 17.10}},
-            {"category": "music", "model": "ai-music-api/convert-to-wav-format", "unit": "per_request", "generation_enabled": False, "rates": {"any": 1.00}},
+            {"category": "music", "model": "ai-music-api/create-music-video", "unit": "per_request", "generation_enabled": True, "rates": {"any": 1.43}},
+            {"category": "music", "model": "ai-music-api/upload-and-extend-audio", "unit": "per_request", "generation_enabled": True, "rates": {"normal": 8.55, "max": 17.10}},
+            {"category": "music", "model": "ai-music-api/upload-and-cover-audio", "unit": "per_request", "generation_enabled": True, "rates": {"normal": 8.55, "max": 17.10}},
+            {"category": "music", "model": "ai-music-api/add-instrumental", "unit": "per_request", "generation_enabled": True, "rates": {"normal": 8.55, "max": 17.10}},
+            {"category": "music", "model": "ai-music-api/convert-to-wav-format", "unit": "per_request", "generation_enabled": True, "rates": {"any": 1.00}},
+            {"category": "music", "model": "ai-music-api/mashup", "unit": "per_request", "generation_enabled": False, "rates": {"normal": 8.55, "max": 17.10}, "rate_note": "Not enabled until the endpoint's exact upload schema is verified."},
             {"category": "music", "model": "ai-music-api/validation-phrase", "unit": "per_request", "generation_enabled": False, "rates": {"any": 0.00}},
             {"category": "music", "model": "ai-music-api/regenerate-phrase", "unit": "per_request", "generation_enabled": False, "rates": {"any": 0.00}},
+            {"category": "music", "model": "ai-music-api/create-voice", "unit": "per_request", "generation_enabled": True, "rates": {"any": 0.00}},
         ],
     }
 
@@ -2039,6 +2060,12 @@ async def run_kie_task(model_id: str, input_data: dict) -> dict:
 
         task_id = (create_data.get("data") or {}).get("taskId") or create_data.get("taskId")
         if not task_id:
+            if "isAvailable" in (create_data.get("data") or {}):
+                return {
+                    "taskId": None,
+                    "state": "success",
+                    "resultJson": json.dumps(create_data["data"]),
+                }
             raise HTTPException(status_code=502, detail="KIE task ID missing")
 
         for _ in range(120):
@@ -2052,6 +2079,7 @@ async def run_kie_task(model_id: str, input_data: dict) -> dict:
             task_data = status_response.json().get("data") or {}
             state = str(task_data.get("state", "")).lower()
             if state == "success":
+                task_data["taskId"] = task_id
                 return task_data
             if state in {"fail", "failed", "error"}:
                 raise HTTPException(status_code=502, detail="KIE generation failed")
@@ -2071,6 +2099,9 @@ def extract_kie_media_urls(task_data: dict) -> list[str]:
     url_keys = {
         "url", "audioUrl", "audio_url", "videoUrl", "video_url",
         "imageUrl", "image_url", "resultUrl", "result_url",
+        "streamAudioUrl", "stream_audio_url", "midiUrl", "midi_url",
+        "downloadUrl", "download_url", "wavUrl", "wav_url",
+        "coverUrl", "cover_url", "mediaUrl", "media_url",
     }
 
     def visit(value):
@@ -2093,6 +2124,353 @@ def extract_kie_media_urls(task_data: dict) -> list[str]:
     return urls
 
 
+MUSIC_TOOL_SCHEMAS = {
+    "ai-music-api/generate": {
+        "required": {"custom_mode", "instrumental", "model"},
+        "allowed": {
+            "custom_mode", "max_mode", "instrumental", "model", "prompt",
+            "title", "style", "negative_tags", "duration", "persona_id",
+            "persona_model", "lyrics", "vocal_gender", "audio_weight",
+            "style_weight", "weirdness_constraint", "variety",
+        },
+        "price": 8.55,
+    },
+    "ai-music-api/create-voice": {
+        "required": {"task_id", "verify_url"},
+        "allowed": {
+            "task_id", "verify_url", "voice_name", "description", "style",
+            "singer_skill_level",
+        },
+        "price": 0,
+    },
+    "ai-music-api/remove-fx": {
+        "required": {"taskId", "audioId"},
+        "allowed": {"taskId", "audioId"},
+        "price": 8.55,
+    },
+    "ai-music-api/speech": {
+        "required": {"model", "custom_mode", "prompt"},
+        "allowed": {
+            "model", "custom_mode", "prompt", "title", "style",
+            "lyrics", "instrumental",
+        },
+        "price": 8.55,
+    },
+    "ai-music-api/extend": {
+        "required": {"audioId", "model", "continueAt"},
+        "allowed": {
+            "taskId", "audioId", "model", "max_mode", "instrumental",
+            "lyrics", "style", "title", "continueAt", "vocal_gender",
+            "style_weight", "weirdness_constraint", "audio_weight", "variety",
+            "negative_tags", "persona_id", "persona_model",
+        },
+        "price": 8.55,
+    },
+    "ai-music-api/sounds": {
+        "required": {"model", "prompt"},
+        "allowed": {
+            "model", "prompt", "grabLyrics", "sound_loop", "sound_tempo",
+            "sound_key",
+        },
+        "price": 1.78,
+    },
+    "ai-music-api/generate-persona": {
+        "required": {
+            "taskId", "audioId", "name", "description", "vocalStart", "vocalEnd",
+        },
+        "allowed": {
+            "taskId", "audioId", "name", "description", "vocalStart", "vocalEnd",
+            "style",
+        },
+        "price": 0,
+    },
+    "ai-music-api/timeStamped-lyrics": {
+        "required": {"taskId", "audioId"},
+        "allowed": {"taskId", "audioId"},
+        "price": 0.36,
+    },
+    "ai-music-api/check-voice": {
+        "required": {"task_id"},
+        "allowed": {"task_id"},
+        "price": 0,
+    },
+    "ai-music-api/replace-section": {
+        "required": {
+            "taskId", "audioId", "prompt", "tags", "title", "infillStartS",
+            "infillEndS", "fullLyrics",
+        },
+        "allowed": {
+            "taskId", "audioId", "max_mode", "prompt", "tags", "title",
+            "infillStartS", "infillEndS", "negative_tags", "fullLyrics",
+            "lyrics", "vocal_gender", "style_weight", "weirdness_constraint",
+            "audio_weight", "variety", "persona_id",
+        },
+        "price": 3.56,
+    },
+    "ai-music-api/cover-generate": {
+        "required": {"taskId"},
+        "allowed": {"taskId"},
+        "price": 0,
+    },
+    "ai-music-api/generate-lyrics": {
+        "required": {"prompt"},
+        "allowed": {"prompt"},
+        "price": 1,
+    },
+    "ai-music-api/boost-music-style": {
+        "required": {"content"},
+        "allowed": {"content"},
+        "price": 1,
+    },
+    "ai-music-api/add-vocals": {
+        "required": {"model", "uploadUrl", "title", "style"},
+        "allowed": {
+            "model", "max_mode", "uploadUrl", "title", "style", "lyrics",
+            "negative_tags", "vocal_gender", "style_weight",
+            "weirdness_constraint", "audio_weight", "variety", "persona_id",
+            "persona_model",
+        },
+        "price": 8.55,
+    },
+    "ai-music-api/separate-vocals": {
+        "required": {"taskId", "audioId", "type"},
+        "allowed": {"taskId", "audioId", "type", "stem_name"},
+        "price": 7.13,
+    },
+    "ai-music-api/generate-midi-from-audio": {
+        "required": {"taskId"},
+        "allowed": {"taskId", "audioId"},
+        "price": 0,
+    },
+    "ai-music-api/create-music-video": {
+        "required": {"taskId", "audioId"},
+        "allowed": {"taskId", "audioId", "author", "domainName"},
+        "price": 1.43,
+    },
+    "ai-music-api/upload-and-extend-audio": {
+        "required": {"model", "uploadUrl"},
+        "allowed": {
+            "model", "max_mode", "uploadUrl", "instrumental", "lyrics", "title",
+            "style", "continueAt", "vocal_gender", "style_weight",
+            "weirdness_constraint", "audio_weight", "variety", "negative_tags",
+            "persona_id", "persona_model",
+        },
+        "price": 8.55,
+    },
+    "ai-music-api/upload-and-cover-audio": {
+        "required": {"model", "uploadUrl", "title", "style"},
+        "allowed": {
+            "model", "max_mode", "uploadUrl", "title", "style", "lyrics",
+            "negative_tags", "vocal_gender", "style_weight",
+            "weirdness_constraint", "audio_weight", "variety", "persona_id",
+            "persona_model",
+        },
+        "price": 8.55,
+    },
+    "ai-music-api/add-instrumental": {
+        "required": {"taskId", "audioId", "model"},
+        "allowed": {
+            "taskId", "audioId", "model", "max_mode", "title", "style",
+            "duration", "instrumental", "lyrics", "negative_tags",
+            "vocal_gender", "style_weight", "weirdness_constraint",
+            "audio_weight", "variety", "persona_id", "persona_model",
+        },
+        "price": 8.55,
+    },
+    "ai-music-api/convert-to-wav-format": {
+        "required": {"taskId", "audioId"},
+        "allowed": {"taskId", "audioId"},
+        "price": 1,
+    },
+}
+
+
+@app.post("/music-tool")
+async def run_music_tool(
+    req: MusicToolRequest,
+    auth_user=Depends(get_authenticated_user),
+):
+    email = verify_email(str(req.email), auth_user)
+    schema = MUSIC_TOOL_SCHEMAS.get(req.model)
+    if schema is None:
+        raise HTTPException(status_code=400, detail="Unsupported music tool")
+
+    params = req.parameters
+    unknown = set(params) - schema["allowed"]
+    if unknown:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Unsupported input field: {sorted(unknown)[0]}",
+        )
+
+    missing = [
+        field for field in schema["required"]
+        if params.get(field) is None or params.get(field) == ""
+    ]
+    if missing:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Required input missing: {', '.join(sorted(missing))}",
+        )
+
+    for key, value in params.items():
+        if isinstance(value, str) and not value.strip():
+            raise HTTPException(status_code=400, detail=f"{key} cannot be empty")
+        if key in {"uploadUrl", "verify_url"} and (
+            not isinstance(value, str) or not value.startswith("https://")
+        ):
+            raise HTTPException(status_code=400, detail=f"{key} must be an HTTPS URL")
+        if key in {
+            "duration", "continueAt", "infillStartS", "infillEndS",
+            "vocalStart", "vocalEnd", "sound_tempo", "audio_weight",
+            "style_weight", "weirdness_constraint", "variety",
+        }:
+            if isinstance(value, bool) or not isinstance(value, (int, float)):
+                raise HTTPException(status_code=400, detail=f"{key} must be numeric")
+        elif key in {"custom_mode", "max_mode", "instrumental", "grabLyrics", "sound_loop"}:
+            if not isinstance(value, bool):
+                raise HTTPException(status_code=400, detail=f"{key} must be a boolean")
+        elif not isinstance(value, str):
+            raise HTTPException(status_code=400, detail=f"{key} must be text")
+
+    text_limits = {
+        "prompt": 5000,
+        "content": 3000,
+        "title": 100,
+        "style": 1000,
+        "lyrics": 5000,
+        "negative_tags": 1000,
+        "fullLyrics": 5000,
+        "tags": 1000,
+        "name": 100,
+        "description": 2000,
+        "voice_name": 100,
+        "singer_skill_level": 100,
+        "stem_name": 100,
+        "author": 50,
+        "domainName": 50,
+        "sound_key": 32,
+    }
+    for key, limit in text_limits.items():
+        if isinstance(params.get(key), str) and len(params[key]) > limit:
+            raise HTTPException(status_code=400, detail=f"{key} exceeds {limit} characters")
+
+    for key, minimum, maximum in (
+        ("duration", 10, 360),
+        ("continueAt", 0.01, 360),
+        ("infillStartS", 0, 360),
+        ("infillEndS", 0.01, 360),
+        ("vocalStart", 0, 360),
+        ("vocalEnd", 0.01, 360),
+        ("sound_tempo", 1, 300),
+        ("audio_weight", 0, 1),
+        ("style_weight", 0, 1),
+        ("weirdness_constraint", 0, 1),
+        ("variety", 0, 4),
+    ):
+        value = params.get(key)
+        if value is not None and not minimum <= value <= maximum:
+            raise HTTPException(
+                status_code=400,
+                detail=f"{key} must be between {minimum} and {maximum}",
+            )
+
+    if "model" in params and params["model"] not in {"V6", "V6_MINI", "V6_WILD"}:
+        raise HTTPException(status_code=400, detail="Unsupported KIE music model")
+    if "vocal_gender" in params and params["vocal_gender"] not in {"m", "f"}:
+        raise HTTPException(status_code=400, detail="vocal_gender must be m or f")
+    if "singer_skill_level" in params and params["singer_skill_level"] not in {
+        "beginner", "intermediate", "advanced", "professional",
+    }:
+        raise HTTPException(status_code=400, detail="Unsupported singer skill level")
+    if (
+        req.model == "ai-music-api/replace-section"
+        and params["infillEndS"] <= params["infillStartS"]
+    ):
+        raise HTTPException(status_code=400, detail="infillEndS must be after infillStartS")
+    if (
+        req.model == "ai-music-api/generate-persona"
+        and params["vocalEnd"] <= params["vocalStart"]
+    ):
+        raise HTTPException(status_code=400, detail="vocalEnd must be after vocalStart")
+    if req.model == "ai-music-api/generate-lyrics" and len(params["prompt"]) > 200:
+        raise HTTPException(status_code=400, detail="Lyrics prompt must be 200 characters or fewer")
+    if req.model == "ai-music-api/sounds" and len(params["prompt"]) > 500:
+        raise HTTPException(status_code=400, detail="Sound prompt must be 500 characters or fewer")
+
+    if req.model == "ai-music-api/separate-vocals":
+        separation_prices = {
+            "separate_vocal": 7.13,
+            "split_stem_advanced": 14.25,
+            "split_stem": 35.63,
+        }
+        if params["type"] not in separation_prices:
+            raise HTTPException(status_code=400, detail="Unsupported separation type")
+        if params["type"] == "split_stem_advanced" and not params.get("stem_name"):
+            raise HTTPException(status_code=400, detail="stem_name is required for advanced split")
+        charge = separation_prices[params["type"]]
+    else:
+        charge = schema["price"]
+        if params.get("max_mode") is True:
+            charge = 7.13 if req.model == "ai-music-api/replace-section" else 17.10
+
+    if req.model == "ai-music-api/generate":
+        custom_mode = params.get("custom_mode", False)
+        if custom_mode:
+            if not params.get("title") or not any(
+                params.get(field) for field in ("style", "lyrics", "negative_tags")
+            ):
+                raise HTTPException(
+                    status_code=400,
+                    detail="Custom mode needs a title and at least one of style, lyrics, or negative_tags",
+                )
+        elif not params.get("prompt"):
+            raise HTTPException(status_code=400, detail="Prompt is required")
+
+    charge = money(charge)
+    if charge > 0 and get_user_credits(email) < charge:
+        raise HTTPException(status_code=402, detail=f"Insufficient credits ({charge} required)")
+
+    input_data = {
+        key: value.strip() if isinstance(value, str) else value
+        for key, value in params.items()
+    }
+
+    try:
+        task_data = await run_kie_task(req.model, input_data)
+        media_urls = extract_kie_media_urls(task_data)
+        result = task_data.get("resultJson") or {}
+        if isinstance(result, str):
+            try:
+                result = json.loads(result)
+            except json.JSONDecodeError as exc:
+                raise HTTPException(status_code=502, detail="KIE returned invalid result data") from exc
+
+        audio_ids = []
+        if isinstance(result, dict):
+            for item in result.get("data", []) if isinstance(result.get("data"), list) else []:
+                if isinstance(item, dict) and item.get("id") is not None:
+                    audio_ids.append(str(item["id"]))
+
+        remaining = deduct_credits(email, charge) if charge > 0 else get_user_credits(email)
+        return {
+            "success": True,
+            "model": req.model,
+            "task_id": task_data.get("taskId"),
+            "audio_ids": audio_ids,
+            "media_urls": media_urls,
+            "audio_url": media_urls[0] if media_urls else None,
+            "result": result,
+            "charged_credits": charge,
+            "remaining_credits": remaining,
+        }
+    except HTTPException:
+        raise
+    except httpx.HTTPError as exc:
+        print(f"KIE music-tool HTTP error: {type(exc).__name__}: {exc}")
+        raise HTTPException(status_code=502, detail="KIE music request failed")
+
+
 @app.post("/generate-music")
 async def generate_music(
     req: MusicGenerateRequest,
@@ -2102,28 +2480,68 @@ async def generate_music(
     if req.model not in {"V6", "V6.1", "V6 Wild", "V6.1 Wild", "V6 Mini"}:
         raise HTTPException(status_code=400, detail="Unsupported music model")
 
-    charge = 8.55
+    if req.custom_mode:
+        if not req.title or not any((req.style, req.lyrics, req.negative_tags)):
+            raise HTTPException(
+                status_code=400,
+                detail="Custom mode needs a title and at least one of style, lyrics, or negative_tags",
+            )
+    elif not req.prompt.strip():
+        raise HTTPException(status_code=400, detail="Prompt is required")
+
+    charge = 8.55 * (2 if req.max_mode else 1)
     if get_user_credits(email) < charge:
         raise HTTPException(status_code=402, detail="Insufficient credits")
 
     try:
+        input_data = {
+            "custom_mode": req.custom_mode,
+            "instrumental": req.instrumental,
+            "model": req.model,
+        }
+        if req.max_mode:
+            input_data["max_mode"] = True
+        if req.custom_mode:
+            input_data.update({
+                "title": req.title,
+                "style": req.style,
+                "lyrics": req.lyrics,
+                "negative_tags": req.negative_tags,
+                "duration": req.duration,
+                "persona_id": req.persona_id,
+                "vocal_gender": req.vocal_gender,
+                "audio_weight": req.audio_weight,
+                "style_weight": req.style_weight,
+                "weirdness_constraint": req.weirdness_constraint,
+                "variety": req.variety,
+            })
+        else:
+            input_data["prompt"] = req.prompt.strip()
         task_data = await run_kie_task(
             "ai-music-api/generate",
-            {
-                "custom_mode": False,
-                "instrumental": req.instrumental,
-                "model": req.model,
-                "prompt": req.prompt.strip(),
-            },
+            {key: value for key, value in input_data.items() if value is not None},
         )
         media_urls = extract_kie_media_urls(task_data)
         if not media_urls:
             raise HTTPException(status_code=502, detail="KIE returned no audio URL")
 
+        result = task_data.get("resultJson") or {}
+        if isinstance(result, str):
+            try:
+                result = json.loads(result)
+            except json.JSONDecodeError as exc:
+                raise HTTPException(status_code=502, detail="KIE returned invalid result data") from exc
+        audio_ids = [
+            str(item["id"])
+            for item in result.get("data", [])
+            if isinstance(item, dict) and item.get("id") is not None
+        ] if isinstance(result, dict) and isinstance(result.get("data"), list) else []
         remaining = deduct_credits(email, charge)
         return {
             "success": True,
             "model": req.model,
+            "task_id": task_data.get("taskId"),
+            "audio_ids": audio_ids,
             "audio_url": media_urls[0],
             "audio_urls": media_urls,
             "charged_credits": charge,
@@ -2137,9 +2555,9 @@ async def generate_music(
 
 
 AUDIO_MODEL_PRICES = {
-    "bytedance/seed-audio-1-5-text-to-audio": 0.4275,
-    "bytedance/seed-audio-1-5-video-to-audio": 2.565,
-    "bytedance/seed-audio-1-5-video-dubbing": 1.71,
+    "bytedance/seed-audio-1-5-text-to-audio": 0.33,
+    "bytedance/seed-audio-1-5-video-to-audio": 1.93,
+    "bytedance/seed-audio-1-5-video-dubbing": 1.29,
 }
 
 
