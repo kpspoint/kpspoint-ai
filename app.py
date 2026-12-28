@@ -1089,11 +1089,11 @@ def get_upi_qr(
             detail="Minimum recharge amount is ₹100",
         )
 
-    credits = int(
-        money(
-            amount * RECHARGE_CREDITS_ADDED / RECHARGE_PRICE_INR
-        )
+   credits = int(
+    money(
+        amount * RECHARGE_CREDITS_ADDED / RECHARGE_PRICE_INR
     )
+)
 
     return {
         "success": True,
