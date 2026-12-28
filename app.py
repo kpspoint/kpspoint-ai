@@ -1083,14 +1083,17 @@ def get_upi_qr(
 
     amount = req.amount_inr
 
-    if amount < MIN_RECHARGE_INR:
-        raise HTTPException(
-            status_code=400,
-            detail="Minimum recharge amount is ₹100",
-        )
-    credits = money(
+   if amount < MIN_RECHARGE_INR:
+    raise HTTPException(
+        status_code=400,
+        detail="Minimum recharge amount is ₹100",
+    )
+
+credits = int(
+    money(
         amount * RECHARGE_CREDITS_ADDED / RECHARGE_PRICE_INR
     )
+)
 
     return {
         "success": True,
