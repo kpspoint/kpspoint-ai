@@ -3613,3 +3613,60 @@ def admin_send_notification(
         raise HTTPException(
             status_code=500, detail="Could not send notifications"
         )
+        # ==================================================
+# DEVICE ID VERIFICATION
+# ==================================================
+
+class DeviceVerifyRequest(EmailRequest):
+    device_id: str = Field(min_length=1, max_length=255)
+
+@app.post("/verify-device")
+def verify_user_device(
+    req: DeviceVerifyRequest,
+    auth_user=Depends(get_authenticated_user),
+):
+    """
+    Verifies if the user is logging in from the same device.
+    If the account has no device_id, it binds the current device_id to the account.
+    If the device_id mismatches, it blocks the login.
+    """
+    verified_email = verify_email(str(req.email), auth_user)
+    db = get_supabase()
+
+    try:
+        # Check current device_id in users table
+        result = db.table("users").select("device_id").eq("email", verified_email).limit(1).execute()
+        
+        if not result.data:
+            # If user row doesn't exist, create it with device_id
+            db.table("users").insert({
+                "email": verified_email,
+                "credits": 100.00,
+                "device_id": req.device_id
+            }).execute()
+            return {"success": True, "message": "Device registered successfully"}
+
+        user_data = result.data[0]
+        registered_device_id = user_data.get("device_id")
+
+        if not registered_device_id:
+            # If user exists but no device is bound yet, bind this device
+            db.table("users").update({"device_id": req.device_id}).eq("email", verified_email).execute()
+            return {"success": True, "message": "Device registered successfully"}
+            
+        if registered_device_id != req.device_id:
+            # If device ID mismatches, block login
+            raise HTTPException(
+                status_code=403, 
+                detail="This account is already logged in on another device. Multiple devices are not allowed."
+            )
+
+        return {"success": True, "message": "Device verified"}
+
+    except HTTPException:
+        raise
+    except Exception as exc:
+        print(f"Device verification error: {type(exc).__name__}: {exc}")
+        raise HTTPException(
+            status_code=500, detail="Could not verify device"
+        )
