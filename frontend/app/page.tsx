@@ -900,7 +900,7 @@ export default function Home() {
       video: "ವೀಡಿಯೊ ಸ್ಟುಡಿಯೋ",
       music: "ಸಂಗೀತ ಸ್ಟುಡಿಯೋ",
       modelsRates: "ಮಾದರಿಗಳು ಮತ್ತು ದರಗಳು",
-      history: "ಚಾಟ್ ಇತಿಹಾಸ",
+      history: "ಚಾಟ್ history",
       newChat: "ಹೊಸ ಚಾಟ್",
       dashboard: "ಡ್ಯಾಶ್‌ಬೋರ್ಡ್",
       logout: "ಲಾಗ್ ಔಟ್",
@@ -1445,7 +1445,7 @@ export default function Home() {
       inputRate: "ఇన్‌పుట్",
       outputRate: "అవుట్‌పుట్",
       tokens: "టోకెన్లు",
-      defaultModelRate: "ఇన్‌పుట్ ₹0.10 / 1K టోకెన్లు • అవుట్‌పుట్ ₹0.60 / 1K టోకెన్లు",
+      defaultModelRate: "ఇన్‌ಪುట్ ₹0.10 / 1K టోకెన్లు • అవుట్‌పుట్ ₹0.60 / 1K టోకెన్లు",
       rateDisclaimer: "ప్రొవైడర్ ధరలు మారవచ్చు; కస్టమర్‌కు ఛార్జీ చేసే ముందు తనిఖీ చేయండి.",
     },
   };
@@ -1911,13 +1911,22 @@ export default function Home() {
     setSidebarOpen(false);
   };
 
-  // --- MEDIA UPLOAD HANDLER ---
+  // --- MEDIA UPLOAD HANDLER WITH 20MB LIMIT ---
   const handleMediaUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
     if (!file || !uploadTarget) return;
 
     if (!user?.email) {
       openLoginModal();
+      return;
+    }
+
+    // CHECK FILE SIZE (MAX 20 MB)
+    const MAX_FILE_SIZE = 20 * 1024 * 1024; // 20 MB
+    if (file.size > MAX_FILE_SIZE) {
+      setError("File is too large. Please upload a file smaller than 20MB.");
+      setUploadTarget(null);
+      if (mediaUploadRef.current) mediaUploadRef.current.value = "";
       return;
     }
 
@@ -3322,7 +3331,7 @@ export default function Home() {
                             }}
                             disabled={uploadingMedia}
                             className={`flex items-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold text-white transition ${ui.accentBtn}`}
-                            title="Upload Image"
+                            title="Upload Image (Max 20MB)"
                           >
                             {uploadingMedia && uploadTarget === "imageRef" ? (
                               <Loader2 size={16} className="animate-spin" />
@@ -3516,7 +3525,7 @@ export default function Home() {
                   <p className={`text-xs ${ui.muted}`}>
                     Reference images must be available at a public HTTPS URL. FLUX 1.1 Pro uses
                     prompt upsampling; Nano Banana 3 Segment and Kling webpage mode remain rate-only
-                    because their generation schemas were not provided.
+                    because their generation schemas were not provided. Max upload size is 20MB.
                   </p>
 
                   {generatedImages.length > 0 && (
@@ -3798,6 +3807,7 @@ export default function Home() {
                         }}
                         disabled={uploadingMedia}
                         className={`flex items-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold text-white ${ui.accentBtn}`}
+                        title="Upload Video (Max 20MB)"
                       >
                         {uploadingMedia && uploadTarget === "videoRef" ? (
                           <Loader2 size={16} className="animate-spin" />
@@ -3833,6 +3843,7 @@ export default function Home() {
                           }}
                           disabled={uploadingMedia}
                           className={`flex items-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold text-white ${ui.accentBtn}`}
+                          title="Upload Image (Max 20MB)"
                         >
                           {uploadingMedia && uploadTarget === "videoImageRef" ? (
                             <Loader2 size={16} className="animate-spin" />
@@ -3889,6 +3900,7 @@ export default function Home() {
                         }}
                         disabled={uploadingMedia}
                         className={`flex items-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold text-white ${ui.accentBtn}`}
+                        title="Upload End Image (Max 20MB)"
                       >
                         {uploadingMedia && uploadTarget === "videoEndImageRef" ? (
                           <Loader2 size={16} className="animate-spin" />
@@ -3916,6 +3928,7 @@ export default function Home() {
                         }}
                         disabled={uploadingMedia}
                         className={`flex items-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold text-white ${ui.accentBtn}`}
+                        title="Upload Audio (Max 20MB)"
                       >
                         {uploadingMedia && uploadTarget === "videoAudioRef" ? (
                           <Loader2 size={16} className="animate-spin" />
