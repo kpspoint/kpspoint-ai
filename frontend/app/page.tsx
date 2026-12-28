@@ -1803,9 +1803,7 @@ export default function Home() {
       });
       if (verifyError) throw verifyError;
 
-      // --- DEVICE BINDING LOGIC / PREPARATION ---
-      // (This fetch will only work when you update your FastAPI code to accept /verify-device endpoint)
-      /*
+           // --- DEVICE BINDING LOGIC / PREPARATION ---
       if (data.session && data.user) {
         const deviceCheck = await fetch(`${API_URL}/verify-device`, {
            method: "POST",
@@ -1813,11 +1811,11 @@ export default function Home() {
            body: JSON.stringify({ email: data.user.email, device_id: deviceId })
         });
         if (!deviceCheck.ok) {
+           const errData = await deviceCheck.json();
            await supabase.auth.signOut();
-           throw new Error("This account is already logged in on another device.");
+           throw new Error(errData.detail || "This account is already logged in on another device.");
         }
       }
-      */
 
       setShowLoginModal(false);
       setOtpSent(false);
