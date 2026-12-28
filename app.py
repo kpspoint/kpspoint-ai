@@ -3518,6 +3518,7 @@ async def generate_video_studio(
 
     # Check balance before starting the provider job.
     if get_user_credits(verified_email) < charge:
-        raise HTTPException(
-            status_code=402,
-            detail=f"Insuf
+      raise HTTPException(
+    status_code=402,
+    detail=f"Insufficient credits (required: {required_credits}, available: {current_credits})",
+)
