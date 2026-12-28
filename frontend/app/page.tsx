@@ -40,6 +40,15 @@ import { supabase } from "@/lib/supabase";
 
 const API_URL = "https://api.kpspoint.com";
 
+function getBrowserCookie(name: string): string | null {
+  const prefix = `${name}=`;
+  const cookie = document.cookie
+    .split(";")
+    .map((part) => part.trim())
+    .find((part) => part.startsWith(prefix));
+  return cookie ? cookie.slice(prefix.length) : null;
+}
+
 type ThemeMode =
   | "aurora"
   | "dark"
@@ -1866,6 +1875,8 @@ export default function Home() {
         throw new Error("Your login session has expired.");
       }
 
+      const metaMarketingConsent =
+        localStorage.getItem("kpspoint_meta_pixel_consent") === "granted";
       const response = await fetch(`${API_URL}/submit-upi-utr`, {
         method: "POST",
         headers: {
@@ -1876,6 +1887,9 @@ export default function Home() {
           email: user.email,
           utr: cleanUtr,
           amount_inr: rechargeAmount,
+          meta_marketing_consent: metaMarketingConsent,
+          meta_fbp: metaMarketingConsent ? getBrowserCookie("_fbp") : null,
+          meta_fbc: metaMarketingConsent ? getBrowserCookie("_fbc") : null,
         }),
       });
 
