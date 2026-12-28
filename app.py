@@ -1,3 +1,4 @@
+
 import asyncio
 import base64
 import hashlib
@@ -1103,7 +1104,7 @@ def get_upi_qr(
     }
 
 
-    def send_approved_upi_purchase_event(db, transaction: dict, utr: str) -> dict:
+def send_approved_upi_purchase_event(db, transaction: dict, utr: str) -> dict:
     event_id = transaction.get("meta_purchase_event_id") or (
         "kpspoint_upi_"
         + hashlib.sha256(utr.encode("utf-8")).hexdigest()
@@ -1221,17 +1222,17 @@ def get_upi_qr(
     return save_result("sent")
 
 
-        @app.post("/submit-upi-utr")
-    def submit_upi_utr(
-       req: UtrSubmitRequest,
-       background_tasks: BackgroundTasks,
-       auth_user=Depends(get_authenticated_user),
-     ):
-       verified_email = verify_email(str(req.email), auth_user)
-       clean_utr = req.utr.strip().upper()
-       db = get_supabase()
+@app.post("/submit-upi-utr")
+def submit_upi_utr(
+    req: UtrSubmitRequest,
+    background_tasks: BackgroundTasks,
+    auth_user=Depends(get_authenticated_user),
+):
+    verified_email = verify_email(str(req.email), auth_user)
+    clean_utr = req.utr.strip().upper()
+    db = get_supabase()
 
-       existing = (
+    existing = (
         db.table("upi_transactions")
         .select("id,status")
         .eq("utr", clean_utr)
@@ -1268,20 +1269,20 @@ def get_upi_qr(
     return {"success": True, "status": "pending", "utr": clean_utr}
 
 
-       @app.post("/admin/approve-upi")
-    def approve_upi_utr(
-       req: ApproveUtrRequest,
-       background_tasks: BackgroundTasks,
-       auth_user=Depends(get_authenticated_user),
-  ):
-       admin_email = (auth_user.email or "").strip().lower()
+@app.post("/admin/approve-upi")
+def approve_upi_utr(
+    req: ApproveUtrRequest,
+    background_tasks: BackgroundTasks,
+    auth_user=Depends(get_authenticated_user),
+):
+    admin_email = (auth_user.email or "").strip().lower()
     if not is_admin_email(admin_email):
         raise HTTPException(status_code=403, detail="Admin access required")
 
-       clean_utr = req.utr.strip().upper()
-       db = get_supabase()
+    clean_utr = req.utr.strip().upper()
+    db = get_supabase()
 
-       tx_res = (
+    tx_res = (
         db.table("upi_transactions")
         .select("*")
         .eq("utr", clean_utr)
@@ -1349,18 +1350,18 @@ def get_upi_qr(
     }
 
 
-      # ==================================================
-      # CONVERSATIONS & MEMORY
-      # ==================================================
+# ==================================================
+# CONVERSATIONS & MEMORY
+# ==================================================
 
 
-       @app.get("/conversations")
-    def list_conversations(
-       email: EmailStr,
-       auth_user=Depends(get_authenticated_user),
-    ):
-       verified_email = verify_email(str(email), auth_user)
-       db = get_supabase()
+@app.get("/conversations")
+def list_conversations(
+    email: EmailStr,
+    auth_user=Depends(get_authenticated_user),
+):
+    verified_email = verify_email(str(email), auth_user)
+    db = get_supabase()
     try:
         result = (
             db.table("chat_conversations")
@@ -1371,15 +1372,15 @@ def get_upi_qr(
             .execute()
         )
         return {"success": True, "conversations": result.data or []}
-     except Exception as exc:
+    except Exception as exc:
         db_error("Chat history error", exc)
 
 
-        @app.post("/conversations")
-    def create_conversation(
-        req: ConversationCreateRequest,
-        auth_user=Depends(get_authenticated_user),
-    ):
+@app.post("/conversations")
+def create_conversation(
+    req: ConversationCreateRequest,
+    auth_user=Depends(get_authenticated_user),
+):
     verified_email = verify_email(str(req.email), auth_user)
 
     db = get_supabase()
@@ -1410,14 +1411,14 @@ def get_upi_qr(
     except Exception as exc:
         db_error("Create conversation error", exc)
 
-         @app.get("/conversations/{conversation_id}/messages")
-    def get_conversation_messages(
-         conversation_id: str,
-         email: EmailStr,
-         auth_user=Depends(get_authenticated_user),
-    ):
-         verified_email = verify_email(str(email), auth_user)
-         db = get_supabase()
+@app.get("/conversations/{conversation_id}/messages")
+def get_conversation_messages(
+    conversation_id: str,
+    email: EmailStr,
+    auth_user=Depends(get_authenticated_user),
+):
+    verified_email = verify_email(str(email), auth_user)
+    db = get_supabase()
     try:
         owner = (
             db.table("chat_conversations")
@@ -1427,7 +1428,7 @@ def get_upi_qr(
             .limit(1)
             .execute()
         )
-    if not owner.data:
+        if not owner.data:
             raise HTTPException(status_code=404, detail="Conversation not found")
 
         result = (
@@ -1438,29 +1439,29 @@ def get_upi_qr(
             .order("created_at")
             .execute()
         )
-    return {"success": True, "messages": result.data or []}
+        return {"success": True, "messages": result.data or []}
     except HTTPException:
-    raise
+        raise
     except Exception as exc:
         db_error("Messages error", exc)
 
 
-         @app.get("/memory")
-   def get_user_memory(
-         email: EmailStr,
-         auth_user=Depends(get_authenticated_user),
-    ):
-         verified_email = verify_email(str(email), auth_user)
-         db = get_supabase()
+@app.get("/memory")
+def get_user_memory(
+    email: EmailStr,
+    auth_user=Depends(get_authenticated_user),
+):
+    verified_email = verify_email(str(email), auth_user)
+    db = get_supabase()
     try:
-         result = (
+        result = (
             db.table("user_memories")
             .select("memory_text,updated_at")
             .eq("user_email", verified_email)
             .limit(1)
             .execute()
-           )
-            memory = (
+        )
+        memory = (
             result.data[0]
             if result.data
             else {"memory_text": "", "updated_at": None}
@@ -1470,14 +1471,14 @@ def get_upi_qr(
         db_error("Memory read error", exc)
 
 
-        @app.put("/memory")
+@app.put("/memory")
 def update_user_memory(
-       req: MemoryUpdateRequest,
-       auth_user=Depends(get_authenticated_user),
-    ):
-       verified_email = verify_email(str(req.email), auth_user)
-       db = get_supabase()
- try:
+    req: MemoryUpdateRequest,
+    auth_user=Depends(get_authenticated_user),
+):
+    verified_email = verify_email(str(req.email), auth_user)
+    db = get_supabase()
+    try:
         get_user_credits(verified_email)
         result = (
             db.table("user_memories")
@@ -3519,241 +3520,4 @@ async def generate_video_studio(
     if get_user_credits(verified_email) < charge:
         raise HTTPException(
             status_code=402,
-            detail=f"Insufficient credits. Required: {charge}",
-        )
-
-    try:
-        async with httpx.AsyncClient(timeout=60) as client:
-
-            if config["provider"] == "kie":
-                video_url = await generate_video_kie(
-                    client, req, resolution
-                )
-            elif config["provider"] == "fal":
-                video_url = await generate_video_fal(
-                    client, req, resolution
-                )
-            else:
-                video_url = await generate_video_replicate(req)
-
-        # Deduct only after the provider confirms success and returns a URL.
-        remaining = deduct_credits(
-            verified_email,
-            charge,
-        )
-
-        return {
-            "success": True,
-            "provider": config["provider"],
-            "model": req.model,
-            "video_url": video_url,
-            "duration": req.duration,
-            "resolution": resolution,
-            "aspect_ratio": req.aspect_ratio,
-            "charged_credits": charge,
-            "remaining_credits": remaining,
-        }
-
-    except HTTPException:
-        raise
-
-    except httpx.HTTPStatusError as exc:
-        print(
-            f"Video provider HTTP error: {exc.response.status_code} "
-            f"{exc.response.text[:1000]}"
-        )
-        raise HTTPException(
-            status_code=502,
-            detail="Video provider request failed. No credits were deducted.",
-        )
-
-    except Exception as exc:
-        print(
-            f"Video Studio error: {type(exc).__name__}: {exc}"
-        )
-        raise HTTPException(
-            status_code=502,
-            detail="Video generation failed. No credits were deducted.",
-        )
-
-
-
-# ==================================================
-# VIDEO GENERATION - REPLICATE
-# ==================================================
-
-
-@app.post("/generate-video")
-def generate_video(
-    req: VideoGenerateRequest,
-    auth_user=Depends(get_authenticated_user),
-):
-    verified_email = verify_email(str(req.email), auth_user)
-
-    if not REPLICATE_API_TOKEN:
-        raise HTTPException(
-            status_code=500, detail="REPLICATE_API_TOKEN is missing"
-        )
-
-    if get_user_credits(verified_email) < 5:
-        raise HTTPException(
-            status_code=402, detail="Insufficient credits (5 required)"
-        )
-
-    try:
-        output = replicate.run(
-            "anotherjesse/zeroscope-v2-xl:9f747673945c62801b13b84701c783929c0ee784e4748ec062204894dda1a351",
-            input={"prompt": req.prompt},
-        )
-        video_url = extract_media_url(output)
-        remaining = deduct_credits(verified_email, 5)
-        return {
-            "success": True,
-            "video_url": video_url,
-            "remaining_credits": remaining,
-        }
-    except HTTPException:
-        raise
-    except Exception as exc:
-        print(f"Replicate video error: {type(exc).__name__}: {exc}")
-        raise HTTPException(
-            status_code=502, detail="Video generation failed. Check backend logs."
-        )
-
-
-# ==================================================
-# USER NOTIFICATIONS
-# ==================================================
-
-
-@app.get("/notifications")
-def get_notifications(auth_user=Depends(get_authenticated_user)):
-    email = (auth_user.email or "").strip().lower()
-    db = get_supabase()
-
-    try:
-        result = (
-            db.table("notifications")
-            .select("*")
-            .eq("user_email", email)
-            .order("created_at", desc=True)
-            .limit(50)
-            .execute()
-        )
-        notifications = result.data or []
-        unread_count = sum(
-            1 for item in notifications if not item.get("is_read", False)
-        )
-        return {
-            "success": True,
-            "notifications": notifications,
-            "unread_count": unread_count,
-        }
-    except Exception as exc:
-        print(f"Get notifications error: {type(exc).__name__}: {exc}")
-        raise HTTPException(
-            status_code=500, detail="Could not load notifications"
-        )
-
-
-@app.put("/notifications/{notification_id}/read")
-def mark_notification_read(
-    notification_id: str,
-    auth_user=Depends(get_authenticated_user),
-):
-    email = (auth_user.email or "").strip().lower()
-    db = get_supabase()
-
-    try:
-        result = (
-            db.table("notifications")
-            .update({"is_read": True})
-            .eq("id", notification_id)
-            .eq("user_email", email)
-            .execute()
-        )
-        if not result.data:
-            raise HTTPException(status_code=404, detail="Notification not found")
-        return {"success": True}
-    except HTTPException:
-        raise
-    except Exception as exc:
-        print(f"Mark notification error: {type(exc).__name__}: {exc}")
-        raise HTTPException(
-            status_code=500, detail="Could not update notification"
-        )
-
-
-# ==================================================
-# ADMIN - SEND NOTIFICATIONS
-# ==================================================
-
-
-@app.post("/admin/notifications")
-def admin_send_notification(
-    req: AdminNotificationRequest,
-    background_tasks: BackgroundTasks,
-    auth_user=Depends(get_authenticated_user),
-):
-    admin_email = (auth_user.email or "").strip().lower()
-
-    if not is_admin_email(admin_email):
-        raise HTTPException(status_code=403, detail="Admin access required")
-
-    db = get_supabase()
-
-    try:
-        if req.user_email:
-            recipients = [req.user_email.strip().lower()]
-        else:
-            users_result = db.table("users").select("email").execute()
-            recipients = list(
-                {
-                    item["email"].strip().lower()
-                    for item in (users_result.data or [])
-                    if item.get("email")
-                }
-            )
-
-        if not recipients:
-            raise HTTPException(status_code=404, detail="No users found")
-
-        notification_rows = [
-            {
-                "user_email": recipient,
-                "title": req.title,
-                "message": req.message,
-                "type": req.type,
-                "is_read": False,
-            }
-            for recipient in recipients
-        ]
-
-        result = db.table("notifications").insert(notification_rows).execute()
-        if not result.data:
-            raise HTTPException(
-                status_code=500,
-                detail="Notifications were not saved in database",
-            )
-
-        if req.send_email:
-            for recipient in recipients:
-                background_tasks.add_task(
-                    send_notification_email,
-                    recipient,
-                    req.title,
-                    req.message,
-                )
-
-        return {
-            "success": True,
-            "recipient_count": len(recipients),
-            "notifications_created": len(result.data),
-        }
-    except HTTPException:
-        raise
-    except Exception as exc:
-        print(f"Admin notification error: {type(exc).__name__}: {exc}")
-        raise HTTPException(
-            status_code=500, detail="Could not send notifications"
-        )
+            detail=f"Insuf
