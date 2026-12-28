@@ -1103,7 +1103,7 @@ def get_upi_qr(
     }
 
 
-def send_approved_upi_purchase_event(db, transaction: dict, utr: str) -> dict:
+    def send_approved_upi_purchase_event(db, transaction: dict, utr: str) -> dict:
     event_id = transaction.get("meta_purchase_event_id") or (
         "kpspoint_upi_"
         + hashlib.sha256(utr.encode("utf-8")).hexdigest()
@@ -1221,17 +1221,17 @@ def send_approved_upi_purchase_event(db, transaction: dict, utr: str) -> dict:
     return save_result("sent")
 
 
-@app.post("/submit-upi-utr")
-def submit_upi_utr(
-    req: UtrSubmitRequest,
-    background_tasks: BackgroundTasks,
-    auth_user=Depends(get_authenticated_user),
-):
-    verified_email = verify_email(str(req.email), auth_user)
-    clean_utr = req.utr.strip().upper()
-    db = get_supabase()
+        @app.post("/submit-upi-utr")
+    def submit_upi_utr(
+       req: UtrSubmitRequest,
+       background_tasks: BackgroundTasks,
+       auth_user=Depends(get_authenticated_user),
+     ):
+       verified_email = verify_email(str(req.email), auth_user)
+       clean_utr = req.utr.strip().upper()
+       db = get_supabase()
 
-    existing = (
+       existing = (
         db.table("upi_transactions")
         .select("id,status")
         .eq("utr", clean_utr)
@@ -1268,20 +1268,20 @@ def submit_upi_utr(
     return {"success": True, "status": "pending", "utr": clean_utr}
 
 
-@app.post("/admin/approve-upi")
-def approve_upi_utr(
-    req: ApproveUtrRequest,
-    background_tasks: BackgroundTasks,
-    auth_user=Depends(get_authenticated_user),
-):
-    admin_email = (auth_user.email or "").strip().lower()
+       @app.post("/admin/approve-upi")
+    def approve_upi_utr(
+       req: ApproveUtrRequest,
+       background_tasks: BackgroundTasks,
+       auth_user=Depends(get_authenticated_user),
+  ):
+       admin_email = (auth_user.email or "").strip().lower()
     if not is_admin_email(admin_email):
         raise HTTPException(status_code=403, detail="Admin access required")
 
-    clean_utr = req.utr.strip().upper()
-    db = get_supabase()
+       clean_utr = req.utr.strip().upper()
+       db = get_supabase()
 
-    tx_res = (
+       tx_res = (
         db.table("upi_transactions")
         .select("*")
         .eq("utr", clean_utr)
@@ -1349,18 +1349,18 @@ def approve_upi_utr(
     }
 
 
-# ==================================================
-# CONVERSATIONS & MEMORY
-# ==================================================
+      # ==================================================
+      # CONVERSATIONS & MEMORY
+      # ==================================================
 
 
-@app.get("/conversations")
-def list_conversations(
-    email: EmailStr,
-    auth_user=Depends(get_authenticated_user),
-):
-    verified_email = verify_email(str(email), auth_user)
-    db = get_supabase()
+       @app.get("/conversations")
+    def list_conversations(
+       email: EmailStr,
+       auth_user=Depends(get_authenticated_user),
+    ):
+       verified_email = verify_email(str(email), auth_user)
+       db = get_supabase()
     try:
         result = (
             db.table("chat_conversations")
@@ -1371,15 +1371,15 @@ def list_conversations(
             .execute()
         )
         return {"success": True, "conversations": result.data or []}
-    except Exception as exc:
+     except Exception as exc:
         db_error("Chat history error", exc)
 
 
-@app.post("/conversations")
-def create_conversation(
-    req: ConversationCreateRequest,
-    auth_user=Depends(get_authenticated_user),
-):
+        @app.post("/conversations")
+    def create_conversation(
+        req: ConversationCreateRequest,
+        auth_user=Depends(get_authenticated_user),
+    ):
     verified_email = verify_email(str(req.email), auth_user)
 
     db = get_supabase()
@@ -1410,14 +1410,14 @@ def create_conversation(
     except Exception as exc:
         db_error("Create conversation error", exc)
 
-@app.get("/conversations/{conversation_id}/messages")
-def get_conversation_messages(
-    conversation_id: str,
-    email: EmailStr,
-    auth_user=Depends(get_authenticated_user),
-):
-    verified_email = verify_email(str(email), auth_user)
-    db = get_supabase()
+         @app.get("/conversations/{conversation_id}/messages")
+    def get_conversation_messages(
+         conversation_id: str,
+         email: EmailStr,
+         auth_user=Depends(get_authenticated_user),
+    ):
+         verified_email = verify_email(str(email), auth_user)
+         db = get_supabase()
     try:
         owner = (
             db.table("chat_conversations")
@@ -1427,7 +1427,7 @@ def get_conversation_messages(
             .limit(1)
             .execute()
         )
-        if not owner.data:
+    if not owner.data:
             raise HTTPException(status_code=404, detail="Conversation not found")
 
         result = (
@@ -1438,29 +1438,29 @@ def get_conversation_messages(
             .order("created_at")
             .execute()
         )
-        return {"success": True, "messages": result.data or []}
+    return {"success": True, "messages": result.data or []}
     except HTTPException:
-        raise
+    raise
     except Exception as exc:
         db_error("Messages error", exc)
 
 
-@app.get("/memory")
-def get_user_memory(
-    email: EmailStr,
-    auth_user=Depends(get_authenticated_user),
-):
-    verified_email = verify_email(str(email), auth_user)
-    db = get_supabase()
+         @app.get("/memory")
+   def get_user_memory(
+         email: EmailStr,
+         auth_user=Depends(get_authenticated_user),
+    ):
+         verified_email = verify_email(str(email), auth_user)
+         db = get_supabase()
     try:
-        result = (
+         result = (
             db.table("user_memories")
             .select("memory_text,updated_at")
             .eq("user_email", verified_email)
             .limit(1)
             .execute()
-        )
-        memory = (
+           )
+            memory = (
             result.data[0]
             if result.data
             else {"memory_text": "", "updated_at": None}
@@ -1470,14 +1470,14 @@ def get_user_memory(
         db_error("Memory read error", exc)
 
 
-@app.put("/memory")
+        @app.put("/memory")
 def update_user_memory(
-    req: MemoryUpdateRequest,
-    auth_user=Depends(get_authenticated_user),
-):
-    verified_email = verify_email(str(req.email), auth_user)
-    db = get_supabase()
-    try:
+       req: MemoryUpdateRequest,
+       auth_user=Depends(get_authenticated_user),
+    ):
+       verified_email = verify_email(str(req.email), auth_user)
+       db = get_supabase()
+ try:
         get_user_credits(verified_email)
         result = (
             db.table("user_memories")
