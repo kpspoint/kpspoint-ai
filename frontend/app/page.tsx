@@ -39,7 +39,7 @@ import { supabase } from "@/lib/supabase";
 
 const API_URL = "https://api.kpspoint.com";
 
-// Blocked fake / disposable email domains to prevent multi-account abuse
+// Blocked fake / disposable email domains
 const BLOCKED_EMAIL_DOMAINS = [
   "mailinator.com",
   "tempmail.com",
@@ -58,6 +58,7 @@ type ThemeMode =
   | "midnight-luxe"
   | "emerald-noir"
   | "rose-gold";
+
 type GeminiChatSelection = "default" | "gemini-3.8-flash" | "gemini-4-neon";
 
 type ChatMessage = {
@@ -96,61 +97,9 @@ type ModelRate = {
 const modelRateCatalog: ModelRate[] = [
   { category: "Image", name: "Nano Banana 3", modelId: "nano-banana-3", rate: "1K ₹3.80 • 2K ₹5.70 • 4K ₹8.55 • 8K ₹17.10 / image" },
   { category: "Image", name: "Nano Banana Pro", modelId: "nano-banana-pro", rate: "1K ₹12.83 • 2K ₹12.83 • 4K ₹17.10 / image" },
-  { category: "Image", name: "Nano Banana 3 Layer Decomposition", modelId: "nano-banana-3-layer-decomposition", rate: "1K ₹3.80 • 2K ₹5.70 • 4K ₹8.55 • 8K ₹17.10 / image" },
-  { category: "Image", name: "Nano Banana 3 Upscale", modelId: "nano-banana-3-upscale", rate: "1K ₹3.80 • 2K ₹5.70 • 4K ₹8.55 • 8K ₹17.10 / image" },
-  { category: "Image", name: "Nano Banana 3 Segment", modelId: "nano-banana-3-segment", rate: "1K ₹3.80 • 2K ₹5.70 • 4K ₹8.55 • 8K ₹17.10 / image" },
-  { category: "Image", name: "Kling Image 4.0", modelId: "kling-4-0/image", rate: "2K ₹10.74 • 4K ₹16.15 • 8K ₹26.89 / image • reference image approx ₹0.48 each" },
-  { category: "Image", name: "Kling Long Image", modelId: "kling-4-0/long-image", rate: "E-commerce product page generation: ₹40.38–₹147.25 by length/resolution • Webpage mode rate-only: ₹94.05 (1K), ₹102.13 (2K)" },
-  { category: "Image", name: "FLUX 1.1 Pro", modelId: "black-forest-labs/flux-1.1-pro", rate: "₹5.70/image • 5 ₹28.50 • 10 ₹57 • 25 ₹142.50 • 50 ₹285 • 100 ₹570" },
-  { category: "Video", name: "Seedance 2.6 Flash (fal.ai)", modelId: "bytedance/seedance-2.6/flash/text-to-video", rate: "720p ₹28.93/sec • 1080p ₹58.17/sec" },
-  { category: "Video", name: "Auto Subtitle", modelId: "fal-ai/workflow-utilities/auto-subtitle", rate: "₹0.071/sec • 1 minute approx ₹4.28" },
-  { category: "Video", name: "Seedance Reference-to-Video", modelId: "bytedance/seedance-2.6/reference-to-video", rate: "Image input: 720p ₹71.93/sec • 1080p ₹177.39/sec • 4K ₹287.71/sec" },
-  { category: "Video", name: "Kling 4.5 Preview (fal.ai)", modelId: "kling/v4.5-preview/text-to-video", rate: "480p draft ~₹9/sec • 1080p ~₹35/sec (rate notes vary by mode)" },
-  { category: "Video", name: "Kling 4.5 Preview Image-to-Video", modelId: "kling-4.5-preview/image-to-video", rate: "480p ₹8.42/sec • 1080p ₹31.50/sec • image required • 3–45 sec" },
-  { category: "Video", name: "Kling 4.5 Draft Conversion", modelId: "kling/v4.5-preview/draft-to-video", rate: "1080p conversion ₹41.99/sec; draft-generation fee is separate" },
-  { category: "Video", name: "LTX 2.5 Fast Image-to-Video", modelId: "ltx/2-5-fast-image-to-video", rate: "1080p ₹41.99/sec" },
-  { category: "Video", name: "LTX 2.5 Fast Audio-to-Video", modelId: "ltx/2-5-fast-audio-to-video", rate: "720p ₹10.26/sec • 1080p ₹14.82/sec • 1440p ₹21.66/sec" },
-  { category: "Video", name: "LTX 2.5 Pro Text-to-Video", modelId: "ltx/2-5-pro-text-to-video", rate: "720p ₹13.68/sec • 1080p ₹19.38/sec" },
-  { category: "Video", name: "LTX 2.5 Pro Image-to-Video", modelId: "ltx/2-5-pro-image-to-video", rate: "720p ₹13.68/sec • 1080p ₹19.38/sec" },
-  { category: "Video", name: "Meta Muse 2 Image-to-Video", modelId: "meta/muse-video-2/image-to-video", rate: "Approx ₹11.40/sec • 4 sec ₹45 • 30 sec ₹342" },
-  { category: "Video", name: "Meta Muse 2 Video-to-Video", modelId: "meta/muse-video-2/video-to-video", rate: "Supplied examples: ₹114–₹684 by input/output duration" },
-  { category: "Video", name: "Meta Muse 2 Continue Video", modelId: "meta/muse-video-2/continue-video", rate: "Supplied examples: ₹102.60–₹684 by input/output duration" },
-  { category: "Video", name: "WAN 2.1 Image-to-Video 720p", modelId: "wavespeedai/wan-2.1-i2v-720p", rate: "₹35.625/sec • output seconds × rate" },
-  { category: "Video", name: "WAN 2.1 Image-to-Video 480p", modelId: "wavespeedai/wan-2.1-i2v-480p", rate: "5-second generator: ₹64.13 • 4s ₹51.30 • 10s ₹128.25 • 15s ₹192.38 • 20s ₹256.50 • 30s ₹384.75" },
-  { category: "Video", name: "Kling 4.5 Image-to-Video (fal.ai)", modelId: "kling/v4.5-preview/image-to-video", rate: "480p Draft ₹9/sec • 1080p ₹35/sec • optional end frame" },
-  { category: "Audio", name: "Seed Audio Text-to-Audio", modelId: "bytedance/seed-audio-1-5-text-to-audio", rate: "₹19.80/min • 30 sec ₹9.90" },
-  { category: "Audio", name: "Seed Audio Video-to-Audio", modelId: "bytedance/seed-audio-1-5-video-to-audio", rate: "₹115.80/min • 30 sec ₹57.90" },
-  { category: "Audio", name: "Seed Audio Video Dubbing", modelId: "bytedance/seed-audio-1-5-video-dubbing", rate: "₹77.40/min • 30 sec ₹38.70" },
-  { category: "Audio", name: "Seed Audio Separation", modelId: "bytedance/seed-audio-1-5-audio-separation", rate: "₹6.42 per total output-track minute" },
-  { category: "Audio", name: "Gemini 3.8 Flash TTS", modelId: "google/gemini-3-8-flash-tts", rate: "Approx ₹1.80/min audio" },
-  { category: "Audio", name: "Gemini 3.8 Flash-Lite TTS", modelId: "google/gemini-3-8-flash-lite-tts", rate: "Approx ₹1.20/min audio" },
-  { category: "Audio", name: "Gemini Live Voice", modelId: "gemini-live-1", rate: "Audio ₹5/min • live audio + video ₹8/min" },
-  { category: "Music", name: "KIE Music API", modelId: "ai-music-api/generate", rate: "Normal ₹8.55 • Max mode ₹17.10 / request" },
-  { category: "Music", name: "KIE Generate Voice", modelId: "ai-music-api/generate-voice", rate: "₹8.55 / ₹17.10" },
-  { category: "Music", name: "KIE Create Voice", modelId: "ai-music-api/create-voice", rate: "Free / ₹0 per request" },
-  { category: "Music", name: "KIE Remove FX", modelId: "ai-music-api/remove-fx", rate: "₹8.55 normal • ₹17.10 max" },
-  { category: "Music", name: "KIE Speech", modelId: "ai-music-api/speech", rate: "₹8.55 / request" },
-  { category: "Music", name: "KIE Extend Music", modelId: "ai-music-api/extend", rate: "Normal ₹8.55 • Max ₹17.10 / request" },
-  { category: "Music", name: "KIE Sound Effects", modelId: "ai-music-api/sounds", rate: "₹1.78 / request" },
-  { category: "Music", name: "KIE Generate Persona", modelId: "ai-music-api/generate-persona", rate: "Free / ₹0" },
-  { category: "Music", name: "KIE Timestamped Lyrics", modelId: "ai-music-api/timeStamped-lyrics", rate: "₹0.36 / request" },
-  { category: "Music", name: "KIE Check Voice", modelId: "ai-music-api/check-voice", rate: "Free / ₹0" },
-  { category: "Music", name: "KIE Replace Section", modelId: "ai-music-api/replace-section", rate: "Normal ₹3.56 • Max ₹7.13 / request" },
-  { category: "Music", name: "KIE Cover Generate", modelId: "ai-music-api/cover-generate", rate: "Free / ₹0" },
-  { category: "Music", name: "KIE Generate Lyrics", modelId: "ai-music-api/generate-lyrics", rate: "₹1 / request" },
-  { category: "Music", name: "KIE Boost Music Style", modelId: "ai-music-api/boost-music-style", rate: "₹1 / request" },
-  { category: "Music", name: "KIE Add Vocals", modelId: "ai-music-api/add-vocals", rate: "Normal ₹8.55 • Max ₹17.10 / request" },
-  { category: "Music", name: "KIE Separate Vocals", modelId: "ai-music-api/separate-vocals", rate: "Vocal ₹7.13 • Advanced split ₹14.25 • Multi-stem ₹35.63" },
-  { category: "Music", name: "KIE Generate MIDI", modelId: "ai-music-api/generate-midi-from-audio", rate: "Free / ₹0" },
-  { category: "Music", name: "KIE Mashup", modelId: "ai-music-api/mashup", rate: "₹8.55 / ₹17.10" },
-  { category: "Music", name: "KIE Create Music Video", modelId: "ai-music-api/create-music-video", rate: "₹1.43 / request" },
-  { category: "Music", name: "KIE Upload & Extend Audio", modelId: "ai-music-api/upload-and-extend-audio", rate: "Normal ₹8.55 • Max ₹17.10 / request" },
-  { category: "Music", name: "KIE Upload & Cover Audio", modelId: "ai-music-api/upload-and-cover-audio", rate: "Normal ₹8.55 • Max ₹17.10 / request" },
-  { category: "Music", name: "KIE Add Instrumental", modelId: "ai-music-api/add-instrumental", rate: "Normal ₹8.55 • Max ₹17.10 / request" },
-  { category: "Music", name: "KIE Convert to WAV", modelId: "ai-music-api/convert-to-wav-format", rate: "₹1 / request" },
   { category: "AI", name: "Gemini 3.5 Flash-Lite", modelId: "gemini-3.5-flash-lite", rate: "Input ₹0.10 / 1K tokens • output ₹0.60 / 1K tokens" },
   { category: "AI", name: "Gemini 3.8 Flash", modelId: "gemini-3.8-flash", rate: "Input ₹0.50 / 1K tokens • output ₹1.50 / 1K tokens" },
-  { category: "AI", name: "Gemini 4 Neon", modelId: "gemini-4-neon", rate: "Input ₹5 / 1K tokens • output ₹5 / 1K tokens • paid tier required" },
+  { category: "AI", name: "Gemini 4 Neon", modelId: "gemini-4-neon", rate: "Input ₹5 / 1K tokens • output ₹5 / 1K tokens" },
 ];
 
 const geminiChatOptions: { id: GeminiChatSelection; label: string }[] = [
@@ -163,140 +112,7 @@ const musicToolOptions = [
   { id: "ai-music-api/generate", label: "KIE — Generate Music", available: true },
   { id: "ai-music-api/remove-fx", label: "KIE — Remove FX", available: true },
   { id: "ai-music-api/speech", label: "KIE — Speech", available: true },
-  { id: "ai-music-api/extend", label: "KIE — Extend Music", available: true },
-  { id: "ai-music-api/sounds", label: "KIE — Sound Effects", available: true },
-  { id: "ai-music-api/generate-persona", label: "KIE — Generate Persona", available: true },
-  { id: "ai-music-api/timeStamped-lyrics", label: "KIE — Timestamped Lyrics", available: true },
-  { id: "ai-music-api/check-voice", label: "KIE — Check Voice", available: true },
-  { id: "ai-music-api/replace-section", label: "KIE — Replace Section", available: true },
-  { id: "ai-music-api/cover-generate", label: "KIE — Cover Generate", available: true },
-  { id: "ai-music-api/generate-lyrics", label: "KIE — Generate Lyrics", available: true },
-  { id: "ai-music-api/boost-music-style", label: "KIE — Boost Music Style", available: true },
-  { id: "ai-music-api/add-vocals", label: "KIE — Add Vocals", available: true },
-  { id: "ai-music-api/separate-vocals", label: "KIE — Separate Vocals", available: true },
-  { id: "ai-music-api/generate-midi-from-audio", label: "KIE — Generate MIDI", available: true },
-  { id: "ai-music-api/create-music-video", label: "KIE — Create Music Video", available: true },
-  { id: "ai-music-api/upload-and-extend-audio", label: "KIE — Upload & Extend Audio", available: true },
-  { id: "ai-music-api/upload-and-cover-audio", label: "KIE — Upload & Cover Audio", available: true },
-  { id: "ai-music-api/add-instrumental", label: "KIE — Add Instrumental", available: true },
-  { id: "ai-music-api/convert-to-wav-format", label: "KIE — Convert to WAV", available: true },
-  { id: "ai-music-api/create-voice", label: "KIE — Create Voice", available: true },
-  { id: "bytedance/seed-audio-1-5-text-to-audio", label: "Seed Audio — Text to Audio", available: true },
-  { id: "bytedance/seed-audio-1-5-video-to-audio", label: "Seed Audio — Video to Audio", available: true },
-  { id: "bytedance/seed-audio-1-5-video-dubbing", label: "Seed Audio — Video Dubbing", available: true },
-  { id: "bytedance/seed-audio-1-5-audio-separation", label: "Seed Audio — Audio Separation", available: true },
 ];
-
-type MusicToolField = {
-  key: string;
-  label: string;
-  type?: "text" | "textarea" | "number" | "checkbox" | "select" | "url";
-  required?: boolean;
-  placeholder?: string;
-  options?: string[];
-};
-
-const musicToolFields: Record<string, MusicToolField[]> = {
-  "ai-music-api/generate": [
-    { key: "model", label: "Music model", type: "select", options: ["V6", "V6_MINI", "V6_WILD"] },
-    { key: "custom_mode", label: "Custom mode", type: "checkbox" },
-    { key: "max_mode", label: "Max mode (2× rate)", type: "checkbox" },
-    { key: "instrumental", label: "Instrumental", type: "checkbox" },
-    { key: "prompt", label: "Song description", type: "textarea", placeholder: "Describe the song" },
-    { key: "title", label: "Title", type: "text", placeholder: "Custom Mode: Title" },
-    { key: "style", label: "Style", type: "textarea", placeholder: "Music style" },
-    { key: "lyrics", label: "Lyrics", type: "textarea", placeholder: "Lyrics" },
-  ],
-};
-
-type ImageModelId =
-  | "nano-banana-3"
-  | "nano-banana-pro"
-  | "nano-banana-3-layer-decomposition"
-  | "nano-banana-3-upscale"
-  | "kling-4-0/image"
-  | "kling-4-0/long-image"
-  | "black-forest-labs/flux-1.1-pro";
-
-const imageModelOptions: { id: ImageModelId; label: string }[] = [
-  { id: "nano-banana-3", label: "Nano Banana 3" },
-  { id: "nano-banana-pro", label: "Nano Banana Pro" },
-  { id: "nano-banana-3-layer-decomposition", label: "Nano Banana 3 Layer Decomposition" },
-  { id: "nano-banana-3-upscale", label: "Nano Banana 3 Upscale" },
-  { id: "kling-4-0/image", label: "Kling Image 4.0" },
-  { id: "kling-4-0/long-image", label: "Kling Long Image — Product Page" },
-  { id: "black-forest-labs/flux-1.1-pro", label: "FLUX 1.1 Pro" },
-];
-
-const imageResolutionsByModel: Record<ImageModelId, string[]> = {
-  "nano-banana-3": ["1K", "2K", "4K", "8K"],
-  "nano-banana-pro": ["1K", "2K", "4K"],
-  "nano-banana-3-layer-decomposition": ["1K", "2K", "4K", "8K"],
-  "nano-banana-3-upscale": ["1K", "2K", "4K", "8K"],
-  "kling-4-0/image": ["2K", "4K", "8K"],
-  "kling-4-0/long-image": ["1K", "2K"],
-  "black-forest-labs/flux-1.1-pro": ["1K"],
-};
-
-const imageRatesByModel: Record<ImageModelId, Record<string, number>> = {
-  "nano-banana-3": { "1K": 3.8, "2K": 5.7, "4K": 8.55, "8K": 17.1 },
-  "nano-banana-pro": { "1K": 12.83, "2K": 12.83, "4K": 17.1 },
-  "nano-banana-3-layer-decomposition": { "1K": 3.8, "2K": 5.7, "4K": 8.55, "8K": 17.1 },
-  "nano-banana-3-upscale": { "1K": 3.8, "2K": 5.7, "4K": 8.55, "8K": 17.1 },
-  "kling-4-0/image": { "2K": 10.74, "4K": 16.15, "8K": 26.89 },
-  "kling-4-0/long-image": {},
-  "black-forest-labs/flux-1.1-pro": { "1K": 5.7 },
-};
-
-const klingLongImageRates = {
-  short: { "1K": 40.38, "2K": 48.45 },
-  medium: { "1K": 80.28, "2K": 94.05 },
-  long: { "1K": 133.95, "2K": 147.25 },
-};
-
-const estimateImageCharge = (
-  model: ImageModelId,
-  resolution: string,
-  imageCount: number,
-  hasReference: boolean,
-  longImageLength: keyof typeof klingLongImageRates
-) => {
-  const unitRate =
-    model === "kling-4-0/long-image"
-      ? resolution === "1K"
-        ? klingLongImageRates[longImageLength]["1K"]
-        : resolution === "2K"
-          ? klingLongImageRates[longImageLength]["2K"]
-          : 0
-      : imageRatesByModel[model][resolution] || 0;
-  const referenceCharge =
-    hasReference &&
-    (model === "kling-4-0/image" || model === "kling-4-0/long-image")
-      ? 0.48
-      : 0;
-  return unitRate * imageCount + referenceCharge;
-};
-
-const videoModelOptions: { id: string; label: string }[] = [
-  { id: "seedance-2-6-flash", label: "Seedance 2.6 Flash" },
-  { id: "bytedance/seedance-2.6/reference-to-video", label: "Seedance 2.6 Reference-to-Video (fal.ai)" },
-  { id: "pixverse-v7", label: "PixVerse V7" },
-  { id: "kling-4-5-preview", label: "Kling 4.5 Preview" },
-  { id: "muse-video-2", label: "Meta Muse Video 2" },
-  { id: "h3-max", label: "MiniMax H3 Max" },
-  { id: "ltx/2-5-fast-image-to-video", label: "LTX 2.5 Fast Image-to-Video" },
-];
-
-const getToolLabel = (name: string, t: any) => {
-  if (name === "AI Chat") return t.chat;
-  if (name === "Image Studio") return t.image;
-  if (name === "Video Studio") return t.video;
-  if (name === "Music Studio") return t.music;
-  if (name === "Models & Rates") return t.modelsRates;
-  if (name === "UPI Details") return "UPI Details";
-  if (name === "QR Code") return "QR Code";
-  return name;
-};
 
 const supportedLanguages = [
   "English", "Malayalam", "Tamil", "Hindi", "Arabic", "Urdu", "Kannada", "Telugu",
@@ -315,10 +131,8 @@ export default function Home() {
   const [prompt, setPrompt] = useState("");
   const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
   const [chatLoading, setChatLoading] = useState(false);
-  const [attachedFile, setAttachedFile] = useState<File | null>(null);
   const [conversations, setConversations] = useState<Conversation[]>([]);
   const [currentConversationId, setCurrentConversationId] = useState<string | null>(null);
-  const [historyLoading, setHistoryLoading] = useState(false);
 
   // Secure Login with Anti-Fake & Device Binding
   const [showLoginModal, setShowLoginModal] = useState(false);
@@ -328,7 +142,6 @@ export default function Home() {
   const [loginLoading, setLoginLoading] = useState(false);
   const [loginError, setLoginError] = useState("");
 
-  const fileInputRef = useRef<HTMLInputElement>(null);
   const chatInputRef = useRef<HTMLInputElement>(null);
   const chatEndRef = useRef<HTMLDivElement>(null);
 
@@ -369,7 +182,24 @@ export default function Home() {
 
   const t = translations[language] || translations.English;
 
-  const ui = {
+  // Complete UI Theme Mapping for all modes to fix TypeScript build error
+  const themeStyles: Record<ThemeMode, {
+    shell: string;
+    sidebar: string;
+    header: string;
+    surface: string;
+    card: string;
+    muted: string;
+    input: string;
+    dock: string;
+    accentBtn: string;
+    activeNav: string;
+    userBubble: string;
+    accentText: string;
+    accentTint: string;
+    glow: string;
+    glowAlt: string;
+  }> = {
     aurora: {
       shell: "bg-[#04060d] text-slate-100",
       sidebar: "border-cyan-500/20 bg-[#070b18]/98 shadow-2xl",
@@ -382,20 +212,99 @@ export default function Home() {
       accentBtn: "from-cyan-500 to-indigo-600 text-white shadow-lg",
       activeNav: "border-cyan-400/40 bg-cyan-500/20 text-cyan-200",
       userBubble: "bg-cyan-600 text-white",
+      accentText: "text-cyan-400",
+      accentTint: "bg-cyan-500/15",
+      glow: "bg-cyan-500/15",
+      glowAlt: "bg-indigo-500/15",
     },
-  }[theme] || {
-    shell: "bg-[#04060d] text-slate-100",
-    sidebar: "border-cyan-500/20 bg-[#070b18]/98",
-    header: "border-cyan-500/20 bg-[#060a16]/95",
-    surface: "border-white/15 bg-[#0f172a]/90",
-    card: "border-white/15 bg-[#0d1527]/95",
-    muted: "text-slate-400",
-    input: "border-white/15 bg-[#0f172a] text-white",
-    dock: "border-cyan-400/30 bg-[#0a1020]/95",
-    accentBtn: "from-cyan-500 to-indigo-600 text-white",
-    activeNav: "border-cyan-400/40 bg-cyan-500/20 text-cyan-200",
-    userBubble: "bg-cyan-600 text-white",
+    dark: {
+      shell: "bg-[#05070c] text-white",
+      sidebar: "border-white/10 bg-[#0a0e17]",
+      header: "border-white/10 bg-[#05070c]/95",
+      surface: "border-white/15 bg-[#101622]",
+      card: "border-white/15 bg-[#101622]",
+      muted: "text-slate-400",
+      input: "border-white/15 bg-[#101622] text-white",
+      dock: "border-white/15 bg-[#101622]",
+      accentBtn: "from-blue-600 to-indigo-600 text-white shadow-lg",
+      activeNav: "border-white/20 bg-white/10 text-white",
+      userBubble: "bg-blue-600 text-white",
+      accentText: "text-blue-400",
+      accentTint: "bg-blue-500/15",
+      glow: "bg-blue-500/15",
+      glowAlt: "bg-indigo-500/15",
+    },
+    light: {
+      shell: "bg-[#f1f5f9] text-slate-900",
+      sidebar: "border-slate-300 bg-white",
+      header: "border-slate-300 bg-white/95",
+      surface: "border-slate-300 bg-white text-slate-900",
+      card: "border-slate-300 bg-white shadow-xl text-slate-900",
+      muted: "text-slate-600",
+      input: "border-slate-300 bg-white text-slate-900",
+      dock: "border-slate-300 bg-white",
+      accentBtn: "from-blue-600 to-indigo-600 text-white shadow-md",
+      activeNav: "border-blue-300 bg-blue-100 text-blue-800 font-semibold",
+      userBubble: "bg-blue-600 text-white shadow-md",
+      accentText: "text-blue-700",
+      accentTint: "bg-blue-500/10",
+      glow: "bg-blue-500/10",
+      glowAlt: "bg-indigo-500/10",
+    },
+    "midnight-luxe": {
+      shell: "bg-[#070706] text-[#f6f0e5]",
+      sidebar: "border-amber-200/10 bg-[#0d0c0a]/95",
+      header: "border-amber-200/10 bg-[#0a0908]/92",
+      surface: "border-amber-100/10 bg-[#15120e]/90",
+      card: "border-amber-100/10 bg-[#100f0c]/95",
+      muted: "text-stone-400",
+      input: "border-amber-100/10 bg-[#15120e] text-[#f6f0e5]",
+      dock: "border-amber-200/15 bg-[#100e0b]/95",
+      accentBtn: "from-amber-400 to-yellow-700 text-white",
+      activeNav: "border-amber-200/20 bg-amber-400/10 text-amber-100",
+      userBubble: "bg-amber-600 text-white",
+      accentText: "text-amber-300",
+      accentTint: "bg-amber-400/10",
+      glow: "bg-amber-400/10",
+      glowAlt: "bg-orange-500/10",
+    },
+    "emerald-noir": {
+      shell: "bg-[#050d0b] text-[#e6f4ee]",
+      sidebar: "border-emerald-200/10 bg-[#07130f]/95",
+      header: "border-emerald-200/10 bg-[#07110e]/95",
+      surface: "border-emerald-100/10 bg-[#102019]/90",
+      card: "border-emerald-100/10 bg-[#0c1913]/95",
+      muted: "text-emerald-100/60",
+      input: "border-emerald-100/10 bg-[#102019] text-[#e6f4ee]",
+      dock: "border-emerald-200/15 bg-[#0c1913]/95",
+      accentBtn: "from-emerald-500 to-teal-700 text-white",
+      activeNav: "border-emerald-200/20 bg-emerald-400/10 text-emerald-100",
+      userBubble: "bg-emerald-600 text-white",
+      accentText: "text-emerald-300",
+      accentTint: "bg-emerald-400/10",
+      glow: "bg-emerald-500/10",
+      glowAlt: "bg-teal-500/10",
+    },
+    "rose-gold": {
+      shell: "bg-[#10090d] text-[#fff0f2]",
+      sidebar: "border-rose-200/10 bg-[#190d13]/95",
+      header: "border-rose-200/10 bg-[#140a10]/95",
+      surface: "border-rose-100/10 bg-[#24131b]/90",
+      card: "border-rose-100/10 bg-[#1b0f15]/95",
+      muted: "text-rose-100/60",
+      input: "border-rose-100/10 bg-[#24131b] text-[#fff0f2]",
+      dock: "border-rose-200/15 bg-[#1b0f15]/95",
+      accentBtn: "from-rose-500 to-pink-700 text-white",
+      activeNav: "border-rose-200/20 bg-rose-400/10 text-rose-100",
+      userBubble: "bg-rose-600 text-white",
+      accentText: "text-rose-300",
+      accentTint: "bg-rose-400/10",
+      glow: "bg-rose-500/10",
+      glowAlt: "bg-pink-500/10",
+    },
   };
+
+  const ui = themeStyles[theme] || themeStyles.aurora;
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data: { session } }) => {
@@ -600,12 +509,26 @@ export default function Home() {
         <div className="flex h-full flex-1 flex-col overflow-hidden">
           <header className={`flex h-20 flex-shrink-0 items-center justify-between border-b px-6 backdrop-blur-2xl shadow-xl ${ui.header}`}>
             <h1 className="text-xl font-extrabold tracking-tight sm:text-2xl">{activeTool}</h1>
-            {user && credits !== null && (
-              <div className={`flex items-center gap-2 rounded-full border px-4 py-2 text-xs font-bold ${ui.surface}`}>
-                <Coins size={16} className="text-amber-400" />
-                <span>{credits} Credits</span>
-              </div>
-            )}
+            <div className="flex items-center gap-3">
+              <select
+                value={theme}
+                onChange={(e) => setTheme(e.target.value as ThemeMode)}
+                className={`rounded-xl border px-3 py-2 text-xs font-semibold outline-none ${ui.surface}`}
+              >
+                <option value="aurora">Aurora Premium</option>
+                <option value="dark">Obsidian Dark</option>
+                <option value="light">Light Mode</option>
+                <option value="midnight-luxe">Midnight Luxe</option>
+                <option value="emerald-noir">Emerald Noir</option>
+                <option value="rose-gold">Rose Gold</option>
+              </select>
+              {user && credits !== null && (
+                <div className={`flex items-center gap-2 rounded-full border px-4 py-2 text-xs font-bold ${ui.surface}`}>
+                  <Coins size={16} className="text-amber-400" />
+                  <span>{credits} Credits</span>
+                </div>
+              )}
+            </div>
           </header>
 
           <div className="relative flex flex-1 flex-col justify-between overflow-y-auto p-6">
@@ -722,6 +645,7 @@ export default function Home() {
                   className="w-full rounded-2xl border border-white/15 bg-[#060a16] px-4 py-3.5 text-sm tracking-widest outline-none focus:border-cyan-400"
                 />
                 <button
+                  onChange={(e) => setLoginOtp(e.target.value)}
                   onClick={verifyLoginOtp}
                   disabled={loginLoading}
                   className={`mt-5 w-full rounded-2xl bg-gradient-to-r py-3.5 text-sm font-bold text-white ${ui.accentBtn}`}
