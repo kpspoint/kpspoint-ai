@@ -1082,8 +1082,7 @@ def get_upi_qr(
     email = verify_email(str(req.email), auth_user)
 
     amount = req.amount_inr
-
-   if amount < MIN_RECHARGE_INR:
+if amount < MIN_RECHARGE_INR:
     raise HTTPException(
         status_code=400,
         detail="Minimum recharge amount is ₹100",
