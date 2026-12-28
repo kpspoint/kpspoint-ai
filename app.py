@@ -1,11 +1,9 @@
 import asyncio
 import base64
-import hashlib
 from datetime import datetime, timezone
 from email.message import EmailMessage
 import io
 import json
-import logging
 import os
 import re
 import smtplib
@@ -55,13 +53,6 @@ KIE_API_KEY = os.getenv("KIE_API_KEY")
 FAL_KEY = os.getenv("FAL_KEY")
 SUPABASE_URL = os.getenv("SUPABASE_URL")
 SUPABASE_KEY = os.getenv("SUPABASE_KEY")
-META_PIXEL_ID = os.getenv("META_PIXEL_ID", "1494610486118073").strip()
-META_CAPI_ACCESS_TOKEN = os.getenv("META_CAPI_ACCESS_TOKEN")
-META_GRAPH_API_VERSION = os.getenv("META_GRAPH_API_VERSION", "v24.0").strip()
-META_CAPI_TEST_EVENT_CODE = os.getenv("META_CAPI_TEST_EVENT_CODE", "").strip()
-if not META_CAPI_TEST_EVENT_CODE:
-    META_CAPI_TEST_EVENT_CODE = None
-logger = logging.getLogger(__name__)
 
 UPI_ID = os.getenv("UPI_ID", "kalathingalpalliyali@federal")
 PAYEE_NAME = os.getenv("PAYEE_NAME", "ai.kpspoint")
@@ -185,12 +176,9 @@ ALLOWED_GEMINI_MODELS = {
 SUPPORTED_CHAT_LANGUAGES = {
     "Malayalam": "Malayalam",
     "English": "English",
-    "Tamil": "Tamil",
     "Hindi": "Hindi",
     "Arabic": "Arabic",
     "Urdu": "Urdu",
-    "Kannada": "Kannada",
-    "Telugu": "Telugu",
 }
 
 if REPLICATE_API_TOKEN:
@@ -227,27 +215,9 @@ class VideoStudioGenerateRequest(EmailRequest):
 
 
 class MusicGenerateRequest(EmailRequest):
-    prompt: str = Field(default="", max_length=5000)
+    prompt: str = Field(min_length=1, max_length=5000)
     instrumental: bool = False
     model: str = "V6"
-    custom_mode: bool = False
-    max_mode: bool = False
-    title: Optional[str] = Field(default=None, max_length=80)
-    style: Optional[str] = Field(default=None, max_length=1000)
-    lyrics: Optional[str] = Field(default=None, max_length=5000)
-    negative_tags: Optional[str] = Field(default=None, max_length=1000)
-    duration: Optional[int] = Field(default=None, ge=10, le=360)
-    persona_id: Optional[str] = None
-    vocal_gender: Optional[str] = None
-    audio_weight: Optional[float] = Field(default=None, ge=0, le=1)
-    style_weight: Optional[float] = Field(default=None, ge=0, le=1)
-    weirdness_constraint: Optional[float] = Field(default=None, ge=0, le=1)
-    variety: Optional[float] = Field(default=None, ge=0, le=4)
-
-
-class MusicToolRequest(EmailRequest):
-    model: str
-    parameters: dict = Field(default_factory=dict)
 
 
 class AudioGenerateRequest(EmailRequest):
@@ -283,9 +253,6 @@ class MemoryUpdateRequest(EmailRequest):
 class UtrSubmitRequest(EmailRequest):
     utr: str = Field(min_length=6, max_length=64)
     amount_inr: int = Field(ge=100)
-    meta_marketing_consent: bool = False
-    meta_fbp: Optional[str] = Field(default=None, max_length=255)
-    meta_fbc: Optional[str] = Field(default=None, max_length=255)
 
 
 
@@ -357,11 +324,10 @@ def verify_email(request_email: str, auth_user) -> str:
 
 from decimal import Decimal, ROUND_HALF_UP
 
-GEMINI_CHAT_MINIMUM_CHARGE = 0.01
+CHAT_CREDIT_PER_MESSAGE = 0.04
 GEMINI_CHAT_TOKEN_RATES_PER_MILLION = {
-    "gemini-3.5-flash-lite": {"input": 100.00, "output": 600.00},
-    "gemini-3.8-flash": {"input": 500.00, "output": 1500.00},
-    "gemini-4-neon": {"input": 5000.00, "output": 5000.00},
+    "gemini-3.8-flash": {"input": 285.00, "output": 1425.00},
+    "gemini-4-neon": {"input": 1000.00, "output": 3000.00},
 }
 GEMINI_CHAT_MAX_OUTPUT_TOKENS = 2048
 
@@ -378,10 +344,7 @@ def money(value) -> float:
 def calculate_gemini_chat_charge(model: str, usage_metadata) -> float:
     rates = GEMINI_CHAT_TOKEN_RATES_PER_MILLION.get(model)
     if not rates:
-        raise HTTPException(
-            status_code=500,
-            detail="Gemini chat pricing is not configured for this model.",
-        )
+        return CHAT_CREDIT_PER_MESSAGE
     if usage_metadata is None:
         raise HTTPException(
             status_code=502,
@@ -404,7 +367,7 @@ def calculate_gemini_chat_charge(model: str, usage_metadata) -> float:
         )
         / 1_000_000
     )
-    return max(GEMINI_CHAT_MINIMUM_CHARGE, charge)
+    return max(0.01, charge)
 
 
 def get_user_credits(email: str) -> float:
@@ -580,9 +543,7 @@ def detect_language_override(text: str, current_language: str) -> str:
     asks_to_switch = re.search(
         r"\b(in|to|into|speak|reply|answer|write|continue|switch|change|"
         r"parayu|parayuka|samsarikkoo|bolo|likho|jawab|baat|mein|me|"
-        r"il|aayi|ayi|sollu|sollunga|heli|heliri|cheppu|cheppandi|"
-        r"matladu|matladi)\b|പറ|മലയാള|ഇംഗ്ലീഷ്|हिन्दी|हिंदी|اردو|"
-        r"العربية|தமிழ்|ಕನ್ನಡ|తెలుగు",
+        r"il|aayi|ayi)\b|പറ|മലയാള|हिन्दी|हिंदी|اردو|العربية",
         lowered,
     )
     if not asks_to_switch:
@@ -590,35 +551,20 @@ def detect_language_override(text: str, current_language: str) -> str:
 
     if re.search(r"\b(malayalam|malayalathil|മലയാളം|മലയാളത്തിൽ)\b", lowered):
         return "Malayalam"
-    if re.search(r"\b(english|englishil|in english)\b|ഇംഗ്ലീഷ്", lowered):
+    if re.search(r"\b(english|englishil|in english)\b", lowered):
         return "English"
-    if re.search(r"\b(tamil|tamilil|tamil la)\b|தமிழ்", lowered):
-        return "Tamil"
     if re.search(r"\b(hindi|hindi mein|hindi me|हिन्दी|हिंदी)\b", lowered):
         return "Hindi"
     if re.search(r"\b(arabic|العربية)\b", lowered):
         return "Arabic"
     if re.search(r"\b(urdu|اردو)\b", lowered):
         return "Urdu"
-    if re.search(
-        r"\b(kannada|kannadadalli|kannada dalli)\b|ಕನ್ನಡ|ಕನ್ನಡದಲ್ಲಿ",
-        lowered,
-    ):
-        return "Kannada"
-    if re.search(r"\b(telugu|telugulo|telugu lo)\b|తెలుగు|తెలుగులో", lowered):
-        return "Telugu"
     return current_language
 
 
 def detect_script_language(text: str) -> Optional[str]:
     if re.search(r"[\u0D00-\u0D7F]", text):
         return "Malayalam"
-    if re.search(r"[\u0B80-\u0BFF]", text):
-        return "Tamil"
-    if re.search(r"[\u0C00-\u0C7F]", text):
-        return "Telugu"
-    if re.search(r"[\u0C80-\u0CFF]", text):
-        return "Kannada"
     if re.search(r"[\u0900-\u097F]", text):
         return "Hindi"
     if re.search(r"[\u0600-\u06FF]", text):
@@ -641,29 +587,11 @@ def detect_script_language(text: str) -> Optional[str]:
         "namaste", "kaise", "hain", "mera", "mujhe", "aap", "kya",
         "kyun", "kripya", "batao", "chahiye", "karna",
     }
-    tamil_tokens = {
-        "vanakkam", "naan", "enakku", "ungalukku", "enna", "eppadi",
-        "vendum", "sollunga", "tamilil", "irukku",
-    }
-    kannada_tokens = {
-        "namaskara", "nimage", "nanage", "hege", "yenu", "heli",
-        "beku", "kannadadalli", "ide",
-    }
-    telugu_tokens = {
-        "namaskaram", "meeru", "nenu", "naaku", "ela", "enti",
-        "cheppandi", "kavali", "telugulo",
-    }
     words = set(re.findall(r"[a-z]+", lowered))
     if len(words & malayalam_tokens) >= 2:
         return "Malayalam"
     if len(words & hindi_tokens) >= 2:
         return "Hindi"
-    if len(words & tamil_tokens) >= 2:
-        return "Tamil"
-    if len(words & kannada_tokens) >= 2:
-        return "Kannada"
-    if len(words & telugu_tokens) >= 2:
-        return "Telugu"
     return None
 
 
@@ -704,26 +632,10 @@ def build_sticky_language_instruction(language: str) -> str:
             "Switch language ONLY if the user explicitly asks to change it."
         )
 
-    native_scripts = {
-        "Tamil": "Tamil",
-        "Hindi": "Devanagari",
-        "Arabic": "Arabic",
-        "Urdu": "Urdu",
-        "Kannada": "Kannada",
-        "Telugu": "Telugu",
-    }
-    script_instruction = (
-        f" Use the native {native_scripts[target]} script; do not write "
-        "the language using English-letter transliteration."
-        if target in native_scripts
-        else ""
-    )
-
     return (
         "You are KPS POINT AI Assistant. "
         f"STRICT LANGUAGE LOCK: Reply ONLY in {target} for every single turn "
         "in this conversation and future conversations. "
-        f"{script_instruction} "
         "Never drift back to English just because the user types English "
         "words, numbers, code, or brand names. "
         "Switch language ONLY if the user explicitly asks to change the language."
@@ -928,34 +840,32 @@ def list_models():
             {"id": "google/gemini-3-8-flash-tts", "name": "Gemini Flash TTS", "category": "audio", "available": False},
             {"id": "google/gemini-3-8-flash-lite-tts", "name": "Gemini Flash-Lite TTS", "category": "audio", "available": False},
             {"id": "gemini-live-1", "name": "Gemini Live Voice", "category": "audio", "available": False},
-            {"id": "gemini-3.5-flash-lite", "name": "Gemini 3.5 Flash-Lite", "category": "ai", "available": True},
             {"id": "gemini-3.8-flash", "name": "Gemini 3.8 Flash", "category": "ai", "available": True},
             {"id": "gemini-4-neon", "name": "Gemini 4 Neon", "category": "ai", "available": True},
             {"id": "fal-ai/workflow-utilities/auto-subtitle", "name": "Auto Subtitle", "category": "video", "available": False},
             {"id": "ai-music-api/generate-voice", "name": "KIE Generate Voice", "category": "music", "available": False},
-            {"id": "ai-music-api/remove-fx", "name": "KIE Remove FX", "category": "music", "available": True},
-            {"id": "ai-music-api/speech", "name": "KIE Speech", "category": "music", "available": True},
-            {"id": "ai-music-api/extend", "name": "KIE Extend Music", "category": "music", "available": True},
-            {"id": "ai-music-api/sounds", "name": "KIE Sound Effects", "category": "music", "available": True},
-            {"id": "ai-music-api/generate-persona", "name": "KIE Generate Persona", "category": "music", "available": True},
-            {"id": "ai-music-api/timeStamped-lyrics", "name": "KIE Timestamped Lyrics", "category": "music", "available": True},
-            {"id": "ai-music-api/check-voice", "name": "KIE Check Voice", "category": "music", "available": True},
-            {"id": "ai-music-api/replace-section", "name": "KIE Replace Section", "category": "music", "available": True},
-            {"id": "ai-music-api/cover-generate", "name": "KIE Cover Generate", "category": "music", "available": True},
-            {"id": "ai-music-api/generate-lyrics", "name": "KIE Generate Lyrics", "category": "music", "available": True},
-            {"id": "ai-music-api/boost-music-style", "name": "KIE Boost Music Style", "category": "music", "available": True},
-            {"id": "ai-music-api/add-vocals", "name": "KIE Add Vocals", "category": "music", "available": True},
-            {"id": "ai-music-api/separate-vocals", "name": "KIE Separate Vocals", "category": "music", "available": True},
-            {"id": "ai-music-api/generate-midi-from-audio", "name": "KIE Generate MIDI", "category": "music", "available": True},
+            {"id": "ai-music-api/remove-fx", "name": "KIE Remove FX", "category": "music", "available": False},
+            {"id": "ai-music-api/speech", "name": "KIE Speech", "category": "music", "available": False},
+            {"id": "ai-music-api/extend", "name": "KIE Extend Music", "category": "music", "available": False},
+            {"id": "ai-music-api/sounds", "name": "KIE Sound Effects", "category": "music", "available": False},
+            {"id": "ai-music-api/generate-persona", "name": "KIE Generate Persona", "category": "music", "available": False},
+            {"id": "ai-music-api/timeStamped-lyrics", "name": "KIE Timestamped Lyrics", "category": "music", "available": False},
+            {"id": "ai-music-api/check-voice", "name": "KIE Check Voice", "category": "music", "available": False},
+            {"id": "ai-music-api/replace-section", "name": "KIE Replace Section", "category": "music", "available": False},
+            {"id": "ai-music-api/cover-generate", "name": "KIE Cover Generate", "category": "music", "available": False},
+            {"id": "ai-music-api/generate-lyrics", "name": "KIE Generate Lyrics", "category": "music", "available": False},
+            {"id": "ai-music-api/boost-music-style", "name": "KIE Boost Music Style", "category": "music", "available": False},
+            {"id": "ai-music-api/add-vocals", "name": "KIE Add Vocals", "category": "music", "available": False},
+            {"id": "ai-music-api/separate-vocals", "name": "KIE Separate Vocals", "category": "music", "available": False},
+            {"id": "ai-music-api/generate-midi-from-audio", "name": "KIE Generate MIDI", "category": "music", "available": False},
             {"id": "ai-music-api/mashup", "name": "KIE Mashup", "category": "music", "available": False},
-            {"id": "ai-music-api/create-music-video", "name": "KIE Create Music Video", "category": "music", "available": True},
-            {"id": "ai-music-api/upload-and-extend-audio", "name": "KIE Upload and Extend Audio", "category": "music", "available": True},
-            {"id": "ai-music-api/upload-and-cover-audio", "name": "KIE Upload and Cover Audio", "category": "music", "available": True},
-            {"id": "ai-music-api/add-instrumental", "name": "KIE Add Instrumental", "category": "music", "available": True},
-            {"id": "ai-music-api/convert-to-wav-format", "name": "KIE Convert to WAV", "category": "music", "available": True},
+            {"id": "ai-music-api/create-music-video", "name": "KIE Create Music Video", "category": "music", "available": False},
+            {"id": "ai-music-api/upload-and-extend-audio", "name": "KIE Upload and Extend Audio", "category": "music", "available": False},
+            {"id": "ai-music-api/upload-and-cover-audio", "name": "KIE Upload and Cover Audio", "category": "music", "available": False},
+            {"id": "ai-music-api/add-instrumental", "name": "KIE Add Instrumental", "category": "music", "available": False},
+            {"id": "ai-music-api/convert-to-wav-format", "name": "KIE Convert to WAV", "category": "music", "available": False},
             {"id": "ai-music-api/validation-phrase", "name": "KIE Validation Phrase", "category": "music", "available": False},
             {"id": "ai-music-api/regenerate-phrase", "name": "KIE Regenerate Phrase", "category": "music", "available": False},
-            {"id": "ai-music-api/create-voice", "name": "KIE Create Voice", "category": "music", "available": True},
         ],
     }
 
@@ -973,10 +883,10 @@ def list_pricing():
             {"category": "video", "model": "kling/v4.5-preview/image-to-video", "unit": "per_second", "generation_enabled": True, "rates": {"480p": 9.00, "1080p": 35.00}},
             {"category": "video", "model": "muse-video-2", "unit": "per_second", "rates": {"720p": 15.20}},
             {"category": "video", "model": "h3-max", "unit": "per_second", "rates": {"480P": 9.50, "768P": 15.20, "1080P": 30.40}},
-            {"category": "music", "model": "ai-music-api/generate", "unit": "per_request", "rates": {"V6": 8.55, "max": 17.10}},
-            {"category": "audio", "model": "bytedance/seed-audio-1-5-text-to-audio", "unit": "per_second", "rates": {"any": 0.33}},
-            {"category": "audio", "model": "bytedance/seed-audio-1-5-video-to-audio", "unit": "per_second", "rates": {"any": 1.93}},
-            {"category": "audio", "model": "bytedance/seed-audio-1-5-video-dubbing", "unit": "per_second", "rates": {"any": 1.29}},
+            {"category": "music", "model": "ai-music-api/generate", "unit": "per_request", "rates": {"V6": 8.55}},
+            {"category": "audio", "model": "bytedance/seed-audio-1-5-text-to-audio", "unit": "per_second", "rates": {"any": 0.4275}},
+            {"category": "audio", "model": "bytedance/seed-audio-1-5-video-to-audio", "unit": "per_second", "rates": {"any": 2.565}},
+            {"category": "audio", "model": "bytedance/seed-audio-1-5-video-dubbing", "unit": "per_second", "rates": {"any": 1.71}},
             {"category": "audio", "model": "bytedance/seed-audio-1-5-audio-separation", "unit": "per_minute_per_track", "rates": {"any": 6.42}},
             {"category": "image", "model": "nano-banana-pro", "unit": "per_image", "generation_enabled": True, "rates": {"1K": 12.83, "2K": 12.83, "4K": 17.10}},
             {"category": "image", "model": "nano-banana-3-layer-decomposition", "unit": "per_image", "generation_enabled": True, "rates": {"1K": 3.80, "2K": 5.70, "4K": 8.55, "8K": 17.10}},
@@ -1001,35 +911,32 @@ def list_pricing():
             {"category": "audio", "model": "google/gemini-3-8-flash-tts", "unit": "estimated_per_minute", "generation_enabled": False, "rates": {"audio_minute": 1.80}, "rate_note": "Approximate usage-token estimate; input tokens extra"},
             {"category": "audio", "model": "google/gemini-3-8-flash-lite-tts", "unit": "estimated_per_minute", "generation_enabled": False, "rates": {"audio_minute": 1.20}, "rate_note": "Approximate usage-token estimate; input tokens extra"},
             {"category": "audio", "model": "gemini-live-1", "unit": "per_minute", "generation_enabled": False, "rates": {"audio": 5.00, "audio_video": 8.00}},
-            {"category": "ai", "model": "gemini-3.5-flash-lite", "unit": "per_1k_tokens", "generation_enabled": True, "rates": {"input": 0.10, "output": 0.60}, "rate_note": "Token-based billing; ₹0.70 per 1,000 input + 1,000 output tokens."},
-            {"category": "ai", "model": "gemini-3.8-flash", "unit": "per_1k_tokens", "generation_enabled": True, "rates": {"input": 0.50, "output": 1.50}, "rate_note": "Token-based billing; ₹2 per 1,000 input + 1,000 output tokens."},
-            {"category": "ai", "model": "gemini-4-neon", "unit": "per_1k_tokens", "generation_enabled": True, "rates": {"input": 5.00, "output": 5.00}, "rate_note": "Paid Gemini API tier required; ₹10 per 1,000 input + 1,000 output tokens."},
+            {"category": "ai", "model": "gemini-3.8-flash", "unit": "per_million_tokens", "generation_enabled": True, "rates": {"input": 285.00, "output": 1425.00}},
+            {"category": "ai", "model": "gemini-4-neon", "unit": "per_1k_tokens", "generation_enabled": True, "rates": {"input": 1.00, "output": 3.00}},
             {"category": "video", "model": "fal-ai/workflow-utilities/auto-subtitle", "unit": "per_second", "generation_enabled": False, "rates": {"any": 0.071}},
-            {"category": "music", "model": "ai-music-api/generate-voice", "unit": "per_request", "generation_enabled": False, "rates": {"normal": 8.55, "max": 17.10}, "rate_note": "The KIE playground does not publish an API schema for this separate voice-generation tool."},
-            {"category": "music", "model": "ai-music-api/remove-fx", "unit": "per_request", "generation_enabled": True, "rates": {"normal": 8.55, "max": 17.10}, "rate_note": "As listed in supplied notes"},
-            {"category": "music", "model": "ai-music-api/speech", "unit": "per_request", "generation_enabled": True, "rates": {"any": 8.55}},
-            {"category": "music", "model": "ai-music-api/extend", "unit": "per_request", "generation_enabled": True, "rates": {"normal": 8.55, "max": 17.10}},
-            {"category": "music", "model": "ai-music-api/sounds", "unit": "per_request", "generation_enabled": True, "rates": {"any": 1.78}},
-            {"category": "music", "model": "ai-music-api/generate-persona", "unit": "per_request", "generation_enabled": True, "rates": {"any": 0.00}},
-            {"category": "music", "model": "ai-music-api/timeStamped-lyrics", "unit": "per_request", "generation_enabled": True, "rates": {"any": 0.36}},
-            {"category": "music", "model": "ai-music-api/check-voice", "unit": "per_request", "generation_enabled": True, "rates": {"any": 0.00}},
-            {"category": "music", "model": "ai-music-api/replace-section", "unit": "per_request", "generation_enabled": True, "rates": {"normal": 3.56, "max": 7.13}},
-            {"category": "music", "model": "ai-music-api/cover-generate", "unit": "per_request", "generation_enabled": True, "rates": {"any": 0.00}},
-            {"category": "music", "model": "ai-music-api/generate-lyrics", "unit": "per_request", "generation_enabled": True, "rates": {"any": 1.00}},
-            {"category": "music", "model": "ai-music-api/boost-music-style", "unit": "per_request", "generation_enabled": True, "rates": {"any": 1.00}},
-            {"category": "music", "model": "ai-music-api/add-vocals", "unit": "per_request", "generation_enabled": True, "rates": {"normal": 8.55, "max": 17.10}},
-            {"category": "music", "model": "ai-music-api/separate-vocals", "unit": "per_request", "generation_enabled": True, "rates": {"vocal": 7.13, "advanced_split": 14.25, "multi_stem": 35.63}},
-            {"category": "music", "model": "ai-music-api/generate-midi-from-audio", "unit": "per_request", "generation_enabled": True, "rates": {"any": 0.00}},
+            {"category": "music", "model": "ai-music-api/generate-voice", "unit": "per_request", "generation_enabled": False, "rates": {"normal": 8.55, "max": 17.10}},
+            {"category": "music", "model": "ai-music-api/remove-fx", "unit": "per_request", "generation_enabled": False, "rates": {"normal": 8.55, "max": 17.10}, "rate_note": "As listed in supplied notes"},
+            {"category": "music", "model": "ai-music-api/speech", "unit": "per_request", "generation_enabled": False, "rates": {"any": 8.55}},
+            {"category": "music", "model": "ai-music-api/extend", "unit": "per_request", "generation_enabled": False, "rates": {"normal": 8.55, "max": 17.10}},
+            {"category": "music", "model": "ai-music-api/sounds", "unit": "per_request", "generation_enabled": False, "rates": {"any": 1.78}},
+            {"category": "music", "model": "ai-music-api/generate-persona", "unit": "per_request", "generation_enabled": False, "rates": {"any": 0.00}},
+            {"category": "music", "model": "ai-music-api/timeStamped-lyrics", "unit": "per_request", "generation_enabled": False, "rates": {"any": 0.36}},
+            {"category": "music", "model": "ai-music-api/check-voice", "unit": "per_request", "generation_enabled": False, "rates": {"any": 0.00}},
+            {"category": "music", "model": "ai-music-api/replace-section", "unit": "per_request", "generation_enabled": False, "rates": {"normal": 3.56, "max": 7.13}},
+            {"category": "music", "model": "ai-music-api/cover-generate", "unit": "per_request", "generation_enabled": False, "rates": {"any": 0.00}},
+            {"category": "music", "model": "ai-music-api/generate-lyrics", "unit": "per_request", "generation_enabled": False, "rates": {"any": 1.00}},
+            {"category": "music", "model": "ai-music-api/boost-music-style", "unit": "per_request", "generation_enabled": False, "rates": {"any": 1.00}},
+            {"category": "music", "model": "ai-music-api/add-vocals", "unit": "per_request", "generation_enabled": False, "rates": {"normal": 8.55, "max": 17.10}},
+            {"category": "music", "model": "ai-music-api/separate-vocals", "unit": "per_request", "generation_enabled": False, "rates": {"vocal": 7.13, "advanced_split": 14.25, "multi_stem": 35.63}},
+            {"category": "music", "model": "ai-music-api/generate-midi-from-audio", "unit": "per_request", "generation_enabled": False, "rates": {"any": 0.00}},
             {"category": "music", "model": "ai-music-api/mashup", "unit": "per_request", "generation_enabled": False, "rates": {"normal": 8.55, "max": 17.10}},
-            {"category": "music", "model": "ai-music-api/create-music-video", "unit": "per_request", "generation_enabled": True, "rates": {"any": 1.43}},
-            {"category": "music", "model": "ai-music-api/upload-and-extend-audio", "unit": "per_request", "generation_enabled": True, "rates": {"normal": 8.55, "max": 17.10}},
-            {"category": "music", "model": "ai-music-api/upload-and-cover-audio", "unit": "per_request", "generation_enabled": True, "rates": {"normal": 8.55, "max": 17.10}},
-            {"category": "music", "model": "ai-music-api/add-instrumental", "unit": "per_request", "generation_enabled": True, "rates": {"normal": 8.55, "max": 17.10}},
-            {"category": "music", "model": "ai-music-api/convert-to-wav-format", "unit": "per_request", "generation_enabled": True, "rates": {"any": 1.00}},
-            {"category": "music", "model": "ai-music-api/mashup", "unit": "per_request", "generation_enabled": False, "rates": {"normal": 8.55, "max": 17.10}, "rate_note": "Not enabled until the endpoint's exact upload schema is verified."},
+            {"category": "music", "model": "ai-music-api/create-music-video", "unit": "per_request", "generation_enabled": False, "rates": {"any": 1.43}},
+            {"category": "music", "model": "ai-music-api/upload-and-extend-audio", "unit": "per_request", "generation_enabled": False, "rates": {"normal": 8.55, "max": 17.10}},
+            {"category": "music", "model": "ai-music-api/upload-and-cover-audio", "unit": "per_request", "generation_enabled": False, "rates": {"normal": 8.55, "max": 17.10}},
+            {"category": "music", "model": "ai-music-api/add-instrumental", "unit": "per_request", "generation_enabled": False, "rates": {"normal": 8.55, "max": 17.10}},
+            {"category": "music", "model": "ai-music-api/convert-to-wav-format", "unit": "per_request", "generation_enabled": False, "rates": {"any": 1.00}},
             {"category": "music", "model": "ai-music-api/validation-phrase", "unit": "per_request", "generation_enabled": False, "rates": {"any": 0.00}},
             {"category": "music", "model": "ai-music-api/regenerate-phrase", "unit": "per_request", "generation_enabled": False, "rates": {"any": 0.00}},
-            {"category": "music", "model": "ai-music-api/create-voice", "unit": "per_request", "generation_enabled": True, "rates": {"any": 0.00}},
         ],
     }
 
@@ -1087,11 +994,8 @@ def get_upi_qr(
             status_code=400,
             detail="Minimum recharge amount is ₹100",
         )
-
-    credits = int(
-        money(
-            amount * RECHARGE_CREDITS_ADDED / RECHARGE_PRICE_INR
-        )
+    credits = money(
+        amount * RECHARGE_CREDITS_ADDED / RECHARGE_PRICE_INR
     )
 
     return {
@@ -1104,123 +1008,6 @@ def get_upi_qr(
         "upi_link": generate_upi_link(amount),
         "qr_base64_png": generate_upi_qr_base64(amount, credits),
     }
-
-def send_approved_upi_purchase_event(db, transaction: dict, utr: str) -> dict:
-    event_id = transaction.get("meta_purchase_event_id") or (
-        "kpspoint_upi_"
-        + hashlib.sha256(utr.encode("utf-8")).hexdigest()
-    )
-
-    def save_result(status: str, error: Optional[str] = None) -> dict:
-        db.table("upi_transactions").update(
-            {
-                "meta_purchase_event_status": status,
-                "meta_purchase_event_id": event_id,
-                "meta_purchase_event_error": error,
-            }
-        ).eq("utr", utr).execute()
-        return {
-            "status": status,
-            "event_id": event_id,
-            "error": error,
-        }
-
-    if transaction.get("meta_purchase_event_status") == "sent":
-        return {
-            "status": "sent",
-            "event_id": event_id,
-            "error": None,
-        }
-
-    if not transaction.get("meta_marketing_consent", False):
-        return save_result("skipped_consent")
-
-    if not META_CAPI_ACCESS_TOKEN:
-        return save_result(
-            "not_configured",
-            "META_CAPI_ACCESS_TOKEN is not configured in the backend.",
-        )
-
-    amount_paid = int(transaction["amount_inr"])
-    email = transaction["email"].strip().lower()
-    user_data = {
-        "em": [
-            hashlib.sha256(email.encode("utf-8")).hexdigest(),
-        ],
-    }
-    if transaction.get("meta_fbp"):
-        user_data["fbp"] = transaction["meta_fbp"]
-    if transaction.get("meta_fbc"):
-        user_data["fbc"] = transaction["meta_fbc"]
-
-    payload = {
-        "data": [
-            {
-                "event_name": "Purchase",
-                "event_time": int(datetime.now(timezone.utc).timestamp()),
-                "event_id": event_id,
-                "action_source": "website",
-                "event_source_url": "https://ai.kpspoint.com/",
-                "user_data": user_data,
-                "custom_data": {
-                    "currency": "INR",
-                    "value": amount_paid,
-                    "content_name": "KPS POINT credits",
-                },
-            }
-        ]
-    }
-    if META_CAPI_TEST_EVENT_CODE:
-        payload["test_event_code"] = META_CAPI_TEST_EVENT_CODE
-
-    db.table("upi_transactions").update(
-        {
-            "meta_purchase_event_status": "sending",
-            "meta_purchase_event_id": event_id,
-            "meta_purchase_event_error": None,
-        }
-    ).eq("utr", utr).execute()
-
-    endpoint = (
-        f"https://graph.facebook.com/{META_GRAPH_API_VERSION}/"
-        f"{META_PIXEL_ID}/events"
-    )
-    try:
-        response = httpx.post(
-            endpoint,
-            json=payload,
-            headers={"Authorization": f"Bearer {META_CAPI_ACCESS_TOKEN}"},
-            timeout=10.0,
-        )
-        response.raise_for_status()
-    except httpx.HTTPError as exc:
-        logger.error(
-            "Meta Conversions API request failed for event %s (%s).",
-            event_id,
-            type(exc).__name__,
-        )
-        return save_result(
-            "failed",
-            "Meta Conversions API request failed. Check backend logs.",
-        )
-
-    try:
-        result = response.json()
-    except ValueError:
-        logger.error("Meta returned invalid JSON for event %s.", event_id)
-        return save_result(
-            "failed",
-            "Meta returned an invalid response. Check backend logs.",
-        )
-
-    if not isinstance(result, dict) or result.get("events_received") != 1:
-        logger.error("Meta did not accept purchase event %s.", event_id)
-        return save_result(
-            "failed",
-            "Meta did not accept the Purchase event. Check backend logs.",
-        )
-
-    return save_result("sent")
 
 
 @app.post("/submit-upi-utr")
@@ -1251,9 +1038,6 @@ def submit_upi_utr(
             "utr": clean_utr,
             "amount_inr": req.amount_inr,
             "status": "pending",
-            "meta_marketing_consent": req.meta_marketing_consent,
-            "meta_fbp": req.meta_fbp if req.meta_marketing_consent else None,
-            "meta_fbc": req.meta_fbc if req.meta_marketing_consent else None,
             "created_at": datetime.now(timezone.utc).isoformat(),
         }
     ).execute()
@@ -1295,14 +1079,7 @@ def approve_upi_utr(
 
     tx = tx_res.data[0]
     if tx.get("status") == "approved":
-        meta_result = send_approved_upi_purchase_event(db, tx, clean_utr)
-        return {
-            "success": True,
-            "status": "already_approved",
-            "utr": clean_utr,
-            "meta_purchase_status": meta_result["status"],
-            "meta_purchase_error": meta_result["error"],
-        }
+        return {"success": True, "status": "already_approved", "utr": clean_utr}
 
     if tx.get("status") != "pending":
         raise HTTPException(
@@ -1329,8 +1106,6 @@ def approve_upi_utr(
     db.table("upi_transactions").update({"status": "approved"}).eq(
         "utr", clean_utr
     ).execute()
-    tx["status"] = "approved"
-    meta_result = send_approved_upi_purchase_event(db, tx, clean_utr)
 
     create_notification(
         user_email,
@@ -1346,8 +1121,6 @@ def approve_upi_utr(
         "utr": clean_utr,
         "email": user_email,
         "new_credits": new_credits,
-        "meta_purchase_status": meta_result["status"],
-        "meta_purchase_error": meta_result["error"],
     }
 
 
@@ -1511,7 +1284,6 @@ async def chat_endpoint(
     email: EmailStr = Form(...),
     conversation_id: Optional[str] = Form(None),
     language: str = Form("English"),
-    language_change: bool = Form(False),
     model: Optional[str] = Form(None),
     file: Optional[UploadFile] = File(None),
     auth_user=Depends(get_authenticated_user),
@@ -1544,12 +1316,10 @@ async def chat_endpoint(
             status_code=400, detail="This Gemini model is not available."
         )
 
-    if selected_model not in GEMINI_CHAT_TOKEN_RATES_PER_MILLION:
-        raise HTTPException(
-            status_code=500,
-            detail="Gemini chat pricing is not configured for this model.",
-        )
-    if get_user_credits(verified_email) < GEMINI_CHAT_MINIMUM_CHARGE:
+    if (
+        selected_model not in GEMINI_CHAT_TOKEN_RATES_PER_MILLION
+        and get_user_credits(verified_email) < CHAT_CREDIT_PER_MESSAGE
+    ):
         raise HTTPException(
             status_code=402,
             detail="Insufficient credits. Please recharge to continue.",
@@ -1626,9 +1396,7 @@ async def chat_endpoint(
         language_override = detect_language_override(
             prompt, locked_language or language
         )
-        if language_change and language_override == (locked_language or language):
-            active_language = language
-        elif locked_language:
+        if locked_language:
             active_language = language_override
         else:
             active_language = (
@@ -2271,12 +2039,6 @@ async def run_kie_task(model_id: str, input_data: dict) -> dict:
 
         task_id = (create_data.get("data") or {}).get("taskId") or create_data.get("taskId")
         if not task_id:
-            if "isAvailable" in (create_data.get("data") or {}):
-                return {
-                    "taskId": None,
-                    "state": "success",
-                    "resultJson": json.dumps(create_data["data"]),
-                }
             raise HTTPException(status_code=502, detail="KIE task ID missing")
 
         for _ in range(120):
@@ -2290,7 +2052,6 @@ async def run_kie_task(model_id: str, input_data: dict) -> dict:
             task_data = status_response.json().get("data") or {}
             state = str(task_data.get("state", "")).lower()
             if state == "success":
-                task_data["taskId"] = task_id
                 return task_data
             if state in {"fail", "failed", "error"}:
                 raise HTTPException(status_code=502, detail="KIE generation failed")
@@ -2310,9 +2071,6 @@ def extract_kie_media_urls(task_data: dict) -> list[str]:
     url_keys = {
         "url", "audioUrl", "audio_url", "videoUrl", "video_url",
         "imageUrl", "image_url", "resultUrl", "result_url",
-        "streamAudioUrl", "stream_audio_url", "midiUrl", "midi_url",
-        "downloadUrl", "download_url", "wavUrl", "wav_url",
-        "coverUrl", "cover_url", "mediaUrl", "media_url",
     }
 
     def visit(value):
@@ -2335,353 +2093,6 @@ def extract_kie_media_urls(task_data: dict) -> list[str]:
     return urls
 
 
-MUSIC_TOOL_SCHEMAS = {
-    "ai-music-api/generate": {
-        "required": {"custom_mode", "instrumental", "model"},
-        "allowed": {
-            "custom_mode", "max_mode", "instrumental", "model", "prompt",
-            "title", "style", "negative_tags", "duration", "persona_id",
-            "persona_model", "lyrics", "vocal_gender", "audio_weight",
-            "style_weight", "weirdness_constraint", "variety",
-        },
-        "price": 8.55,
-    },
-    "ai-music-api/create-voice": {
-        "required": {"task_id", "verify_url"},
-        "allowed": {
-            "task_id", "verify_url", "voice_name", "description", "style",
-            "singer_skill_level",
-        },
-        "price": 0,
-    },
-    "ai-music-api/remove-fx": {
-        "required": {"taskId", "audioId"},
-        "allowed": {"taskId", "audioId"},
-        "price": 8.55,
-    },
-    "ai-music-api/speech": {
-        "required": {"model", "custom_mode", "prompt"},
-        "allowed": {
-            "model", "custom_mode", "prompt", "title", "style",
-            "lyrics", "instrumental",
-        },
-        "price": 8.55,
-    },
-    "ai-music-api/extend": {
-        "required": {"audioId", "model", "continueAt"},
-        "allowed": {
-            "taskId", "audioId", "model", "max_mode", "instrumental",
-            "lyrics", "style", "title", "continueAt", "vocal_gender",
-            "style_weight", "weirdness_constraint", "audio_weight", "variety",
-            "negative_tags", "persona_id", "persona_model",
-        },
-        "price": 8.55,
-    },
-    "ai-music-api/sounds": {
-        "required": {"model", "prompt"},
-        "allowed": {
-            "model", "prompt", "grabLyrics", "sound_loop", "sound_tempo",
-            "sound_key",
-        },
-        "price": 1.78,
-    },
-    "ai-music-api/generate-persona": {
-        "required": {
-            "taskId", "audioId", "name", "description", "vocalStart", "vocalEnd",
-        },
-        "allowed": {
-            "taskId", "audioId", "name", "description", "vocalStart", "vocalEnd",
-            "style",
-        },
-        "price": 0,
-    },
-    "ai-music-api/timeStamped-lyrics": {
-        "required": {"taskId", "audioId"},
-        "allowed": {"taskId", "audioId"},
-        "price": 0.36,
-    },
-    "ai-music-api/check-voice": {
-        "required": {"task_id"},
-        "allowed": {"task_id"},
-        "price": 0,
-    },
-    "ai-music-api/replace-section": {
-        "required": {
-            "taskId", "audioId", "prompt", "tags", "title", "infillStartS",
-            "infillEndS", "fullLyrics",
-        },
-        "allowed": {
-            "taskId", "audioId", "max_mode", "prompt", "tags", "title",
-            "infillStartS", "infillEndS", "negative_tags", "fullLyrics",
-            "lyrics", "vocal_gender", "style_weight", "weirdness_constraint",
-            "audio_weight", "variety", "persona_id",
-        },
-        "price": 3.56,
-    },
-    "ai-music-api/cover-generate": {
-        "required": {"taskId"},
-        "allowed": {"taskId"},
-        "price": 0,
-    },
-    "ai-music-api/generate-lyrics": {
-        "required": {"prompt"},
-        "allowed": {"prompt"},
-        "price": 1,
-    },
-    "ai-music-api/boost-music-style": {
-        "required": {"content"},
-        "allowed": {"content"},
-        "price": 1,
-    },
-    "ai-music-api/add-vocals": {
-        "required": {"model", "uploadUrl", "title", "style"},
-        "allowed": {
-            "model", "max_mode", "uploadUrl", "title", "style", "lyrics",
-            "negative_tags", "vocal_gender", "style_weight",
-            "weirdness_constraint", "audio_weight", "variety", "persona_id",
-            "persona_model",
-        },
-        "price": 8.55,
-    },
-    "ai-music-api/separate-vocals": {
-        "required": {"taskId", "audioId", "type"},
-        "allowed": {"taskId", "audioId", "type", "stem_name"},
-        "price": 7.13,
-    },
-    "ai-music-api/generate-midi-from-audio": {
-        "required": {"taskId"},
-        "allowed": {"taskId", "audioId"},
-        "price": 0,
-    },
-    "ai-music-api/create-music-video": {
-        "required": {"taskId", "audioId"},
-        "allowed": {"taskId", "audioId", "author", "domainName"},
-        "price": 1.43,
-    },
-    "ai-music-api/upload-and-extend-audio": {
-        "required": {"model", "uploadUrl"},
-        "allowed": {
-            "model", "max_mode", "uploadUrl", "instrumental", "lyrics", "title",
-            "style", "continueAt", "vocal_gender", "style_weight",
-            "weirdness_constraint", "audio_weight", "variety", "negative_tags",
-            "persona_id", "persona_model",
-        },
-        "price": 8.55,
-    },
-    "ai-music-api/upload-and-cover-audio": {
-        "required": {"model", "uploadUrl", "title", "style"},
-        "allowed": {
-            "model", "max_mode", "uploadUrl", "title", "style", "lyrics",
-            "negative_tags", "vocal_gender", "style_weight",
-            "weirdness_constraint", "audio_weight", "variety", "persona_id",
-            "persona_model",
-        },
-        "price": 8.55,
-    },
-    "ai-music-api/add-instrumental": {
-        "required": {"taskId", "audioId", "model"},
-        "allowed": {
-            "taskId", "audioId", "model", "max_mode", "title", "style",
-            "duration", "instrumental", "lyrics", "negative_tags",
-            "vocal_gender", "style_weight", "weirdness_constraint",
-            "audio_weight", "variety", "persona_id", "persona_model",
-        },
-        "price": 8.55,
-    },
-    "ai-music-api/convert-to-wav-format": {
-        "required": {"taskId", "audioId"},
-        "allowed": {"taskId", "audioId"},
-        "price": 1,
-    },
-}
-
-
-@app.post("/music-tool")
-async def run_music_tool(
-    req: MusicToolRequest,
-    auth_user=Depends(get_authenticated_user),
-):
-    email = verify_email(str(req.email), auth_user)
-    schema = MUSIC_TOOL_SCHEMAS.get(req.model)
-    if schema is None:
-        raise HTTPException(status_code=400, detail="Unsupported music tool")
-
-    params = req.parameters
-    unknown = set(params) - schema["allowed"]
-    if unknown:
-        raise HTTPException(
-            status_code=400,
-            detail=f"Unsupported input field: {sorted(unknown)[0]}",
-        )
-
-    missing = [
-        field for field in schema["required"]
-        if params.get(field) is None or params.get(field) == ""
-    ]
-    if missing:
-        raise HTTPException(
-            status_code=400,
-            detail=f"Required input missing: {', '.join(sorted(missing))}",
-        )
-
-    for key, value in params.items():
-        if isinstance(value, str) and not value.strip():
-            raise HTTPException(status_code=400, detail=f"{key} cannot be empty")
-        if key in {"uploadUrl", "verify_url"} and (
-            not isinstance(value, str) or not value.startswith("https://")
-        ):
-            raise HTTPException(status_code=400, detail=f"{key} must be an HTTPS URL")
-        if key in {
-            "duration", "continueAt", "infillStartS", "infillEndS",
-            "vocalStart", "vocalEnd", "sound_tempo", "audio_weight",
-            "style_weight", "weirdness_constraint", "variety",
-        }:
-            if isinstance(value, bool) or not isinstance(value, (int, float)):
-                raise HTTPException(status_code=400, detail=f"{key} must be numeric")
-        elif key in {"custom_mode", "max_mode", "instrumental", "grabLyrics", "sound_loop"}:
-            if not isinstance(value, bool):
-                raise HTTPException(status_code=400, detail=f"{key} must be a boolean")
-        elif not isinstance(value, str):
-            raise HTTPException(status_code=400, detail=f"{key} must be text")
-
-    text_limits = {
-        "prompt": 5000,
-        "content": 3000,
-        "title": 100,
-        "style": 1000,
-        "lyrics": 5000,
-        "negative_tags": 1000,
-        "fullLyrics": 5000,
-        "tags": 1000,
-        "name": 100,
-        "description": 2000,
-        "voice_name": 100,
-        "singer_skill_level": 100,
-        "stem_name": 100,
-        "author": 50,
-        "domainName": 50,
-        "sound_key": 32,
-    }
-    for key, limit in text_limits.items():
-        if isinstance(params.get(key), str) and len(params[key]) > limit:
-            raise HTTPException(status_code=400, detail=f"{key} exceeds {limit} characters")
-
-    for key, minimum, maximum in (
-        ("duration", 10, 360),
-        ("continueAt", 0.01, 360),
-        ("infillStartS", 0, 360),
-        ("infillEndS", 0.01, 360),
-        ("vocalStart", 0, 360),
-        ("vocalEnd", 0.01, 360),
-        ("sound_tempo", 1, 300),
-        ("audio_weight", 0, 1),
-        ("style_weight", 0, 1),
-        ("weirdness_constraint", 0, 1),
-        ("variety", 0, 4),
-    ):
-        value = params.get(key)
-        if value is not None and not minimum <= value <= maximum:
-            raise HTTPException(
-                status_code=400,
-                detail=f"{key} must be between {minimum} and {maximum}",
-            )
-
-    if "model" in params and params["model"] not in {"V6", "V6_MINI", "V6_WILD"}:
-        raise HTTPException(status_code=400, detail="Unsupported KIE music model")
-    if "vocal_gender" in params and params["vocal_gender"] not in {"m", "f"}:
-        raise HTTPException(status_code=400, detail="vocal_gender must be m or f")
-    if "singer_skill_level" in params and params["singer_skill_level"] not in {
-        "beginner", "intermediate", "advanced", "professional",
-    }:
-        raise HTTPException(status_code=400, detail="Unsupported singer skill level")
-    if (
-        req.model == "ai-music-api/replace-section"
-        and params["infillEndS"] <= params["infillStartS"]
-    ):
-        raise HTTPException(status_code=400, detail="infillEndS must be after infillStartS")
-    if (
-        req.model == "ai-music-api/generate-persona"
-        and params["vocalEnd"] <= params["vocalStart"]
-    ):
-        raise HTTPException(status_code=400, detail="vocalEnd must be after vocalStart")
-    if req.model == "ai-music-api/generate-lyrics" and len(params["prompt"]) > 200:
-        raise HTTPException(status_code=400, detail="Lyrics prompt must be 200 characters or fewer")
-    if req.model == "ai-music-api/sounds" and len(params["prompt"]) > 500:
-        raise HTTPException(status_code=400, detail="Sound prompt must be 500 characters or fewer")
-
-    if req.model == "ai-music-api/separate-vocals":
-        separation_prices = {
-            "separate_vocal": 7.13,
-            "split_stem_advanced": 14.25,
-            "split_stem": 35.63,
-        }
-        if params["type"] not in separation_prices:
-            raise HTTPException(status_code=400, detail="Unsupported separation type")
-        if params["type"] == "split_stem_advanced" and not params.get("stem_name"):
-            raise HTTPException(status_code=400, detail="stem_name is required for advanced split")
-        charge = separation_prices[params["type"]]
-    else:
-        charge = schema["price"]
-        if params.get("max_mode") is True:
-            charge = 7.13 if req.model == "ai-music-api/replace-section" else 17.10
-
-    if req.model == "ai-music-api/generate":
-        custom_mode = params.get("custom_mode", False)
-        if custom_mode:
-            if not params.get("title") or not any(
-                params.get(field) for field in ("style", "lyrics", "negative_tags")
-            ):
-                raise HTTPException(
-                    status_code=400,
-                    detail="Custom mode needs a title and at least one of style, lyrics, or negative_tags",
-                )
-        elif not params.get("prompt"):
-            raise HTTPException(status_code=400, detail="Prompt is required")
-
-    charge = money(charge)
-    if charge > 0 and get_user_credits(email) < charge:
-        raise HTTPException(status_code=402, detail=f"Insufficient credits ({charge} required)")
-
-    input_data = {
-        key: value.strip() if isinstance(value, str) else value
-        for key, value in params.items()
-    }
-
-    try:
-        task_data = await run_kie_task(req.model, input_data)
-        media_urls = extract_kie_media_urls(task_data)
-        result = task_data.get("resultJson") or {}
-        if isinstance(result, str):
-            try:
-                result = json.loads(result)
-            except json.JSONDecodeError as exc:
-                raise HTTPException(status_code=502, detail="KIE returned invalid result data") from exc
-
-        audio_ids = []
-        if isinstance(result, dict):
-            for item in result.get("data", []) if isinstance(result.get("data"), list) else []:
-                if isinstance(item, dict) and item.get("id") is not None:
-                    audio_ids.append(str(item["id"]))
-
-        remaining = deduct_credits(email, charge) if charge > 0 else get_user_credits(email)
-        return {
-            "success": True,
-            "model": req.model,
-            "task_id": task_data.get("taskId"),
-            "audio_ids": audio_ids,
-            "media_urls": media_urls,
-            "audio_url": media_urls[0] if media_urls else None,
-            "result": result,
-            "charged_credits": charge,
-            "remaining_credits": remaining,
-        }
-    except HTTPException:
-        raise
-    except httpx.HTTPError as exc:
-        print(f"KIE music-tool HTTP error: {type(exc).__name__}: {exc}")
-        raise HTTPException(status_code=502, detail="KIE music request failed")
-
-
 @app.post("/generate-music")
 async def generate_music(
     req: MusicGenerateRequest,
@@ -2691,55 +2102,1031 @@ async def generate_music(
     if req.model not in {"V6", "V6.1", "V6 Wild", "V6.1 Wild", "V6 Mini"}:
         raise HTTPException(status_code=400, detail="Unsupported music model")
 
-    if req.custom_mode:
-        if not req.title or not any((req.style, req.lyrics, req.negative_tags)):
-            raise HTTPException(
-                status_code=400,
-                detail="Custom mode needs a title and at least one of style, lyrics, or negative_tags",
-            )
-    elif not req.prompt.strip():
-        raise HTTPException(status_code=400, detail="Prompt is required")
-
-    charge = 8.55 * (2 if req.max_mode else 1)
+    charge = 8.55
     if get_user_credits(email) < charge:
         raise HTTPException(status_code=402, detail="Insufficient credits")
 
     try:
-        input_data = {
-            "custom_mode": req.custom_mode,
-            "instrumental": req.instrumental,
-            "model": req.model,
-        }
-        if req.max_mode:
-            input_data["max_mode"] = True
-        if req.custom_mode:
-            input_data.update({
-                "title": req.title,
-                "style": req.style,
-                "lyrics": req.lyrics,
-                "negative_tags": req.negative_tags,
-                "duration": req.duration,
-                "persona_id": req.persona_id,
-                "vocal_gender": req.vocal_gender,
-                "audio_weight": req.audio_weight,
-                "style_weight": req.style_weight,
-                "weirdness_constraint": req.weirdness_constraint,
-                "variety": req.variety,
-            })
-        else:
-            input_data["prompt"] = req.prompt.strip()
         task_data = await run_kie_task(
             "ai-music-api/generate",
-            {key: value for key, value in input_data.items() if value is not None},
+            {
+                "custom_mode": False,
+                "instrumental": req.instrumental,
+                "model": req.model,
+                "prompt": req.prompt.strip(),
+            },
         )
         media_urls = extract_kie_media_urls(task_data)
         if not media_urls:
             raise HTTPException(status_code=502, detail="KIE returned no audio URL")
 
-        result = task_data.get("resultJson") or {}
-        if isinstance(result, str):
-            try:
-                result = json.loads(result)
-            except json.JSONDecodeError as exc:
-                raise HTTPException(status_code=502, detail="KIE returned invalid result data") from exc
-        audio
+        remaining = deduct_credits(email, charge)
+        return {
+            "success": True,
+            "model": req.model,
+            "audio_url": media_urls[0],
+            "audio_urls": media_urls,
+            "charged_credits": charge,
+            "remaining_credits": remaining,
+        }
+    except HTTPException:
+        raise
+    except httpx.HTTPError as exc:
+        print(f"KIE music HTTP error: {type(exc).__name__}: {exc}")
+        raise HTTPException(status_code=502, detail="KIE music request failed")
+
+
+AUDIO_MODEL_PRICES = {
+    "bytedance/seed-audio-1-5-text-to-audio": 0.4275,
+    "bytedance/seed-audio-1-5-video-to-audio": 2.565,
+    "bytedance/seed-audio-1-5-video-dubbing": 1.71,
+}
+
+
+@app.post("/generate-audio")
+async def generate_audio(
+    req: AudioGenerateRequest,
+    auth_user=Depends(get_authenticated_user),
+):
+    email = verify_email(str(req.email), auth_user)
+    model_id = req.model
+
+    if model_id == "bytedance/seed-audio-1-5-text-to-audio":
+        if not req.prompt.strip():
+            raise HTTPException(status_code=400, detail="Prompt is required")
+        input_data = {
+            "prompt": f"{req.prompt.strip()} Create about {req.duration_seconds} seconds of audio.",
+            "output_format": "mp3",
+        }
+        charge = money(req.duration_seconds * AUDIO_MODEL_PRICES[model_id])
+    elif model_id in {
+        "bytedance/seed-audio-1-5-video-to-audio",
+        "bytedance/seed-audio-1-5-video-dubbing",
+    }:
+        if not req.source_url or not req.source_url.startswith("https://"):
+            raise HTTPException(status_code=400, detail="A public HTTPS video URL is required")
+        if model_id.endswith("video-to-audio"):
+            if not req.prompt.strip():
+                raise HTTPException(status_code=400, detail="Prompt is required")
+            input_data = {
+                "prompt": req.prompt.strip(),
+                "video_url": req.source_url,
+                "output_format": "mp3",
+            }
+        else:
+            input_data = {
+                "video_url": req.source_url,
+                "target_language": req.target_language,
+                "output_format": "mp3",
+            }
+        charge = money(req.duration_seconds * AUDIO_MODEL_PRICES[model_id])
+    elif model_id == "bytedance/seed-audio-1-5-audio-separation":
+        if not req.source_url or not req.source_url.startswith("https://"):
+            raise HTTPException(status_code=400, detail="A public HTTPS audio URL is required")
+        input_data = {
+            "audio_url": req.source_url,
+            "output_format": "mp3",
+        }
+        charge = money(req.duration_seconds * req.track_count * 6.42 / 60)
+    else:
+        raise HTTPException(status_code=400, detail="Unsupported audio model")
+
+    if get_user_credits(email) < charge:
+        raise HTTPException(status_code=402, detail=f"Insufficient credits ({charge} required)")
+
+    try:
+        task_data = await run_kie_task(model_id, input_data)
+        media_urls = extract_kie_media_urls(task_data)
+        if not media_urls:
+            raise HTTPException(status_code=502, detail="KIE returned no audio URL")
+
+        remaining = deduct_credits(email, charge)
+        return {
+            "success": True,
+            "model": model_id,
+            "audio_url": media_urls[0],
+            "audio_urls": media_urls,
+            "charged_credits": charge,
+            "remaining_credits": remaining,
+        }
+    except HTTPException:
+        raise
+    except httpx.HTTPError as exc:
+        print(f"KIE audio HTTP error: {type(exc).__name__}: {exc}")
+        raise HTTPException(status_code=502, detail="KIE audio request failed")
+
+
+# ==================================================
+# VIDEO STUDIO - KIE AI + FAL.AI
+# 1 CREDIT = ₹1
+# Charge only after successful generation
+# ==================================================
+
+VIDEO_MODEL_PRICES = {
+    "seedance-2-6-flash": {
+        "provider": "kie",
+        "model_id": "bytedance/seedance-2-6-flash",
+        "prices": {
+            "720p": {"with_video": 38.48, "without_video": 63.18},
+            "1080p": {"with_video": 95.48, "without_video": 159.13},
+            "4k": {"with_video": 157.23, "without_video": 253.65},
+        },
+    },
+    "pixverse-v7": {
+        "provider": "kie",
+        "model_id": "pixverse-v7/text-to-video",
+        "prices": {"480p": 7.00, "720p": 14.00, "1080p": 27.00, "2k": 51.00},
+    },
+    "kling-4-5-preview": {
+        "provider": "kie",
+        "model_id": "kling-4.5-preview/text-to-video",
+        "prices": {
+            "480p": 8.42,
+            "1080p": 31.50,
+        },
+    },
+    "kling-4.5-preview/image-to-video": {
+        "provider": "kie",
+        "model_id": "kling-4.5-preview/image-to-video",
+        "prices": {"480p": 8.42, "1080p": 31.50},
+    },
+
+    "muse-video-2": {
+        "provider": "fal",
+        "model_id": "meta/muse-video-2/text-to-video",
+        "prices": {"720p": 15.20},
+    },
+    "meta/muse-video-2/image-to-video": {
+        "provider": "fal",
+        "model_id": "meta/muse-video-2/image-to-video",
+        "prices": {"720p": 11.40},
+    },
+    "bytedance/seedance-2.6/reference-to-video": {
+        "provider": "fal",
+        "model_id": "bytedance/seedance-2.6/reference-to-video",
+        "prices": {"720p": 71.93, "1080p": 177.39, "4k": 287.71},
+    },
+    "kling/v4.5-preview/image-to-video": {
+        "provider": "fal",
+        "model_id": "kling/v4.5-preview/image-to-video",
+        "prices": {"480p": 9.00, "1080p": 35.00},
+    },
+    "h3-max": {
+        "provider": "fal",
+        "model_id": "minimax/h3-max/text-to-video",
+        "prices": {
+            "480P": 9.50,
+            "768P": 15.20,
+            "1080P": 30.40,
+        },
+    },
+    "ltx/2-5-fast-image-to-video": {
+        "provider": "kie",
+        "model_id": "ltx/2-5-fast-image-to-video",
+        "prices": {"1080p": 41.99},
+    },
+    "ltx/2-5-fast-audio-to-video": {
+        "provider": "kie",
+        "model_id": "ltx/2-5-fast-audio-to-video",
+        "prices": {"720p": 10.26, "1080p": 14.82, "1440p": 21.66},
+    },
+    "ltx/2-5-pro-text-to-video": {
+        "provider": "kie",
+        "model_id": "ltx/2-5-pro-text-to-video",
+        "prices": {"720p": 13.68, "1080p": 19.38},
+    },
+    "ltx/2-5-pro-image-to-video": {
+        "provider": "kie",
+        "model_id": "ltx/2-5-pro-image-to-video",
+        "prices": {"720p": 13.68, "1080p": 19.38},
+    },
+    "wavespeedai/wan-2.1-i2v-480p": {
+        "provider": "replicate",
+        "model_id": "wavespeedai/wan-2.1-i2v-480p",
+        "prices": {"480p": 12.825},
+    },
+}
+
+
+VIDEO_ASPECT_RATIOS = {
+    "16:9", "9:16", "1:1", "4:3", "3:4", "21:9"
+}
+
+
+def get_video_charge(
+    model: str,
+    duration: float,
+    resolution: str,
+    has_video_input: bool,
+) -> float:
+
+    config = VIDEO_MODEL_PRICES.get(model)
+
+    if not config:
+        raise HTTPException(
+            status_code=400,
+            detail="Unsupported video model",
+        )
+
+    price = config["prices"].get(resolution)
+    if isinstance(price, dict):
+        price = price.get("with_video" if has_video_input else "without_video")
+
+    if price is None:
+        raise HTTPException(status_code=400, detail="Unsupported resolution or input mode for this model")
+
+    return money(duration * price)
+
+
+def validate_video_settings(req: VideoStudioGenerateRequest):
+
+    if req.model not in VIDEO_MODEL_PRICES:
+        raise HTTPException(
+            status_code=400,
+            detail="Unsupported video model",
+        )
+
+    if req.model == "seedance-2-6-flash":
+        if not 4 <= req.duration <= 30:
+            raise HTTPException(
+                status_code=400,
+                detail="Seedance duration must be 4–30 seconds",
+            )
+        if req.duration != int(req.duration):
+            raise HTTPException(
+                status_code=400,
+                detail="Seedance duration must be a whole number",
+            )
+        resolution = (req.resolution or "720p").lower()
+        if resolution not in {"720p", "1080p", "4k"}:
+            raise HTTPException(status_code=400, detail="Invalid Seedance resolution")
+
+    elif req.model == "pixverse-v7":
+        if not 3 <= req.duration <= 60 or req.duration != int(req.duration):
+            raise HTTPException(status_code=400, detail="PixVerse duration must be 3–60 whole seconds")
+        resolution = (req.resolution or "720p").lower()
+        if resolution not in {"480p", "720p", "1080p", "2k"}:
+            raise HTTPException(status_code=400, detail="Invalid PixVerse resolution")
+
+    elif req.model in {
+        "kling-4-5-preview",
+        "kling-4.5-preview/image-to-video",
+    }:
+        if not 3 <= req.duration <= 45:
+            raise HTTPException(
+                status_code=400,
+                detail="Kling duration must be 3–45 seconds",
+            )
+        if req.duration != int(req.duration):
+            raise HTTPException(
+                status_code=400,
+                detail="Kling duration must be a whole number",
+            )
+        resolution = (req.resolution or "1080p").lower()
+        if resolution not in {"480p", "1080p"}:
+            raise HTTPException(status_code=400, detail="Invalid Kling resolution")
+
+    elif req.model == "muse-video-2":
+        if not 4 <= req.duration <= 30 or req.duration != int(req.duration):
+            raise HTTPException(
+                status_code=400,
+                detail="Muse Video 2 duration must be 4–30 whole seconds",
+            )
+        resolution = "720p"
+
+    elif req.model == "meta/muse-video-2/image-to-video":
+        if not 4 <= req.duration <= 30 or req.duration != int(req.duration):
+            raise HTTPException(
+                status_code=400,
+                detail="Muse Video 2 Image-to-Video duration must be 4–30 whole seconds",
+            )
+        resolution = (req.resolution or "720p").lower()
+        if resolution != "720p":
+            raise HTTPException(status_code=400, detail="Muse Video 2 supports 720p only")
+
+    elif req.model == "bytedance/seedance-2.6/reference-to-video":
+        if not 4 <= req.duration <= 30 or req.duration != int(req.duration):
+            raise HTTPException(
+                status_code=400,
+                detail="Seedance Reference-to-Video duration must be 4–30 whole seconds",
+            )
+        resolution = (req.resolution or "720p").lower()
+        if resolution not in {"720p", "1080p", "4k"}:
+            raise HTTPException(
+                status_code=400,
+                detail="Invalid Seedance Reference-to-Video resolution",
+            )
+
+    elif req.model == "kling/v4.5-preview/image-to-video":
+        if not 3 <= req.duration <= 45 or req.duration != int(req.duration):
+            raise HTTPException(
+                status_code=400,
+                detail="Kling 4.5 Image-to-Video duration must be 3–45 whole seconds",
+            )
+        resolution = (req.resolution or "1080p").lower()
+        if resolution not in {"480p", "1080p"}:
+            raise HTTPException(status_code=400, detail="Invalid Kling 4.5 resolution")
+
+    elif req.model == "h3-max":
+        if not 0.92 <= req.duration <= 15:
+            raise HTTPException(
+                status_code=400,
+                detail="H3 Max duration must be 0.92–15 seconds",
+            )
+        resolution = (req.resolution or "768P").upper()
+        if resolution not in {"480P", "768P", "1080P"}:
+            raise HTTPException(status_code=400, detail="Invalid H3 Max resolution")
+
+    elif req.model == "ltx/2-5-fast-image-to-video":
+        if not 1 <= req.duration <= 10 or req.duration != int(req.duration):
+            raise HTTPException(status_code=400, detail="LTX Fast duration must be 1–10 whole seconds")
+        resolution = (req.resolution or "1080p").lower()
+        if resolution != "1080p":
+            raise HTTPException(status_code=400, detail="LTX Fast Image-to-Video supports 1080p only")
+
+    elif req.model == "ltx/2-5-fast-audio-to-video":
+        if not 1 <= req.duration <= 50 or req.duration != int(req.duration):
+            raise HTTPException(status_code=400, detail="LTX audio duration must be 1–50 whole seconds")
+        resolution = (req.resolution or "720p").lower()
+        if resolution not in {"720p", "1080p", "1440p"}:
+            raise HTTPException(status_code=400, detail="Invalid LTX Audio-to-Video resolution")
+
+    elif req.model in {
+        "ltx/2-5-pro-text-to-video",
+        "ltx/2-5-pro-image-to-video",
+    }:
+        if not 1 <= req.duration <= 10 or req.duration != int(req.duration):
+            raise HTTPException(status_code=400, detail="LTX Pro duration must be 1–10 whole seconds")
+        resolution = (req.resolution or "1080p").lower()
+        if resolution not in {"720p", "1080p"}:
+            raise HTTPException(status_code=400, detail="Invalid LTX Pro resolution")
+
+    elif req.model == "wavespeedai/wan-2.1-i2v-480p":
+        if req.duration != 5:
+            raise HTTPException(
+                status_code=400,
+                detail="WAN 2.1 Image-to-Video uses its provider-default 5-second output.",
+            )
+        resolution = (req.resolution or "480p").lower()
+        if resolution != "480p":
+            raise HTTPException(
+                status_code=400,
+                detail="WAN 2.1 Image-to-Video supports 480p only.",
+            )
+        if req.aspect_ratio not in {"16:9", "9:16"}:
+            raise HTTPException(
+                status_code=400,
+                detail="WAN 2.1 Image-to-Video supports 16:9 or 9:16.",
+            )
+
+    else:
+        raise HTTPException(status_code=400, detail="Unsupported model")
+
+    if req.aspect_ratio not in VIDEO_ASPECT_RATIOS:
+        raise HTTPException(status_code=400, detail="Invalid aspect ratio")
+
+    return resolution
+
+
+def extract_kie_video_url(task_data: dict) -> Optional[str]:
+    urls = extract_kie_media_urls(task_data)
+    return urls[0] if urls else None
+
+
+async def generate_video_kie(
+    client: httpx.AsyncClient,
+    req: VideoStudioGenerateRequest,
+    resolution: str,
+):
+
+    config = VIDEO_MODEL_PRICES[req.model]
+
+    headers = {
+        "Authorization": f"Bearer {KIE_API_KEY}",
+        "Content-Type": "application/json",
+    }
+
+    if req.model == "seedance-2-6-flash":
+        input_data = {
+            "prompt": req.prompt,
+            "resolution": resolution,
+            "duration": int(req.duration),
+            "aspect_ratio": req.aspect_ratio,
+            "generate_audio": req.generate_audio,
+        }
+        if req.video_url:
+            input_data["video_url"] = req.video_url
+
+    elif req.model == "kling-4-5-preview":
+        input_data = {
+            "prompt": req.prompt,
+            "resolution": resolution,
+            "duration": int(req.duration),
+            "aspect_ratio": req.aspect_ratio,
+        }
+
+    elif req.model == "kling-4.5-preview/image-to-video":
+        input_data = {
+            "prompt": req.prompt,
+            "first_frame_url": req.image_url,
+            "resolution": resolution,
+            "duration": int(req.duration),
+        }
+
+    elif req.model == "pixverse-v7":
+        input_data = {
+            "prompt": req.prompt,
+            "quality": resolution,
+            "duration": int(req.duration),
+            "aspect_ratio": req.aspect_ratio,
+            "generate_audio_switch": req.generate_audio,
+        }
+
+    elif req.model == "ltx/2-5-fast-image-to-video":
+        input_data = {
+            "image_url": req.image_url,
+            "prompt": req.prompt,
+            "resolution": resolution,
+            "fps": 24,
+            "duration": int(req.duration),
+        }
+
+    elif req.model == "ltx/2-5-fast-audio-to-video":
+        input_data = {
+            "audio_url": req.audio_url,
+            "image_url": req.image_url,
+            "prompt": req.prompt,
+            "resolution": resolution,
+            "fps": 24,
+        }
+
+    elif req.model == "ltx/2-5-pro-text-to-video":
+        input_data = {
+            "prompt": req.prompt,
+            "resolution": resolution,
+            "fps": 24,
+            "duration": int(req.duration),
+            "aspect_ratio": req.aspect_ratio,
+        }
+
+    elif req.model == "ltx/2-5-pro-image-to-video":
+        input_data = {
+            "image_url": req.image_url,
+            "prompt": req.prompt,
+            "resolution": resolution,
+            "fps": 24,
+            "duration": int(req.duration),
+        }
+
+    else:
+        raise HTTPException(status_code=400, detail="Unsupported KIE model")
+
+    response = await client.post(
+        "https://api.kie.ai/api/v1/jobs/createTask",
+        headers=headers,
+        json={
+            "model": config["model_id"],
+            "input": input_data,
+        },
+    )
+
+    response.raise_for_status()
+    create_data = response.json()
+
+    if create_data.get("code") not in (None, 200):
+        raise HTTPException(
+            status_code=502,
+            detail=create_data.get("msg", "KIE task creation failed"),
+        )
+
+    task_id = create_data.get("data", {}).get("taskId")
+
+    if not task_id:
+        raise HTTPException(
+            status_code=502,
+            detail="KIE task ID missing",
+        )
+
+    for _ in range(120):
+        await asyncio.sleep(5)
+
+        status_response = await client.get(
+            "https://api.kie.ai/api/v1/jobs/recordInfo",
+            headers=headers,
+            params={"taskId": task_id},
+        )
+        status_response.raise_for_status()
+
+        status_data = status_response.json().get("data", {})
+        state = str(status_data.get("state", "")).lower()
+
+        if state == "success":
+            video_url = extract_kie_video_url(status_data)
+
+            if not video_url:
+                raise HTTPException(
+                    status_code=502,
+                    detail="KIE completed but video URL is missing",
+                )
+
+            return video_url
+
+        if state in {"fail", "failed", "error"}:
+            raise HTTPException(
+                status_code=502,
+                detail="KIE video generation failed",
+            )
+
+    raise HTTPException(
+        status_code=504,
+        detail="KIE video generation timed out",
+    )
+
+
+async def generate_video_fal(
+    client: httpx.AsyncClient,
+    req: VideoStudioGenerateRequest,
+    resolution: str,
+):
+
+    if not FAL_KEY:
+        raise HTTPException(
+            status_code=500,
+            detail="FAL_KEY is missing",
+        )
+
+    config = VIDEO_MODEL_PRICES[req.model]
+    model_id = config["model_id"]
+
+    headers = {
+        "Authorization": f"Key {FAL_KEY}",
+        "Content-Type": "application/json",
+    }
+
+    if req.model == "muse-video-2":
+        payload = {
+            "prompt": req.prompt,
+            "duration": int(req.duration),
+            "resolution": "720p",
+            "aspect_ratio": req.aspect_ratio,
+        }
+
+    elif req.model == "meta/muse-video-2/image-to-video":
+        payload = {
+            "prompt": req.prompt,
+            "image_url": req.image_url,
+            "duration": int(req.duration),
+            "resolution": "720p",
+            "aspect_ratio": req.aspect_ratio,
+        }
+
+    elif req.model == "bytedance/seedance-2.6/reference-to-video":
+        payload = {
+            "task_type": "reference",
+            "image_urls": [req.image_url],
+            "prompt": req.prompt,
+            "resolution": "4K" if resolution == "4k" else resolution,
+            "duration": int(req.duration),
+            "aspect_ratio": req.aspect_ratio,
+            "generate_audio": req.generate_audio,
+        }
+
+    elif req.model == "kling/v4.5-preview/image-to-video":
+        payload = {
+            "prompt": req.prompt,
+            "start_image_url": req.image_url,
+            "end_image_url": req.end_image_url,
+            "duration": int(req.duration),
+            "resolution": resolution,
+            "enable_safety_checker": True,
+        }
+
+    elif req.model == "h3-max":
+        payload = {
+            "prompt": req.prompt,
+            "duration": req.duration,
+            "resolution": resolution,
+            "aspect_ratio": req.aspect_ratio,
+            "generate_audio": req.generate_audio,
+        }
+
+    else:
+        raise HTTPException(status_code=400, detail="Unsupported fal model")
+
+    submit_response = await client.post(
+        f"https://queue.fal.run/{model_id}",
+        headers=headers,
+        json=payload,
+    )
+    submit_response.raise_for_status()
+
+    queue_data = submit_response.json()
+
+    status_url = queue_data.get("status_url")
+    response_url = queue_data.get("response_url")
+
+    if (
+        not isinstance(status_url, str)
+        or not status_url.startswith("https://queue.fal.run/")
+        or not isinstance(response_url, str)
+        or not response_url.startswith("https://queue.fal.run/")
+    ):
+        raise HTTPException(
+            status_code=502,
+            detail="fal.ai returned invalid queue URLs",
+        )
+
+    for _ in range(120):
+        await asyncio.sleep(5)
+
+        status_response = await client.get(
+            status_url,
+            headers=headers,
+        )
+        status_response.raise_for_status()
+        status_data = status_response.json()
+
+        status = status_data.get("status")
+
+        if status == "COMPLETED":
+            if status_data.get("error"):
+                raise HTTPException(
+                    status_code=502,
+                    detail="fal.ai video generation failed",
+                )
+
+            result_response = await client.get(
+                response_url,
+                headers=headers,
+            )
+            result_response.raise_for_status()
+
+            result_data = result_response.json()
+            video_url = result_data.get("video", {}).get("url")
+
+            if not isinstance(video_url, str) or not video_url.startswith("https://"):
+                raise HTTPException(
+                    status_code=502,
+                    detail="fal.ai completed but video URL is missing",
+                )
+
+            return video_url
+
+        if status in {"FAILED", "CANCELLED"}:
+            raise HTTPException(
+                status_code=502,
+                detail="fal.ai video generation failed",
+            )
+
+    raise HTTPException(
+        status_code=504,
+        detail="fal.ai video generation timed out",
+    )
+
+
+async def generate_video_replicate(
+    req: VideoStudioGenerateRequest,
+) -> str:
+    if not REPLICATE_API_TOKEN:
+        raise HTTPException(status_code=500, detail="REPLICATE_API_TOKEN is missing")
+
+    try:
+        output = await asyncio.to_thread(
+            replicate.run,
+            req.model,
+            input={
+                "image": req.image_url,
+                "prompt": req.prompt.strip(),
+                "fast_mode": "Balanced",
+                "lora_scale": 1,
+                "aspect_ratio": req.aspect_ratio,
+                "sample_shift": 3,
+                "sample_steps": 30,
+                "negative_prompt": "",
+                "sample_guide_scale": 5,
+            },
+        )
+        return extract_media_url(output)
+    except HTTPException:
+        raise
+    except Exception as exc:
+        print(f"Replicate WAN video error: {type(exc).__name__}: {exc}")
+        raise HTTPException(
+            status_code=502,
+            detail="WAN video generation failed. No credits were deducted.",
+        )
+
+
+@app.post("/generate-video-studio")
+async def generate_video_studio(
+    req: VideoStudioGenerateRequest,
+    auth_user=Depends(get_authenticated_user),
+):
+    verified_email = verify_email(str(req.email), auth_user)
+
+    resolution = validate_video_settings(req)
+    if req.video_url and not req.video_url.startswith("https://"):
+        raise HTTPException(status_code=400, detail="Video reference must use HTTPS")
+    if req.video_url and req.model != "seedance-2-6-flash":
+        raise HTTPException(status_code=400, detail="Video reference input is supported only by Seedance 2.6 Flash")
+
+    image_input_models = {
+        "bytedance/seedance-2.6/reference-to-video",
+        "meta/muse-video-2/image-to-video",
+        "kling/v4.5-preview/image-to-video",
+        "kling-4.5-preview/image-to-video",
+        "ltx/2-5-fast-image-to-video",
+        "ltx/2-5-fast-audio-to-video",
+        "ltx/2-5-pro-image-to-video",
+        "wavespeedai/wan-2.1-i2v-480p",
+    }
+    required_image_models = image_input_models
+    if req.image_url and not req.image_url.startswith("https://"):
+        raise HTTPException(status_code=400, detail="Image input must use HTTPS")
+    if req.image_url and req.model not in image_input_models:
+        raise HTTPException(status_code=400, detail="Image input is not supported by this video model")
+    if req.model in required_image_models and not req.image_url:
+        raise HTTPException(status_code=400, detail="A public HTTPS image URL is required for this video model")
+    if req.end_image_url and not req.end_image_url.startswith("https://"):
+        raise HTTPException(status_code=400, detail="End image input must use HTTPS")
+    if req.end_image_url and req.model != "kling/v4.5-preview/image-to-video":
+        raise HTTPException(status_code=400, detail="End image input is supported only by Kling 4.5 Image-to-Video")
+    if req.end_image_url and not req.image_url:
+        raise HTTPException(status_code=400, detail="A start image is required when an end image is provided")
+
+    if req.audio_url and not req.audio_url.startswith("https://"):
+        raise HTTPException(status_code=400, detail="Audio input must use HTTPS")
+    if req.audio_url and req.model != "ltx/2-5-fast-audio-to-video":
+        raise HTTPException(status_code=400, detail="Audio input is supported only by LTX Fast Audio-to-Video")
+    if req.model == "ltx/2-5-fast-audio-to-video" and not req.audio_url:
+        raise HTTPException(status_code=400, detail="A public HTTPS audio URL is required")
+
+    config = VIDEO_MODEL_PRICES[req.model]
+
+    if config["provider"] == "kie" and not KIE_API_KEY:
+        raise HTTPException(
+            status_code=500,
+            detail="KIE_API_KEY is missing",
+        )
+
+    if config["provider"] == "fal" and not FAL_KEY:
+        raise HTTPException(
+            status_code=500,
+            detail="FAL_KEY is missing",
+        )
+
+    if config["provider"] == "replicate" and not REPLICATE_API_TOKEN:
+        raise HTTPException(
+            status_code=500,
+            detail="REPLICATE_API_TOKEN is missing",
+        )
+
+    charge = get_video_charge(
+        req.model,
+        req.duration,
+        resolution,
+        bool(req.video_url),
+    )
+
+    # Check balance before starting the provider job.
+    if get_user_credits(verified_email) < charge:
+        raise HTTPException(
+            status_code=402,
+            detail=f"Insufficient credits. Required: {charge}",
+        )
+
+    try:
+        async with httpx.AsyncClient(timeout=60) as client:
+
+            if config["provider"] == "kie":
+                video_url = await generate_video_kie(
+                    client, req, resolution
+                )
+            elif config["provider"] == "fal":
+                video_url = await generate_video_fal(
+                    client, req, resolution
+                )
+            else:
+                video_url = await generate_video_replicate(req)
+
+        # Deduct only after the provider confirms success and returns a URL.
+        remaining = deduct_credits(
+            verified_email,
+            charge,
+        )
+
+        return {
+            "success": True,
+            "provider": config["provider"],
+            "model": req.model,
+            "video_url": video_url,
+            "duration": req.duration,
+            "resolution": resolution,
+            "aspect_ratio": req.aspect_ratio,
+            "charged_credits": charge,
+            "remaining_credits": remaining,
+        }
+
+    except HTTPException:
+        raise
+
+    except httpx.HTTPStatusError as exc:
+        print(
+            f"Video provider HTTP error: {exc.response.status_code} "
+            f"{exc.response.text[:1000]}"
+        )
+        raise HTTPException(
+            status_code=502,
+            detail="Video provider request failed. No credits were deducted.",
+        )
+
+    except Exception as exc:
+        print(
+            f"Video Studio error: {type(exc).__name__}: {exc}"
+        )
+        raise HTTPException(
+            status_code=502,
+            detail="Video generation failed. No credits were deducted.",
+        )
+
+
+
+# ==================================================
+# VIDEO GENERATION - REPLICATE
+# ==================================================
+
+
+@app.post("/generate-video")
+def generate_video(
+    req: VideoGenerateRequest,
+    auth_user=Depends(get_authenticated_user),
+):
+    verified_email = verify_email(str(req.email), auth_user)
+
+    if not REPLICATE_API_TOKEN:
+        raise HTTPException(
+            status_code=500, detail="REPLICATE_API_TOKEN is missing"
+        )
+
+    if get_user_credits(verified_email) < 5:
+        raise HTTPException(
+            status_code=402, detail="Insufficient credits (5 required)"
+        )
+
+    try:
+        output = replicate.run(
+            "anotherjesse/zeroscope-v2-xl:9f747673945c62801b13b84701c783929c0ee784e4748ec062204894dda1a351",
+            input={"prompt": req.prompt},
+        )
+        video_url = extract_media_url(output)
+        remaining = deduct_credits(verified_email, 5)
+        return {
+            "success": True,
+            "video_url": video_url,
+            "remaining_credits": remaining,
+        }
+    except HTTPException:
+        raise
+    except Exception as exc:
+        print(f"Replicate video error: {type(exc).__name__}: {exc}")
+        raise HTTPException(
+            status_code=502, detail="Video generation failed. Check backend logs."
+        )
+
+
+# ==================================================
+# USER NOTIFICATIONS
+# ==================================================
+
+
+@app.get("/notifications")
+def get_notifications(auth_user=Depends(get_authenticated_user)):
+    email = (auth_user.email or "").strip().lower()
+    db = get_supabase()
+
+    try:
+        result = (
+            db.table("notifications")
+            .select("*")
+            .eq("user_email", email)
+            .order("created_at", desc=True)
+            .limit(50)
+            .execute()
+        )
+        notifications = result.data or []
+        unread_count = sum(
+            1 for item in notifications if not item.get("is_read", False)
+        )
+        return {
+            "success": True,
+            "notifications": notifications,
+            "unread_count": unread_count,
+        }
+    except Exception as exc:
+        print(f"Get notifications error: {type(exc).__name__}: {exc}")
+        raise HTTPException(
+            status_code=500, detail="Could not load notifications"
+        )
+
+
+@app.put("/notifications/{notification_id}/read")
+def mark_notification_read(
+    notification_id: str,
+    auth_user=Depends(get_authenticated_user),
+):
+    email = (auth_user.email or "").strip().lower()
+    db = get_supabase()
+
+    try:
+        result = (
+            db.table("notifications")
+            .update({"is_read": True})
+            .eq("id", notification_id)
+            .eq("user_email", email)
+            .execute()
+        )
+        if not result.data:
+            raise HTTPException(status_code=404, detail="Notification not found")
+        return {"success": True}
+    except HTTPException:
+        raise
+    except Exception as exc:
+        print(f"Mark notification error: {type(exc).__name__}: {exc}")
+        raise HTTPException(
+            status_code=500, detail="Could not update notification"
+        )
+
+
+# ==================================================
+# ADMIN - SEND NOTIFICATIONS
+# ==================================================
+
+
+@app.post("/admin/notifications")
+def admin_send_notification(
+    req: AdminNotificationRequest,
+    background_tasks: BackgroundTasks,
+    auth_user=Depends(get_authenticated_user),
+):
+    admin_email = (auth_user.email or "").strip().lower()
+
+    if not is_admin_email(admin_email):
+        raise HTTPException(status_code=403, detail="Admin access required")
+
+    db = get_supabase()
+
+    try:
+        if req.user_email:
+            recipients = [req.user_email.strip().lower()]
+        else:
+            users_result = db.table("users").select("email").execute()
+            recipients = list(
+                {
+                    item["email"].strip().lower()
+                    for item in (users_result.data or [])
+                    if item.get("email")
+                }
+            )
+
+        if not recipients:
+            raise HTTPException(status_code=404, detail="No users found")
+
+        notification_rows = [
+            {
+                "user_email": recipient,
+                "title": req.title,
+                "message": req.message,
+                "type": req.type,
+                "is_read": False,
+            }
+            for recipient in recipients
+        ]
+
+        result = db.table("notifications").insert(notification_rows).execute()
+        if not result.data:
+            raise HTTPException(
+                status_code=500,
+                detail="Notifications were not saved in database",
+            )
+
+        if req.send_email:
+            for recipient in recipients:
+                background_tasks.add_task(
+                    send_notification_email,
+                    recipient,
+                    req.title,
+                    req.message,
+                )
+
+        return {
+            "success": True,
+            "recipient_count": len(recipients),
+            "notifications_created": len(result.data),
+        }
+    except HTTPException:
+        raise
+    except Exception as exc:
+        print(f"Admin notification error: {type(exc).__name__}: {exc}")
+        raise HTTPException(
+            status_code=500, detail="Could not send notifications"
+        )
