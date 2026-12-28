@@ -1,9 +1,11 @@
 import asyncio
 import base64
+import hashlib
 from datetime import datetime, timezone
 from email.message import EmailMessage
 import io
 import json
+import logging
 import os
 import re
 import smtplib
@@ -53,6 +55,13 @@ KIE_API_KEY = os.getenv("KIE_API_KEY")
 FAL_KEY = os.getenv("FAL_KEY")
 SUPABASE_URL = os.getenv("SUPABASE_URL")
 SUPABASE_KEY = os.getenv("SUPABASE_KEY")
+META_PIXEL_ID = os.getenv("META_PIXEL_ID", "1494610486118073").strip()
+META_CAPI_ACCESS_TOKEN = os.getenv("META_CAPI_ACCESS_TOKEN")
+META_GRAPH_API_VERSION = os.getenv("META_GRAPH_API_VERSION", "v24.0").strip()
+META_CAPI_TEST_EVENT_CODE = os.getenv("META_CAPI_TEST_EVENT_CODE", "").strip()
+if not META_CAPI_TEST_EVENT_CODE:
+    META_CAPI_TEST_EVENT_CODE = None
+logger = logging.getLogger(__name__)
 
 UPI_ID = os.getenv("UPI_ID", "kalathingalpalliyali@federal")
 PAYEE_NAME = os.getenv("PAYEE_NAME", "ai.kpspoint")
@@ -274,6 +283,9 @@ class MemoryUpdateRequest(EmailRequest):
 class UtrSubmitRequest(EmailRequest):
     utr: str = Field(min_length=6, max_length=64)
     amount_inr: int = Field(ge=100)
+    meta_marketing_consent: bool = False
+    meta_fbp: Optional[str] = Field(default=None, max_length=255)
+    meta_fbc: Optional[str] = Field(default=None, max_length=255)
 
 
 
@@ -1091,6 +1103,124 @@ def get_upi_qr(
     }
 
 
+def send_approved_upi_purchase_event(db, transaction: dict, utr: str) -> dict:
+    event_id = transaction.get("meta_purchase_event_id") or (
+        "kpspoint_upi_"
+        + hashlib.sha256(utr.encode("utf-8")).hexdigest()
+    )
+
+    def save_result(status: str, error: Optional[str] = None) -> dict:
+        db.table("upi_transactions").update(
+            {
+                "meta_purchase_event_status": status,
+                "meta_purchase_event_id": event_id,
+                "meta_purchase_event_error": error,
+            }
+        ).eq("utr", utr).execute()
+        return {
+            "status": status,
+            "event_id": event_id,
+            "error": error,
+        }
+
+    if transaction.get("meta_purchase_event_status") == "sent":
+        return {
+            "status": "sent",
+            "event_id": event_id,
+            "error": None,
+        }
+
+    if not transaction.get("meta_marketing_consent", False):
+        return save_result("skipped_consent")
+
+    if not META_CAPI_ACCESS_TOKEN:
+        return save_result(
+            "not_configured",
+            "META_CAPI_ACCESS_TOKEN is not configured in the backend.",
+        )
+
+    amount_paid = int(transaction["amount_inr"])
+    email = transaction["email"].strip().lower()
+    user_data = {
+        "em": [
+            hashlib.sha256(email.encode("utf-8")).hexdigest(),
+        ],
+    }
+    if transaction.get("meta_fbp"):
+        user_data["fbp"] = transaction["meta_fbp"]
+    if transaction.get("meta_fbc"):
+        user_data["fbc"] = transaction["meta_fbc"]
+
+    payload = {
+        "data": [
+            {
+                "event_name": "Purchase",
+                "event_time": int(datetime.now(timezone.utc).timestamp()),
+                "event_id": event_id,
+                "action_source": "website",
+                "event_source_url": "https://ai.kpspoint.com/",
+                "user_data": user_data,
+                "custom_data": {
+                    "currency": "INR",
+                    "value": amount_paid,
+                    "content_name": "KPS POINT credits",
+                },
+            }
+        ]
+    }
+    if META_CAPI_TEST_EVENT_CODE:
+        payload["test_event_code"] = META_CAPI_TEST_EVENT_CODE
+
+    db.table("upi_transactions").update(
+        {
+            "meta_purchase_event_status": "sending",
+            "meta_purchase_event_id": event_id,
+            "meta_purchase_event_error": None,
+        }
+    ).eq("utr", utr).execute()
+
+    endpoint = (
+        f"https://graph.facebook.com/{META_GRAPH_API_VERSION}/"
+        f"{META_PIXEL_ID}/events"
+    )
+    try:
+        response = httpx.post(
+            endpoint,
+            json=payload,
+            headers={"Authorization": f"Bearer {META_CAPI_ACCESS_TOKEN}"},
+            timeout=10.0,
+        )
+        response.raise_for_status()
+    except httpx.HTTPError as exc:
+        logger.error(
+            "Meta Conversions API request failed for event %s (%s).",
+            event_id,
+            type(exc).__name__,
+        )
+        return save_result(
+            "failed",
+            "Meta Conversions API request failed. Check backend logs.",
+        )
+
+    try:
+        result = response.json()
+    except ValueError:
+        logger.error("Meta returned invalid JSON for event %s.", event_id)
+        return save_result(
+            "failed",
+            "Meta returned an invalid response. Check backend logs.",
+        )
+
+    if not isinstance(result, dict) or result.get("events_received") != 1:
+        logger.error("Meta did not accept purchase event %s.", event_id)
+        return save_result(
+            "failed",
+            "Meta did not accept the Purchase event. Check backend logs.",
+        )
+
+    return save_result("sent")
+
+
 @app.post("/submit-upi-utr")
 def submit_upi_utr(
     req: UtrSubmitRequest,
@@ -1119,6 +1249,9 @@ def submit_upi_utr(
             "utr": clean_utr,
             "amount_inr": req.amount_inr,
             "status": "pending",
+            "meta_marketing_consent": req.meta_marketing_consent,
+            "meta_fbp": req.meta_fbp if req.meta_marketing_consent else None,
+            "meta_fbc": req.meta_fbc if req.meta_marketing_consent else None,
             "created_at": datetime.now(timezone.utc).isoformat(),
         }
     ).execute()
@@ -1160,7 +1293,14 @@ def approve_upi_utr(
 
     tx = tx_res.data[0]
     if tx.get("status") == "approved":
-        return {"success": True, "status": "already_approved", "utr": clean_utr}
+        meta_result = send_approved_upi_purchase_event(db, tx, clean_utr)
+        return {
+            "success": True,
+            "status": "already_approved",
+            "utr": clean_utr,
+            "meta_purchase_status": meta_result["status"],
+            "meta_purchase_error": meta_result["error"],
+        }
 
     if tx.get("status") != "pending":
         raise HTTPException(
@@ -1187,6 +1327,8 @@ def approve_upi_utr(
     db.table("upi_transactions").update({"status": "approved"}).eq(
         "utr", clean_utr
     ).execute()
+    tx["status"] = "approved"
+    meta_result = send_approved_upi_purchase_event(db, tx, clean_utr)
 
     create_notification(
         user_email,
@@ -1202,6 +1344,8 @@ def approve_upi_utr(
         "utr": clean_utr,
         "email": user_email,
         "new_credits": new_credits,
+        "meta_purchase_status": meta_result["status"],
+        "meta_purchase_error": meta_result["error"],
     }
 
 
@@ -3432,9 +3576,12 @@ async def generate_video_studio(
             detail="Video generation failed. No credits were deducted.",
         )
 
-     # ==================================================
-     # VIDEO GENERATION - REPLICATE
+
+
 # ==================================================
+# VIDEO GENERATION - REPLICATE
+# ==================================================
+
 
 @app.post("/generate-video")
 def generate_video(
@@ -3609,61 +3756,4 @@ def admin_send_notification(
         print(f"Admin notification error: {type(exc).__name__}: {exc}")
         raise HTTPException(
             status_code=500, detail="Could not send notifications"
-        )
-        # ==================================================
-        # DEVICE ID VERIFICATION
-        # ==================================================
-
-   class DeviceVerifyRequest(EmailRequest):
-        device_id: str = Field(min_length=1, max_length=255)
-
-        @app.post("/verify-device")
-  def verify_user_device(
-        req: DeviceVerifyRequest,
-        auth_user=Depends(get_authenticated_user),
-        ):
-        """
-        Verifies if the user is logging in from the same device.
-        If the account has no device_id, it binds the current device_id to the account.
-        If the device_id mismatches, it blocks the login.
-        """
-        verified_email = verify_email(str(req.email), auth_user)
-        db = get_supabase()
-
- try:
-        # Check current device_id in users table
-        result = db.table("users").select("device_id").eq("email", verified_email).limit(1).execute()
-        
-        if not result.data:
-            # If user row doesn't exist, create it with device_id
-            db.table("users").insert({
-                "email": verified_email,
-                "credits": 100.00,
-                "device_id": req.device_id
-            }).execute()
-            return {"success": True, "message": "Device registered successfully"}
-
-        user_data = result.data[0]
-        registered_device_id = user_data.get("device_id")
-
-        if not registered_device_id:
-            # If user exists but no device is bound yet, bind this device
-            db.table("users").update({"device_id": req.device_id}).eq("email", verified_email).execute()
-            return {"success": True, "message": "Device registered successfully"}
-            
-        if registered_device_id != req.device_id:
-            # If device ID mismatches, block login
-            raise HTTPException(
-                status_code=403, 
-                detail="This account is already logged in on another device. Multiple devices are not allowed."
-            )
-
-        return {"success": True, "message": "Device verified"}
-
-    except HTTPException:
-        raise
-    except Exception as exc:
-        print(f"Device verification error: {type(exc).__name__}: {exc}")
-        raise HTTPException(
-            status_code=500, detail="Could not verify device"
         )
