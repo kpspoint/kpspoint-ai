@@ -1082,17 +1082,18 @@ def get_upi_qr(
     email = verify_email(str(req.email), auth_user)
 
     amount = req.amount_inr
-if amount < MIN_RECHARGE_INR:
-    raise HTTPException(
-        status_code=400,
-        detail="Minimum recharge amount is ₹100",
-    )
 
-credits = int(
-    money(
-        amount * RECHARGE_CREDITS_ADDED / RECHARGE_PRICE_INR
+    if amount < MIN_RECHARGE_INR:
+        raise HTTPException(
+            status_code=400,
+            detail="Minimum recharge amount is ₹100",
+        )
+
+    credits = int(
+        money(
+            amount * RECHARGE_CREDITS_ADDED / RECHARGE_PRICE_INR
+        )
     )
-)
 
     return {
         "success": True,
@@ -1104,7 +1105,6 @@ credits = int(
         "upi_link": generate_upi_link(amount),
         "qr_base64_png": generate_upi_qr_base64(amount, credits),
     }
-
 
 def send_approved_upi_purchase_event(db, transaction: dict, utr: str) -> dict:
     event_id = transaction.get("meta_purchase_event_id") or (
