@@ -3432,12 +3432,9 @@ async def generate_video_studio(
             detail="Video generation failed. No credits were deducted.",
         )
 
-
-
+     # ==================================================
+     # VIDEO GENERATION - REPLICATE
 # ==================================================
-# VIDEO GENERATION - REPLICATE
-# ==================================================
-
 
 @app.post("/generate-video")
 def generate_video(
@@ -3614,26 +3611,26 @@ def admin_send_notification(
             status_code=500, detail="Could not send notifications"
         )
         # ==================================================
-# DEVICE ID VERIFICATION
-# ==================================================
+        # DEVICE ID VERIFICATION
+        # ==================================================
 
-class DeviceVerifyRequest(EmailRequest):
-    device_id: str = Field(min_length=1, max_length=255)
+   class DeviceVerifyRequest(EmailRequest):
+        device_id: str = Field(min_length=1, max_length=255)
 
-@app.post("/verify-device")
-def verify_user_device(
-    req: DeviceVerifyRequest,
-    auth_user=Depends(get_authenticated_user),
-):
-    """
-    Verifies if the user is logging in from the same device.
-    If the account has no device_id, it binds the current device_id to the account.
-    If the device_id mismatches, it blocks the login.
-    """
-    verified_email = verify_email(str(req.email), auth_user)
-    db = get_supabase()
+        @app.post("/verify-device")
+  def verify_user_device(
+        req: DeviceVerifyRequest,
+        auth_user=Depends(get_authenticated_user),
+        ):
+        """
+        Verifies if the user is logging in from the same device.
+        If the account has no device_id, it binds the current device_id to the account.
+        If the device_id mismatches, it blocks the login.
+        """
+        verified_email = verify_email(str(req.email), auth_user)
+        db = get_supabase()
 
-    try:
+ try:
         # Check current device_id in users table
         result = db.table("users").select("device_id").eq("email", verified_email).limit(1).execute()
         
