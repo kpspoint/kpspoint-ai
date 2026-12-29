@@ -2918,7 +2918,7 @@ export default function Home() {
                   {user.email}
                 </span>
                 <button
-                  onClick={() => supabase.auth.signOut()}
+                  onClick={handleLogout} // ഇവിടെയാണ് മാറ്റം വരുത്തേണ്ടത്
                   className="rounded p-1.5 text-slate-400 transition hover:text-red-400"
                   title={t.logout}
                 >
@@ -2930,7 +2930,7 @@ export default function Home() {
                 onClick={openLoginModal}
                 className={`w-full rounded-xl border py-2.5 text-xs font-medium ${ui.surface}`}
               >
-                Login with Email
+                <LogOut size={16} />
               </button>
             )}
           </div>
