@@ -1,6 +1,4 @@
-
 "use client";
-
 import { useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import {
@@ -35,6 +33,7 @@ import {
   ChevronDown,
   ExternalLink,
   Download,
+  Upload,
 } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 
@@ -47,6 +46,7 @@ type ThemeMode =
   | "midnight-luxe"
   | "emerald-noir"
   | "rose-gold";
+
 type GeminiChatSelection = "default" | "gemini-3.8-flash" | "gemini-4-neon";
 
 type ChatMessage = {
@@ -139,8 +139,9 @@ const modelRateCatalog: ModelRate[] = [
   { category: "Music", name: "KIE Convert to WAV", modelId: "ai-music-api/convert-to-wav-format", rate: "₹1 / request" },
   { category: "Music", name: "KIE Validation Phrase", modelId: "ai-music-api/validation-phrase", rate: "Free / ₹0 (as supplied)" },
   { category: "Music", name: "KIE Regenerate Phrase", modelId: "ai-music-api/regenerate-phrase", rate: "Free / ₹0 (as supplied)" },
-  { category: "AI", name: "Gemini 3.8 Flash", modelId: "gemini-3.8-flash", rate: "Input ₹285 / 1M tokens • output ₹1,425 / 1M tokens" },
-  { category: "AI", name: "Gemini 4 Neon", modelId: "gemini-4-neon", rate: "Input ₹1 / 1K tokens • output ₹3 / 1K tokens" },
+  { category: "AI", name: "Gemini 3.5 Flash-Lite", modelId: "gemini-3.5-flash-lite", rate: "Input ₹0.10 / 1K tokens • output ₹0.60 / 1K tokens" },
+  { category: "AI", name: "Gemini 3.8 Flash", modelId: "gemini-3.8-flash", rate: "Input ₹0.50 / 1K tokens • output ₹1.50 / 1K tokens" },
+  { category: "AI", name: "Gemini 4 Neon", modelId: "gemini-4-neon", rate: "Input ₹5 / 1K tokens • output ₹5 / 1K tokens • paid tier required" },
 ];
 
 const geminiChatOptions: { id: GeminiChatSelection; label: string }[] = [
@@ -450,8 +451,8 @@ const estimateImageCharge = (
       ? resolution === "1K"
         ? klingLongImageRates[longImageLength]["1K"]
         : resolution === "2K"
-          ? klingLongImageRates[longImageLength]["2K"]
-          : 0
+        ? klingLongImageRates[longImageLength]["2K"]
+        : 0
       : imageRatesByModel[model][resolution] || 0;
   const referenceCharge =
     hasReference &&
@@ -510,7 +511,7 @@ const getToolLabel = (name: string, t: any) => {
   if (name === "Image Studio") return t.image;
   if (name === "Video Studio") return t.video;
   if (name === "Music Studio") return t.music;
-  if (name === "Models & Rates") return "Models & Rates";
+  if (name === "Models & Rates") return t.modelsRates;
   if (name === "UPI Details") return "UPI Details";
   if (name === "QR Code") return "QR Code";
   return name;
@@ -519,36 +520,53 @@ const getToolLabel = (name: string, t: any) => {
 const speechLangMap: Record<string, string> = {
   Malayalam: "ml-IN",
   English: "en-US",
+  Tamil: "ta-IN",
   Hindi: "hi-IN",
   Arabic: "ar-SA",
   Urdu: "ur-PK",
+  Kannada: "kn-IN",
+  Telugu: "te-IN",
 };
 
 const supportedLanguages = [
   "English",
   "Malayalam",
+  "Tamil",
   "Hindi",
   "Arabic",
   "Urdu",
+  "Kannada",
+  "Telugu",
 ];
 
 export default function Home() {
   const [user, setUser] = useState<any>(null);
 
+  // --- NEW DEVICE ID STATE ---
+  const [deviceId, setDeviceId] = useState<string>("");
+
+  useEffect(() => {
+    if (typeof window !== "undefined") {
+      let storedDeviceId = localStorage.getItem("kpspoint_device_id");
+      if (!storedDeviceId) {
+        storedDeviceId = crypto.randomUUID();
+        localStorage.setItem("kpspoint_device_id", storedDeviceId);
+      }
+      setDeviceId(storedDeviceId);
+    }
+  }, []);
+
   // Account / UPI state
   const [accountOpen, setAccountOpen] = useState(false);
   const [isAdmin, setIsAdmin] = useState(false);
-
   const [recharge, setRecharge] = useState<any>(null);
   const [utr, setUtr] = useState("");
   const [rechargeAmountInput, setRechargeAmountInput] = useState("100");
-
   const rechargeAmount = Number(rechargeAmountInput);
   const validRechargeAmount =
     rechargeAmountInput.trim() !== "" &&
     Number.isInteger(rechargeAmount) &&
     rechargeAmount >= 100;
-
   const rechargeUpiLink =
     recharge?.upi_id && validRechargeAmount
       ? `upi://pay?${new URLSearchParams({
@@ -559,19 +577,16 @@ export default function Home() {
           tn: `${rechargeAmount} Credits`,
         }).toString()}`
       : "";
-
   const dynamicQrUrl = rechargeUpiLink
     ? `https://api.qrserver.com/v1/create-qr-code/?size=300x300&data=${encodeURIComponent(
         rechargeUpiLink
       )}`
     : "";
-
   const [submittingUtr, setSubmittingUtr] = useState(false);
   const [copiedUpi, setCopiedUpi] = useState(false);
   const [checkingSession, setCheckingSession] = useState(true);
   const [activeTool, setActiveTool] = useState("AI Chat");
   const [sidebarOpen, setSidebarOpen] = useState(false);
-
   const [theme, setTheme] = useState<ThemeMode>(() => {
     if (typeof window !== "undefined") {
       const saved = localStorage.getItem("kpspoint_theme");
@@ -588,7 +603,6 @@ export default function Home() {
     }
     return "aurora";
   });
-
   const [language, setLanguage] = useState(() => {
     if (typeof window !== "undefined") {
       const saved = localStorage.getItem("kpspoint_language");
@@ -596,7 +610,7 @@ export default function Home() {
     }
     return "English";
   });
-
+  const [languageChangePending, setLanguageChangePending] = useState(false);
   const [geminiChatSelection, setGeminiChatSelection] =
     useState<GeminiChatSelection>(() => {
       if (typeof window !== "undefined") {
@@ -611,7 +625,6 @@ export default function Home() {
       }
       return "default";
     });
-
   const [credits, setCredits] = useState<number | null>(null);
 
   // Chat state
@@ -665,7 +678,6 @@ export default function Home() {
   const [videoImageUrl, setVideoImageUrl] = useState("");
   const [videoEndImageUrl, setVideoEndImageUrl] = useState("");
   const [videoAudioUrl, setVideoAudioUrl] = useState("");
-
   const [generatedVideo, setGeneratedVideo] = useState("");
   const [generatingVideo, setGeneratingVideo] = useState(false);
 
@@ -712,12 +724,20 @@ export default function Home() {
   const chatEndRef = useRef<HTMLDivElement>(null);
   const speechUtteranceRef = useRef<SpeechSynthesisUtterance | null>(null);
 
+  // --- NEW MEDIA UPLOAD STATES ---
+  const [uploadingMedia, setUploadingMedia] = useState(false);
+  const mediaUploadRef = useRef<HTMLInputElement>(null);
+  const [uploadTarget, setUploadTarget] = useState<
+    "imageRef" | "videoRef" | "videoImageRef" | "videoEndImageRef" | "videoAudioRef" | null
+  >(null);
+
   const translations: Record<string, Record<string, string>> = {
     Malayalam: {
       chat: "AI ചാറ്റ്",
       image: "ഇമേജ് സ്റ്റുഡിയോ",
       video: "വീഡിയോ സ്റ്റുഡിയോ",
       music: "മ്യൂസിക് സ്റ്റുഡിയോ",
+      modelsRates: "മോഡലുകളും നിരക്കുകളും",
       history: "ചാറ്റ് ചരിത്രം",
       newChat: "പുതിയ ചാറ്റ്",
       dashboard: "ഡാഷ്ബോർഡ്",
@@ -744,6 +764,7 @@ export default function Home() {
       image: "Image Studio",
       video: "Video Studio",
       music: "Music Studio",
+      modelsRates: "Models & Rates",
       history: "Chat History",
       newChat: "New Chat",
       dashboard: "Dashboard",
@@ -770,6 +791,7 @@ export default function Home() {
       image: "इमेज स्टूडियो",
       video: "वीडियो स्टूडियो",
       music: "म्यूजिक स्टूडियो",
+      modelsRates: "मॉडल और दरें",
       history: "चैट इतिहास",
       newChat: "नई चैट",
       dashboard: "डैशबोर्ड",
@@ -796,6 +818,7 @@ export default function Home() {
       image: "استوديو الصور",
       video: "استوديو الفيديو",
       music: "استوديو الموسيقى",
+      modelsRates: "النماذج والأسعار",
       history: "سجل المحادثات",
       newChat: "محادثة جديدة",
       dashboard: "لوحة التحكم",
@@ -822,6 +845,7 @@ export default function Home() {
       image: "امیج اسٹوڈیو",
       video: "ویڈیو اسٹوڈیو",
       music: "میوزک اسٹوڈیو",
+      modelsRates: "ماڈلز اور نرخ",
       history: "چیٹ کی تاریخ",
       newChat: "نئی چیٹ",
       dashboard: "ڈیش بورڈ",
@@ -843,9 +867,590 @@ export default function Home() {
       generateImage: "تصویر بنائیں",
       generatingImage: "تصویر بن رہی ہے...",
     },
+    Tamil: {
+      chat: "AI அரட்டை",
+      image: "பட ஸ்டுடியோ",
+      video: "காணொளி ஸ்டுடியோ",
+      music: "இசை ஸ்டுடியோ",
+      modelsRates: "மாதிரிகள் மற்றும் கட்டணங்கள்",
+      history: "அரட்டை வரலாறு",
+      newChat: "புதிய அரட்டை",
+      dashboard: "முகப்புப் பலகை",
+      logout: "வெளியேறு",
+      credits: "கிரெடிட்கள்",
+      welcome: "KPS POINT AI-க்கு வரவேற்கிறோம்",
+      ask: "என்ன கேட்க விரும்புகிறீர்கள்?",
+      placeholder: "உங்கள் கேள்வியை இங்கே எழுதுங்கள்...",
+      thinking: "AI யோசிக்கிறது...",
+      noChats: "முந்தைய அரட்டைகள் இல்லை.",
+      attach: "கோப்பை இணைக்கவும்",
+      camera: "கேமரா",
+      voice: "குரல் உள்ளீடு",
+      listen: "கேளுங்கள்",
+      pauseAudio: "ஒலியை இடைநிறுத்து",
+      resumeAudio: "ஒலியைத் தொடரு",
+      stopAudio: "ஒலியை நிறுத்து",
+      send: "செய்தியை அனுப்பு",
+      generateImage: "படத்தை உருவாக்கு",
+      generatingImage: "படம் உருவாக்கப்படுகிறது...",
+    },
+    Kannada: {
+      chat: "AI ಚಾಟ್",
+      image: "ಚಿತ್ರ ಸ್ಟುಡಿಯೋ",
+      video: "ವೀಡಿಯೊ ಸ್ಟುಡಿಯೋ",
+      music: "ಸಂಗೀತ ಸ್ಟುಡಿಯೋ",
+      modelsRates: "ಮಾದರಿಗಳು ಮತ್ತು ದರಗಳು",
+      history: "ಚಾಟ್ history",
+      newChat: "ಹೊಸ ಚಾಟ್",
+      dashboard: "ಡ್ಯಾಶ್‌ಬೋರ್ಡ್",
+      logout: "ಲಾಗ್ ಔಟ್",
+      credits: "ಕ್ರೆಡಿಟ್‌ಗಳು",
+      welcome: "KPS POINT AI ಗೆ ಸ್ವಾಗತ",
+      ask: "ನೀವು ಏನು ಕೇಳಲು ಬಯಸುತ್ತೀರಿ?",
+      placeholder: "ನಿಮ್ಮ ಪ್ರಶ್ನೆಯನ್ನು ಇಲ್ಲಿ ಬರೆಯಿರಿ...",
+      thinking: "AI ಯೋಚಿಸುತ್ತಿದೆ...",
+      noChats: "ಹಿಂದಿನ ಚಾಟ್‌ಗಳು ಇನ್ನೂ ಇಲ್ಲ.",
+      attach: "ಫೈಲ್ ಲಗತ್ತಿಸಿ",
+      camera: "ಕ್ಯಾಮೆರಾ",
+      voice: "ಧ್ವನಿ ಇನ್‌ಪುಟ್",
+      listen: "ಕೇಳಿ",
+      pauseAudio: "ಆಡಿಯೊ ವಿರಾಮಗೊಳಿಸಿ",
+      resumeAudio: "ಆಡಿಯೊ ಮುಂದುವರಿಸಿ",
+      stopAudio: "ಆಡಿಯೊ ನಿಲ್ಲಿಸಿ",
+      send: "ಸಂದೇಶ ಕಳುಹಿಸಿ",
+      generateImage: "ಚಿತ್ರ ರಚಿಸಿ",
+      generatingImage: "ಚಿತ್ರ ರಚಿಸಲಾಗುತ್ತಿದೆ...",
+    },
+    Telugu: {
+      chat: "AI చాట్",
+      image: "చిత్ర స్టూడియో",
+      video: "వీడియో స్టూడియో",
+      music: "సంగీత స్టూడియో",
+      modelsRates: "మోడళ్లు మరియు ధరలు",
+      history: "చాట్ చరిత్ర",
+      newChat: "కొత్త చాట్",
+      dashboard: "డాష్‌బోర్డ్",
+      logout: "లాగ్ అవుట్",
+      credits: "క్రెడిట్‌లు",
+      welcome: "KPS POINT AIకి స్వాగతం",
+      ask: "మీరు ఏమి అడగాలనుకుంటున్నారు?",
+      placeholder: "మీ ప్రశ్నను ఇక్కడ రాయండి...",
+      thinking: "AI ఆలోచిస్తోంది...",
+      noChats: "ఇంకా పాత చాట్‌లు లేవు.",
+      attach: "ఫైల్ జోడించండి",
+      camera: "కెమెరా",
+      voice: "వాయిస్ ఇన్‌పుట్",
+      listen: "వినండి",
+      pauseAudio: "ఆడియోను పాజ్ చేయండి",
+      resumeAudio: "ఆడియోను కొనసాగించండి",
+      stopAudio: "ఆడియోను ఆపండి",
+      send: "సందేశం పంపండి",
+      generateImage: "చిత్రాన్ని రూపొందించండి",
+      generatingImage: "చిత్రం రూపొందుతోంది...",
+    },
+  };
+  const t = translations[language] || translations.English;
+
+  const studioTranslations: Record<string, Record<string, string>> = {
+    English: {
+      studioLabel: "Creative Studio",
+      imageIntro: "Choose a model, set the output, and review your image before saving.",
+      videoIntro: "Set your video options and review the estimated credits before generating.",
+      imagePrompt: "Describe the image you want to generate...",
+      videoPrompt: "Describe your video...",
+      referenceImage: "Reference image URL",
+      required: "required",
+      optional: "optional",
+      openImage: "Open image",
+      providerAccess: "Use a public HTTPS URL the provider can access.",
+      providerDefault: "Provider-default image resolution",
+      imageCount: "Number of images (1–10)",
+      imageLayers: "Number of layers (2–10)",
+      productPageLength: "Product page length",
+      short: "Short",
+      medium: "Medium",
+      long: "Long",
+      estimatedCharge: "Estimated charge",
+      availableCredits: "Available credits",
+      loginToView: "Login to view",
+      estimatedBalance: "Estimated balance after",
+      imageChargeNote: "Charge depends on the selected model and resolution.",
+      videoRates: "Video model rates",
+      finalChargeNote: "The final charge is returned by the API after successful generation.",
+      durationSeconds: "Duration (seconds)",
+      resolution: "Resolution",
+      aspectRatio: "Aspect Ratio",
+      audio: "Audio",
+      generateAudioOn: "Generate audio: On",
+      generateAudioOff: "Generate audio: Off",
+      generateVideo: "Generate Video",
+      generatingVideo: "Generating Video...",
+      generatedVideo: "Generated Video",
+      previewVideo: "Preview your video or open it to save a copy.",
+      openVideo: "Open / Save",
+      catalogTitle: "AI Models & Rates",
+      customerPricing: "Customer pricing",
+      catalogNote: "1 credit = ₹1. Prices below are copied from the supplied rate notes. Rate display does not mean generation is enabled for that model.",
+      availableIn: "Available in",
+      rateOnly: "Rate only",
+      generatePlusRate: "Generate + rate",
+      imageSuccess: "Image generated successfully.",
+      videoSuccess: "Video generated successfully!",
+      categoryImage: "Image",
+      categoryVideo: "Video",
+      categoryAudio: "Audio",
+      categoryMusic: "Music",
+      categoryAI: "AI",
+      usageImage: "In Image Studio, choose this model, enter a prompt, set image options, and provide a public HTTPS reference image if required.",
+      usageVideo: "In Video Studio, choose this model, enter a prompt, add any required public HTTPS image/audio/video URL, set duration and resolution, then generate.",
+      usageMusic: "In Music Studio, choose the tool, complete required fields or source-media URL, review the charge, then generate.",
+      usageAudio: "In Music Studio, select the audio tool, provide the required source audio/video or prompt, and generate.",
+      usageAI: "In AI Chat, select this model and send a prompt. Chat history and system instructions count as input tokens.",
+      rateOnlyExplanation: "Listed for pricing only; generation is not enabled.",
+      neonPaidTier: "Gemini 4 Neon requires a paid Google API tier.",
+      inputRate: "Input",
+      outputRate: "Output",
+      tokens: "tokens",
+      defaultModelRate: "Input ₹0.10 / 1K tokens • output ₹0.60 / 1K tokens",
+      rateDisclaimer: "Provider prices can change; confirm them before billing customers.",
+    },
+    Malayalam: {
+      studioLabel: "ക്രിയേറ്റീവ് സ്റ്റുഡിയോ",
+      imageIntro: "മോഡൽ തിരഞ്ഞെടുത്ത് ഔട്ട്പുട്ട് ക്രമീകരിച്ച് സേവ് ചെയ്യുന്നതിന് മുമ്പ് ചിത്രം പരിശോധിക്കുക.",
+      videoIntro: "വീഡിയോ ഓപ്ഷനുകൾ ക്രമീകരിച്ച് സൃഷ്ടിക്കുന്നതിന് മുമ്പ് കണക്കാക്കിയ ക്രെഡിറ്റുകൾ പരിശോധിക്കുക.",
+      imagePrompt: "നിർമ്മിക്കേണ്ട ചിത്രം വിവരിക്കുക...",
+      videoPrompt: "നിങ്ങൾ സൃഷ്ടിക്കാൻ ആഗ്രഹിക്കുന്ന വീഡിയോ വിവരിക്കുക...",
+      referenceImage: "റഫറൻസ് ചിത്രത്തിന്റെ URL",
+      required: "ആവശ്യമാണ്",
+      optional: "ഐച്ഛികം",
+      openImage: "ചിത്രം തുറക്കുക",
+      providerAccess: "പ്രൊവൈഡർക്ക് തുറക്കാനാകുന്ന പൊതു HTTPS URL നൽകുക.",
+      providerDefault: "പ്രൊവൈഡർ നിശ്ചയിക്കുന്ന ചിത്ര റെസല്യൂഷൻ",
+      imageCount: "ചിത്രങ്ങളുടെ എണ്ണം (1–10)",
+      imageLayers: "ലെയറുകളുടെ എണ്ണം (2–10)",
+      productPageLength: "ഉൽപ്പന്ന പേജിന്റെ നീളം",
+      short: "ചെറുത്",
+      medium: "ഇടത്തരം",
+      long: "നീളം കൂടിയത്",
+      estimatedCharge: "കണക്കാക്കിയ ചാർജ്",
+      availableCredits: "ലഭ്യമായ ക്രെഡിറ്റുകൾ",
+      loginToView: "കാണാൻ ലോഗിൻ ചെയ്യുക",
+      estimatedBalance: "ശേഷിക്കുന്ന കണക്കാക്കിയ ബാലൻസ്",
+      imageChargeNote: "തിരഞ്ഞെടുത്ത മോഡലും റെസല്യൂഷനും അനുസരിച്ച് ചാർജ് മാറും.",
+      videoRates: "വീഡിയോ മോഡൽ നിരക്കുകൾ",
+      finalChargeNote: "വിജയകരമായ generation-ന് ശേഷം API അന്തിമ ചാർജ് നൽകും.",
+      durationSeconds: "ദൈർഘ്യം (സെക്കൻഡുകൾ)",
+      resolution: "റെസല്യൂഷൻ",
+      aspectRatio: "ആസ്പെക്റ്റ് റേഷ്യോ",
+      audio: "ഓഡിയോ",
+      generateAudioOn: "ഓഡിയോ സൃഷ്ടിക്കുക: ഓൺ",
+      generateAudioOff: "ഓഡിയോ സൃഷ്ടിക്കുക: ഓഫ്",
+      generateVideo: "വീഡിയോ സൃഷ്ടിക്കുക",
+      generatingVideo: "വീഡിയോ സൃഷ്ടിക്കുന്നു...",
+      generatedVideo: "സൃഷ്ടിച്ച വീഡിയോ",
+      previewVideo: "വീഡിയോ പ്രിവ്യൂ ചെയ്യുക അല്ലെങ്കിൽ സേവ് ചെയ്യാൻ തുറക്കുക.",
+      openVideo: "തുറക്കുക / സേവ് ചെയ്യുക",
+      catalogTitle: "AI മോഡലുകളും നിരക്കുകളും",
+      customerPricing: "ഉപഭോക്തൃ നിരക്കുകൾ",
+      catalogNote: "1 ക്രെഡിറ്റ് = ₹1. താഴെയുള്ള നിരക്കുകൾ നൽകിയ നിരക്ക് കുറിപ്പുകളിൽ നിന്നുള്ളതാണ്. നിരക്ക് കാണിക്കുന്നത് മോഡൽ പ്രവർത്തനക്ഷമമാണെന്ന് അർത്ഥമല്ല.",
+      availableIn: "ലഭ്യമാണ്",
+      rateOnly: "നിരക്ക് മാത്രം",
+      generatePlusRate: "സൃഷ്ടിക്കാം + നിരക്ക്",
+      imageSuccess: "ചിത്രം വിജയകരമായി സൃഷ്ടിച്ചു.",
+      videoSuccess: "വീഡിയോ വിജയകരമായി സൃഷ്ടിച്ചു.",
+      categoryImage: "ചിത്രം",
+      categoryVideo: "വീഡിയോ",
+      categoryAudio: "ഓഡിയോ",
+      categoryMusic: "സംഗീതം",
+      categoryAI: "AI",
+      usageImage: "Image Studio-യിൽ ഈ മോഡൽ തിരഞ്ഞെടുത്ത് prompt നൽകുക; ആവശ്യമായാൽ പൊതുവായി തുറക്കാവുന്ന HTTPS റഫറൻസ് ചിത്രം നൽകുകയും ഔട്ട്പുട്ട് ഓപ്ഷനുകൾ ക്രമീകരിക്കുകയും ചെയ്യുക.",
+      usageVideo: "Video Studio-യിൽ മോഡൽ തിരഞ്ഞെടുത്ത് prompt നൽകുക; ആവശ്യമായ HTTPS ചിത്രം/ഓഡിയോ/വീഡിയോ URL നൽകി ദൈർഘ്യവും റെസല്യൂഷനും ക്രമീകരിച്ച് സൃഷ്ടിക്കുക.",
+      usageMusic: "Music Studio-യിൽ ഈ ടൂൾ തിരഞ്ഞെടുത്ത് ആവശ്യമായ വിവരങ്ങളോ മീഡിയ URL-ഓ നൽകി ചാർജ് പരിശോധിച്ച് സൃഷ്ടിക്കുക.",
+      usageAudio: "Music Studio-യിൽ ഓഡിയോ ടൂൾ തിരഞ്ഞെടുത്ത് ആവശ്യമായ ഓഡിയോ/വീഡിയോ URL അല്ലെങ്കിൽ prompt നൽകി സൃഷ്ടിക്കുക.",
+      usageAI: "AI Chat-ൽ ഈ മോഡൽ തിരഞ്ഞെടുത്ത് ചോദ്യം അയയ്ക്കുക. മുൻ ചാറ്റും system നിർദ്ദേശങ്ങളും input tokens-ൽ ഉൾപ്പെടും.",
+      rateOnlyExplanation: "നിരക്ക് വിവരത്തിനായി മാത്രം; ഇവിടെ generation ലഭ്യമല്ല.",
+      neonPaidTier: "Gemini 4 Neon ഉപയോഗിക്കാൻ പണമടച്ച Google API tier ആവശ്യമാണ്.",
+      inputRate: "ഇൻപുട്ട്",
+      outputRate: "ഔട്ട്പുട്ട്",
+      tokens: "ടോക്കണുകൾ",
+      defaultModelRate: "ഇൻപുട്ട് ₹0.10 / 1K ടോക്കണുകൾ • ഔട്ട്പുട്ട് ₹0.60 / 1K ടോക്കണുകൾ",
+      rateDisclaimer: "പ്രൊവൈഡർ നിരക്കുകൾ മാറാം; ഉപഭോക്താക്കളിൽ നിന്ന് ഈടാക്കുന്നതിന് മുമ്പ് പരിശോധിക്കുക.",
+    },
+    Tamil: {
+      studioLabel: "படைப்பு ஸ்டுடியோ",
+      imageIntro: "மாதிரியைத் தேர்ந்தெடுத்து, வெளியீட்டை அமைத்து, சேமிப்பதற்கு முன் படத்தைப் பாருங்கள்.",
+      videoIntro: "வீடியோ விருப்பங்களை அமைத்து, உருவாக்குவதற்கு முன் மதிப்பிடப்பட்ட கிரெடிட்களைப் பாருங்கள்.",
+      imagePrompt: "உருவாக்க வேண்டிய படத்தை விவரிக்கவும்...",
+      videoPrompt: "நீங்கள் விரும்பும் காணொளியை விவரிக்கவும்...",
+      referenceImage: "குறிப்பு பட URL",
+      required: "கட்டாயம்",
+      optional: "விருப்பம்",
+      openImage: "படத்தைத் திற",
+      providerAccess: "சேவை வழங்குநர் அணுகக்கூடிய பொது HTTPS URL-ஐப் பயன்படுத்தவும்.",
+      providerDefault: "சேவை வழங்குநரின் இயல்புநிலை படத் தெளிவுத்திறன்",
+      imageCount: "படங்களின் எண்ணிக்கை (1–10)",
+      imageLayers: "அடுக்குகளின் எண்ணிக்கை (2–10)",
+      productPageLength: "தயாரிப்பு பக்க நீளம்",
+      short: "குறுகிய",
+      medium: "நடுத்தர",
+      long: "நீளமான",
+      estimatedCharge: "மதிப்பிடப்பட்ட கட்டணம்",
+      availableCredits: "கிடைக்கும் கிரெடிட்கள்",
+      loginToView: "பார்க்க உள்நுழையவும்",
+      estimatedBalance: "பிறகு மதிப்பிடப்படும் இருப்பு",
+      imageChargeNote: "தேர்ந்தெடுத்த மாதிரி மற்றும் தெளிவுத்திறனைப் பொறுத்து கட்டணம் மாறும்.",
+      videoRates: "வீடியோ மாதிரி கட்டணங்கள்",
+      finalChargeNote: "உருவாக்கம் வெற்றியடைந்ததும் API இறுதிக் கட்டணத்தை வழங்கும்.",
+      durationSeconds: "கால அளவு (விநாடிகள்)",
+      resolution: "தெளிவுத்திறன்",
+      aspectRatio: "காட்சி விகிதம்",
+      audio: "ஒலி",
+      generateAudioOn: "ஒலியை உருவாக்கு: இயக்கம்",
+      generateAudioOff: "ஒலியை உருவாக்கு: முடக்கம்",
+      generateVideo: "காணொளியை உருவாக்கு",
+      generatingVideo: "காணொளி உருவாகிறது...",
+      generatedVideo: "உருவாக்கிய காணொளி",
+      previewVideo: "காணொளியைப் பார்க்கவும் அல்லது சேமிக்கத் திறக்கவும்.",
+      openVideo: "திற / சேமி",
+      catalogTitle: "AI மாதிரிகள் மற்றும் கட்டணங்கள்",
+      customerPricing: "வாடிக்கையாளர் கட்டணங்கள்",
+      catalogNote: "1 கிரெடிட் = ₹1. கீழுள்ள கட்டணங்கள் வழங்கப்பட்ட குறிப்புகளிலிருந்து எடுக்கப்பட்டவை. கட்டணம் காட்டப்படுவது உருவாக்கம் இயக்கப்பட்டதைக் குறிக்காது.",
+      availableIn: "கிடைக்கும் இடம்",
+      rateOnly: "கட்டணம் மட்டும்",
+      generatePlusRate: "உருவாக்கம் + கட்டணம்",
+      imageSuccess: "படம் வெற்றிகரமாக உருவாக்கப்பட்டது.",
+      videoSuccess: "காணொளி வெற்றிகரமாக உருவாக்கப்பட்டது.",
+      categoryImage: "படம்",
+      categoryVideo: "காணொளி",
+      categoryAudio: "ஒலி",
+      categoryMusic: "இசை",
+      categoryAI: "AI",
+      usageImage: "Image Studio-வில் இந்த மாதிரியைத் தேர்ந்தெடுத்து prompt எழுதவும்; தேவைப்பட்டால் பொதுவாக அணுகக்கூடிய HTTPS குறிப்பு படத்தை வழங்கி வெளியீட்டு விருப்பங்களை அமைக்கவும்.",
+      usageVideo: "Video Studio-வில் மாதிரியைத் தேர்ந்தெடுத்து prompt எழுதவும்; தேவையான HTTPS படம்/ஒலி/காணொளி URL-ஐச் சேர்த்து கால அளவு மற்றும் தெளிவுத்திறனை அமைத்து உருவாக்கவும்.",
+      usageMusic: "Music Studio-வில் கருவியைத் தேர்ந்தெடுத்து தேவையான புலங்கள் அல்லது மூல ஊடக URL-ஐ நிரப்பி கட்டணத்தைப் பார்த்து உருவாக்கவும்.",
+      usageAudio: "Music Studio-வில் ஒலி கருவியைத் தேர்ந்தெடுத்து தேவையான ஒலி/காணொளி URL அல்லது prompt-ஐ வழங்கி உருவாக்கவும்.",
+      usageAI: "AI Chat-ல் இந்த மாதிரியைத் தேர்ந்தெடுத்து prompt அனுப்பவும். முந்தைய உரையாடலும் system வழிமுறைகளும் input tokens-ல் சேரும்.",
+      rateOnlyExplanation: "கட்டணத் தகவலுக்காக மட்டும் பட்டியலிடப்பட்டுள்ளது; இங்கு உருவாக்கம் இயங்காது.",
+      neonPaidTier: "Gemini 4 Neon-க்கு கட்டண Google API tier தேவை.",
+      inputRate: "உள்ளீடு",
+      outputRate: "வெளியீடு",
+      tokens: "tokens",
+      defaultModelRate: "உள்ளீடு ₹0.10 / 1K டோக்கன்கள் • வெளியீடு ₹0.60 / 1K டோக்கன்கள்",
+      rateDisclaimer: "சேவை வழங்குநர் விலைகள் மாறலாம்; வாடிக்கையாளரிடம் கட்டணம் பெறும் முன் சரிபார்க்கவும்.",
+    },
+    Hindi: {
+      studioLabel: "क्रिएटिव स्टूडियो",
+      imageIntro: "मॉडल चुनें, आउटपुट सेट करें और सहेजने से पहले चित्र देखें।",
+      videoIntro: "वीडियो विकल्प सेट करें और बनाने से पहले अनुमानित क्रेडिट देखें।",
+      imagePrompt: "बनाने वाले चित्र का वर्णन करें...",
+      videoPrompt: "अपने वीडियो का वर्णन करें...",
+      referenceImage: "संदर्भ चित्र URL",
+      required: "ज़रूरी",
+      optional: "वैकल्पिक",
+      openImage: "चित्र खोलें",
+      providerAccess: "ऐसा सार्वजनिक HTTPS URL दें जिसे सेवा प्रदाता खोल सके।",
+      providerDefault: "प्रदाता का डिफ़ॉल्ट चित्र रिज़ॉल्यूशन",
+      imageCount: "चित्रों की संख्या (1–10)",
+      imageLayers: "लेयरों की संख्या (2–10)",
+      productPageLength: "उत्पाद पृष्ठ की लंबाई",
+      short: "छोटा",
+      medium: "मध्यम",
+      long: "लंबा",
+      estimatedCharge: "अनुमानित शुल्क",
+      availableCredits: "उपलब्ध क्रेडिट",
+      loginToView: "देखने के लिए लॉगिन करें",
+      estimatedBalance: "बाद का अनुमानित बैलेंस",
+      imageChargeNote: "शुल्क चुने गए मॉडल और रिज़ॉल्यूशन पर निर्भर है।",
+      videoRates: "वीडियो मॉडल दरें",
+      finalChargeNote: "सफल जनरेशन के बाद API अंतिम शुल्क लौटाएगा।",
+      durationSeconds: "अवधि (सेकंड)",
+      resolution: "रिज़ॉल्यूशन",
+      aspectRatio: "आस्पेक्ट अनुपात",
+      audio: "ऑडियो",
+      generateAudioOn: "ऑडियो बनाएं: चालू",
+      generateAudioOff: "ऑडियो बनाएं: बंद",
+      generateVideo: "वीडियो बनाएं",
+      generatingVideo: "वीडियो बनाया जा रहा है...",
+      generatedVideo: "बनाया गया वीडियो",
+      previewVideo: "वीडियो देखें या कॉपी सहेजने के लिए खोलें।",
+      openVideo: "खोलें / सहेजें",
+      catalogTitle: "AI मॉडल और दरें",
+      customerPricing: "ग्राहक दरें",
+      catalogNote: "1 क्रेडिट = ₹1। नीचे की दरें दिए गए दर नोट्स से ली गई हैं। दर दिखने का अर्थ यह नहीं कि मॉडल पर जनरेशन उपलब्ध है।",
+      availableIn: "उपलब्ध",
+      rateOnly: "केवल दर",
+      generatePlusRate: "जनरेट + दर",
+      imageSuccess: "चित्र सफलतापूर्वक बनाया गया।",
+      videoSuccess: "वीडियो सफलतापूर्वक बनाया गया।",
+      categoryImage: "चित्र",
+      categoryVideo: "वीडियो",
+      categoryAudio: "ऑडियो",
+      categoryMusic: "संगीत",
+      categoryAI: "AI",
+      usageImage: "Image Studio में यह मॉडल चुनें, prompt लिखें, विकल्प सेट करें और ज़रूरत पड़ने पर सार्वजनिक HTTPS संदर्भ चित्र दें।",
+      usageVideo: "Video Studio में मॉडल चुनें, prompt लिखें, ज़रूरी HTTPS चित्र/ऑडियो/वीडियो URL दें और अवधि व रिज़ॉल्यूशन सेट करके जनरेट करें।",
+      usageMusic: "Music Studio में टूल चुनें, ज़रूरी जानकारी या स्रोत मीडिया URL भरें, शुल्क देखें और जनरेट करें।",
+      usageAudio: "Music Studio में ऑडियो टूल चुनें और आवश्यक स्रोत ऑडियो/वीडियो URL या prompt देकर जनरेट करें।",
+      usageAI: "AI Chat में यह मॉडल चुनकर prompt भेजें। पिछली चैट और system निर्देश input tokens में गिने जाते हैं।",
+      rateOnlyExplanation: "केवल मूल्य जानकारी के लिए सूचीबद्ध; यहां जनरेशन उपलब्ध नहीं है।",
+      neonPaidTier: "Gemini 4 Neon के लिए Google API का paid tier चाहिए।",
+      inputRate: "इनपुट",
+      outputRate: "आउटपुट",
+      tokens: "टोकन",
+      defaultModelRate: "इनपुट ₹0.10 / 1K टोकन • आउटपुट ₹0.60 / 1K टोकन",
+      rateDisclaimer: "प्रदाता की कीमतें बदल सकती हैं; ग्राहक से शुल्क लेने से पहले जांच लें।",
+    },
+    Arabic: {
+      studioLabel: "استوديو الإبداع",
+      imageIntro: "اختر نموذجاً واضبط المخرجات وراجع الصورة قبل حفظها.",
+      videoIntro: "اضبط خيارات الفيديو وراجع الرصيد التقديري قبل الإنشاء.",
+      imagePrompt: "صف الصورة التي تريد إنشاءها...",
+      videoPrompt: "صف الفيديو الذي تريده...",
+      referenceImage: "رابط الصورة المرجعية",
+      required: "مطلوب",
+      optional: "اختياري",
+      openImage: "افتح الصورة",
+      providerAccess: "استخدم رابط HTTPS عاماً يمكن لمزود الخدمة الوصول إليه.",
+      providerDefault: "دقة الصورة الافتراضية للمزود",
+      imageCount: "عدد الصور (1–10)",
+      imageLayers: "عدد الطبقات (2–10)",
+      productPageLength: "طول صفحة المنتج",
+      short: "قصير",
+      medium: "متوسط",
+      long: "طويل",
+      estimatedCharge: "التكلفة المقدرة",
+      availableCredits: "الرصيد المتاح",
+      loginToView: "سجّل الدخول للعرض",
+      estimatedBalance: "الرصيد التقديري بعد ذلك",
+      imageChargeNote: "تعتمد التكلفة على النموذج والدقة المختارين.",
+      videoRates: "أسعار نماذج الفيديو",
+      finalChargeNote: "تعيد الواجهة البرمجية التكلفة النهائية بعد نجاح الإنشاء.",
+      durationSeconds: "المدة (بالثواني)",
+      resolution: "الدقة",
+      aspectRatio: "نسبة العرض إلى الارتفاع",
+      audio: "الصوت",
+      generateAudioOn: "إنشاء صوت: تشغيل",
+      generateAudioOff: "إنشاء صوت: إيقاف",
+      generateVideo: "إنشاء فيديو",
+      generatingVideo: "جارٍ إنشاء الفيديو...",
+      generatedVideo: "الفيديو المنشأ",
+      previewVideo: "عاين الفيديو أو افتحه لحفظ نسخة.",
+      openVideo: "فتح / حفظ",
+      catalogTitle: "نماذج الذكاء الاصطناعي والأسعار",
+      customerPricing: "أسعار العملاء",
+      catalogNote: "رصيد واحد = ₹1. الأسعار أدناه من ملاحظات الأسعار المقدمة. عرض السعر لا يعني أن الإنشاء متاح لهذا النموذج.",
+      availableIn: "متاح في",
+      rateOnly: "السعر فقط",
+      generatePlusRate: "إنشاء + سعر",
+      imageSuccess: "تم إنشاء الصورة بنجاح.",
+      videoSuccess: "تم إنشاء الفيديو بنجاح.",
+      categoryImage: "صورة",
+      categoryVideo: "فيديو",
+      categoryAudio: "صوت",
+      categoryMusic: "موسيقى",
+      categoryAI: "ذكاء اصطناعي",
+      usageImage: "في استوديو الصور، اختر النموذج واكتب الوصف واضبط الخيارات، وأضف رابط HTTPS عاماً للصورة المرجعية عند الحاجة.",
+      usageVideo: "في استوديو الفيديو، اختر النموذج واكتب الوصف وأضف رابط HTTPS المطلوب للصورة أو الصوت أو الفيديو، ثم اضبط المدة والدقة.",
+      usageMusic: "في استوديو الموسيقى، اختر الأداة وأكمل الحقول المطلوبة أو رابط الوسائط، وراجع التكلفة ثم أنشئ.",
+      usageAudio: "في استوديو الموسيقى، اختر أداة الصوت وقدّم رابط الصوت أو الفيديو المطلوب أو الوصف.",
+      usageAI: "في محادثة الذكاء الاصطناعي، اختر النموذج وأرسل طلبك. تُحسب رسائل المحادثة السابقة وتعليمات النظام ضمن رموز الإدخال.",
+      rateOnlyExplanation: "مدرج لمعرفة السعر فقط؛ الإنشاء غير متاح هنا.",
+      neonPaidTier: "يتطلب Gemini 4 Neon خطة Google API مدفوعة.",
+      inputRate: "الإدخال",
+      outputRate: "الإخراج",
+      tokens: "رمز",
+      defaultModelRate: "الإدخال ₹0.10 / 1K رمز • الإخراج ₹0.60 / 1K رمز",
+      rateDisclaimer: "قد تتغير أسعار المزود؛ تحقق منها قبل تحصيل الرسوم من العملاء.",
+    },
+    Urdu: {
+      studioLabel: "تخلیقی اسٹوڈیو",
+      imageIntro: "ماڈل منتخب کریں، آؤٹ پٹ ترتیب دیں اور محفوظ کرنے سے پہلے تصویر دیکھیں۔",
+      videoIntro: "ویڈیو کے اختیارات ترتیب دیں اور بنانے سے پہلے اندازاً کریڈٹس دیکھیں۔",
+      imagePrompt: "بنائی جانے والی تصویر کی وضاحت کریں...",
+      videoPrompt: "اپنی ویڈیو کی وضاحت کریں...",
+      referenceImage: "حوالہ تصویر کا URL",
+      required: "ضروری",
+      optional: "اختیاری",
+      openImage: "تصویر کھولیں",
+      providerAccess: "ایسا عوامی HTTPS URL استعمال کریں جس تک سروس فراہم کنندہ پہنچ سکے۔",
+      providerDefault: "فراہم کنندہ کی طے شدہ تصویر ریزولوشن",
+      imageCount: "تصاویر کی تعداد (1–10)",
+      imageLayers: "تہوں کی تعداد (2–10)",
+      productPageLength: "پروڈکٹ صفحے کی لمبائی",
+      short: "مختصر",
+      medium: "درمیانہ",
+      long: "طویل",
+      estimatedCharge: "تخمینی چارج",
+      availableCredits: "دستیاب کریڈٹس",
+      loginToView: "دیکھنے کے لیے لاگ اِن کریں",
+      estimatedBalance: "بعد کا تخمینی بیلنس",
+      imageChargeNote: "چارج منتخب ماڈل اور ریزولوشن پر منحصر ہے۔",
+      videoRates: "ویڈیو ماڈل کے نرخ",
+      finalChargeNote: "کامیاب تخلیق کے بعد API حتمی چارج واپس کرے گا۔",
+      durationSeconds: "دورانیہ (سیکنڈ)",
+      resolution: "ریزولوشن",
+      aspectRatio: "اسپیکٹ ریشو",
+      audio: "آڈیو",
+      generateAudioOn: "آڈیو بنائیں: آن",
+      generateAudioOff: "آڈیو بنائیں: آف",
+      generateVideo: "ویڈیو بنائیں",
+      generatingVideo: "ویڈیو بن رہی ہے...",
+      generatedVideo: "بنائی گئی ویڈیو",
+      previewVideo: "ویڈیو دیکھیں یا محفوظ کرنے کے لیے کھولیں۔",
+      openVideo: "کھولیں / محفوظ کریں",
+      catalogTitle: "AI ماڈلز اور نرخ",
+      customerPricing: "صارفین کے نرخ",
+      catalogNote: "1 کریڈٹ = ₹1۔ نیچے دیے گئے نرخ فراہم کردہ نوٹس سے لیے گئے ہیں۔ نرخ دکھنے کا مطلب یہ نہیں کہ اس ماڈل پر جنریشن دستیاب ہے۔",
+      availableIn: "دستیاب ہے",
+      rateOnly: "صرف نرخ",
+      generatePlusRate: "جنریشن + نرخ",
+      imageSuccess: "تصویر کامیابی سے بن گئی۔",
+      videoSuccess: "ویڈیو کامیابی سے بن گئی۔",
+      categoryImage: "تصویر",
+      categoryVideo: "ویڈیو",
+      categoryAudio: "آڈیو",
+      categoryMusic: "موسیقی",
+      categoryAI: "اے آئی",
+      usageImage: "Image Studio میں یہ ماڈل منتخب کریں، prompt لکھیں، اختیارات طے کریں اور ضرورت پڑنے پر عوامی HTTPS حوالہ تصویر دیں۔",
+      usageVideo: "Video Studio میں ماڈل اور prompt منتخب کریں، مطلوبہ HTTPS تصویر/آڈیو/ویڈیو URL دیں، پھر دورانیہ اور ریزولوشن طے کرکے بنائیں۔",
+      usageMusic: "Music Studio میں ٹول منتخب کریں، مطلوبہ معلومات یا ماخذ میڈیا URL دیں، چارج دیکھیں اور بنائیں۔",
+      usageAudio: "Music Studio میں آڈیو ٹول منتخب کرکے مطلوبہ آڈیو/ویڈیو URL یا prompt دیں اور بنائیں۔",
+      usageAI: "AI Chat میں یہ ماڈل منتخب کرکے prompt بھیجیں۔ پچھلی چیٹ اور system ہدایات input tokens میں شمار ہوتی ہیں۔",
+      rateOnlyExplanation: "صرف قیمت کی معلومات کے لیے درج ہے؛ یہاں تخلیق دستیاب نہیں۔",
+      neonPaidTier: "Gemini 4 Neon کے لیے Google API کا paid tier درکار ہے۔",
+      inputRate: "ان پٹ",
+      outputRate: "آؤٹ پٹ",
+      tokens: "ٹوکن",
+      defaultModelRate: "ان پٹ ₹0.10 / 1K ٹوکن • آؤٹ پٹ ₹0.60 / 1K ٹوکن",
+      rateDisclaimer: "فراہم کنندہ کے نرخ بدل سکتے ہیں؛ صارفین سے چارج کرنے سے پہلے تصدیق کریں۔",
+    },
+    Kannada: {
+      studioLabel: "ಸೃಜನಾತ್ಮಕ ಸ್ಟುಡಿಯೋ",
+      imageIntro: "ಮಾದರಿಯನ್ನು ಆಯ್ಕೆಮಾಡಿ, ಔಟ್‌ಪುಟ್ ಹೊಂದಿಸಿ ಮತ್ತು ಉಳಿಸುವ ಮೊದಲು ಚಿತ್ರವನ್ನು ಪರಿಶೀಲಿಸಿ.",
+      videoIntro: "ವೀಡಿಯೊ ಆಯ್ಕೆಗಳನ್ನು ಹೊಂದಿಸಿ ಮತ್ತು ರಚಿಸುವ ಮೊದಲು ಅಂದಾಜು ಕ್ರೆಡಿಟ್‌ಗಳನ್ನು ಪರಿಶೀಲಿಸಿ.",
+      imagePrompt: "ರಚಿಸಬೇಕಾದ ಚಿತ್ರವನ್ನು ವಿವರಿಸಿ...",
+      videoPrompt: "ನಿಮ್ಮ ವೀಡಿಯೊವನ್ನು ವಿವರಿಸಿ...",
+      referenceImage: "ಉಲ್ಲೇಖ ಚಿತ್ರದ URL",
+      required: "ಕಡ್ಡಾಯ",
+      optional: "ಐಚ್ಛಿಕ",
+      openImage: "ಚಿತ್ರ ತೆರೆಯಿರಿ",
+      providerAccess: "ಪೂರೈಕೆದಾರರು ಪ್ರವೇಶಿಸಬಹುದಾದ ಸಾರ್ವಜನಿಕ HTTPS URL ಬಳಸಿ.",
+      providerDefault: "ಪೂರೈಕೆದಾರರ ಡೀಫಾಲ್ಟ್ ಚಿತ್ರ ರೆಸಲ್ಯೂಶನ್",
+      imageCount: "ಚಿತ್ರಗಳ ಸಂಖ್ಯೆ (1–10)",
+      imageLayers: "ಪದರಗಳ ಸಂಖ್ಯೆ (2–10)",
+      productPageLength: "ಉತ್ಪನ್ನ ಪುಟದ ಉದ್ದ",
+      short: "ಚಿಕ್ಕದು",
+      medium: "ಮಧ್ಯಮ",
+      long: "ಉದ್ದ",
+      estimatedCharge: "ಅಂದಾಜು ಶುಲ್ಕ",
+      availableCredits: "ಲಭ್ಯವಿರುವ ಕ್ರೆಡಿಟ್‌ಗಳು",
+      loginToView: "ನೋಡಲು ಲಾಗಿನ್ ಮಾಡಿ",
+      estimatedBalance: "ನಂತರದ ಅಂದಾಜು ಬ್ಯಾಲೆನ್ಸ್",
+      imageChargeNote: "ಶುಲ್ಕವು ಆಯ್ಕೆ ಮಾಡಿದ ಮಾದರಿ ಮತ್ತು ರೆಸಲ್ಯೂಶನ್ ಮೇಲೆ ಅವಲಂಬಿತವಾಗಿದೆ.",
+      videoRates: "ವೀಡಿಯೊ ಮಾದರಿ ದರಗಳು",
+      finalChargeNote: "ಯಶಸ್ವಿ ರಚನೆಯ ನಂತರ API ಅಂತಿಮ ಶುಲ್ಕವನ್ನು ನೀಡುತ್ತದೆ.",
+      durationSeconds: "ಅವಧಿ (ಸೆಕೆಂಡುಗಳು)",
+      resolution: "ರೆಸಲ್ಯೂಶನ್",
+      aspectRatio: "ಆಸ್ಪೆಕ್ಟ್ ಅನುಪಾತ",
+      audio: "ಆಡಿಯೊ",
+      generateAudioOn: "ಆಡಿಯೊ ರಚಿಸಿ: ಆನ್",
+      generateAudioOff: "ಆಡಿಯೊ ರಚಿಸಿ: ಆಫ್",
+      generateVideo: "ವೀಡಿಯೊ ರಚಿಸಿ",
+      generatingVideo: "ವೀಡಿಯೊ ರಚಿಸಲಾಗುತ್ತಿದೆ...",
+      generatedVideo: "ರಚಿಸಿದ ವೀಡಿಯೊ",
+      previewVideo: "ವೀಡಿಯೊ ಪೂರ್ವವೀಕ್ಷಿಸಿ ಅಥವಾ ಉಳಿಸಲು ತೆರೆಯಿರಿ.",
+      openVideo: "ತೆರೆಯಿರಿ / ಉಳಿಸಿ",
+      catalogTitle: "AI ಮಾದರಿಗಳು ಮತ್ತು ದರಗಳು",
+      customerPricing: "ಗ್ರಾಹಕರ ದರಗಳು",
+      catalogNote: "1 ಕ್ರೆಡಿಟ್ = ₹1. ಕೆಳಗಿನ ದರಗಳು ನೀಡಲಾದ ದರ ಟಿಪ್ಪಣಿಗಳಿಂದ ಪಡೆದವು. ದರ ಕಾಣಿಸುವುದರಿಂದ ಆ ಮಾದರಿಯಲ್ಲಿ ರಚನೆ ಲಭ್ಯವಿದೆ ಎಂದರ್ಥವಲ್ಲ.",
+      availableIn: "ಇಲ್ಲಿ ಲಭ್ಯ",
+      rateOnly: "ದರ ಮಾತ್ರ",
+      generatePlusRate: "ರಚನೆ + ದರ",
+      imageSuccess: "ಚಿತ್ರ ಯಶಸ್ವಿಯಾಗಿ ರಚಿಸಲಾಗಿದೆ.",
+      videoSuccess: "ವೀಡಿಯೊ ಯಶಸ್ವಿಯಾಗಿ ರಚಿಸಲಾಗಿದೆ.",
+      categoryImage: "ಚಿತ್ರ",
+      categoryVideo: "ವೀಡಿಯೊ",
+      categoryAudio: "ಆಡಿಯೊ",
+      categoryMusic: "ಸಂಗೀತ",
+      categoryAI: "AI",
+      usageImage: "Image Studioನಲ್ಲಿ ಮಾದರಿಯನ್ನು ಆಯ್ಕೆಮಾಡಿ, prompt ನೀಡಿ, ಆಯ್ಕೆಗಳನ್ನು ಹೊಂದಿಸಿ ಮತ್ತು ಅಗತ್ಯವಿದ್ದರೆ ಸಾರ್ವಜನಿಕ HTTPS ಉಲ್ಲೇಖ ಚಿತ್ರವನ್ನು ನೀಡಿ.",
+      usageVideo: "Video Studioನಲ್ಲಿ ಮಾದರಿ ಮತ್ತು prompt ಆಯ್ಕೆಮಾಡಿ, ಅಗತ್ಯ HTTPS ಚಿತ್ರ/ಆಡಿಯೊ/ವೀಡಿಯೊ URL ನೀಡಿ, ಅವಧಿ ಮತ್ತು ರೆಸಲ್ಯೂಶನ್ ಹೊಂದಿಸಿ ರಚಿಸಿ.",
+      usageMusic: "Music Studioನಲ್ಲಿ ಉಪಕರಣ ಆಯ್ಕೆಮಾಡಿ, ಅಗತ್ಯ ವಿವರಗಳು ಅಥವಾ ಮೂಲ ಮಾಧ್ಯಮ URL ನೀಡಿ, ಶುಲ್ಕ ಪರಿಶೀಲಿಸಿ ರಚಿಸಿ.",
+      usageAudio: "Music Studioನಲ್ಲಿ ಆಡಿಯೊ ಉಪಕರಣ ಆಯ್ಕೆಮಾಡಿ, ಅಗತ್ಯ ಮೂಲ ಆಡಿಯೊ/ವೀಡಿಯೊ URL ಅಥವಾ prompt ನೀಡಿ ರಚಿಸಿ.",
+      usageAI: "AI Chatನಲ್ಲಿ ಈ ಮಾದರಿ ಆಯ್ಕೆಮಾಡಿ prompt ಕಳುಹಿಸಿ. ಹಿಂದಿನ ಚಾಟ್ ಮತ್ತು system ಸೂಚನೆಗಳು input tokensನಲ್ಲಿ ಸೇರುತ್ತವೆ.",
+      rateOnlyExplanation: "ದರ ಮಾಹಿತಿಗಾಗಿ ಮಾತ್ರ; ಇಲ್ಲಿ ರಚನೆ ಲಭ್ಯವಿಲ್ಲ.",
+      neonPaidTier: "Gemini 4 Neonಗೆ ಪಾವತಿಸಿದ Google API tier ಅಗತ್ಯ.",
+      inputRate: "ಇನ್‌ಪುಟ್",
+      outputRate: "ಔಟ್‌ಪುಟ್",
+      tokens: "ಟೋಕನ್‌ಗಳು",
+      defaultModelRate: "ಇನ್‌ಪುಟ್ ₹0.10 / 1K ಟೋಕನ್‌ಗಳು • ಔಟ್‌ಪುಟ್ ₹0.60 / 1K ಟೋಕನ್‌ಗಳು",
+      rateDisclaimer: "ಪೂರೈಕೆದಾರರ ದರಗಳು ಬದಲಾಗಬಹುದು; ಗ್ರಾಹಕರಿಗೆ ಶುಲ್ಕ ವಿಧಿಸುವ ಮೊದಲು ಪರಿಶೀಲಿಸಿ.",
+    },
+    Telugu: {
+      studioLabel: "క్రియేటివ్ స్టూడియో",
+      imageIntro: "మోడల్ ఎంచుకుని, అవుట్‌పుట్ సెట్ చేసి, సేవ్ చేయడానికి ముందు చిత్రాన్ని చూడండి.",
+      videoIntro: "వీడియో ఎంపికలను సెట్ చేసి, రూపొందించే ముందు అంచనా క్రెడిట్‌లను చూడండి.",
+      imagePrompt: "రూపొందించాలనుకుంటున్న చిత్రాన్ని వివరించండి...",
+      videoPrompt: "మీ వీడియోను వివరించండి...",
+      referenceImage: "రిఫరెన్స్ చిత్రం URL",
+      required: "తప్పనిసరి",
+      optional: "ఐచ్ఛికం",
+      openImage: "చిత్రాన్ని తెరవండి",
+      providerAccess: "ప్రొవైడర్ యాక్సెస్ చేయగల పబ్లిక్ HTTPS URL ఉపయోగించండి.",
+      providerDefault: "ప్రొవైడర్ డిఫాల్ట్ చిత్ర రిజల్యూషన్",
+      imageCount: "చిత్రాల సంఖ్య (1–10)",
+      imageLayers: "లేయర్ల సంఖ్య (2–10)",
+      productPageLength: "ఉత్పత్తి పేజీ పొడవు",
+      short: "చిన్నది",
+      medium: "మధ్యస్థం",
+      long: "పొడవు",
+      estimatedCharge: "అంచనా ఛార్జీ",
+      availableCredits: "అందుబాటులో ఉన్న క్రెడిట్‌లు",
+      loginToView: "చూడటానికి లాగిన్ అవ్వండి",
+      estimatedBalance: "తర్వాత అంచనా బ్యాలెన్స్",
+      imageChargeNote: "ఎంచుకున్న మోడల్ మరియు రిజల్యూషన్‌పై ఛార్జీ ఆధారపడి ఉంటుంది.",
+      videoRates: "వీడియో మోడల్ రేట్లు",
+      finalChargeNote: "విజయవంతమైన జనరేషన్ తర్వాత API తుది ఛార్జీని అందిస్తుంది.",
+      durationSeconds: "వ్యవధి (సెకన్లు)",
+      resolution: "రిజల్యూషన్",
+      aspectRatio: "ఆస్పెక్ట్ రేషియో",
+      audio: "ఆడియో",
+      generateAudioOn: "ఆడియో రూపొందించు: ఆన్",
+      generateAudioOff: "ఆడియో రూపొందించు: ఆఫ్",
+      generateVideo: "వీడియోను రూపొందించండి",
+      generatingVideo: "వీడియో రూపొందుతోంది...",
+      generatedVideo: "రూపొందించిన వీడియో",
+      previewVideo: "వీడియోను ప్రివ్యూ చేయండి లేదా సేవ్ చేయడానికి తెరవండి.",
+      openVideo: "తెరవండి / సేవ్ చేయండి",
+      catalogTitle: "AI మోడళ్లు మరియు రేట్లు",
+      customerPricing: "కస్టమర్ ధరలు",
+      catalogNote: "1 క్రెడిట్ = ₹1. దిగువ ధరలు అందించిన రేట్ నోట్స్ నుండి తీసుకున్నవి. ధర చూపడం అంటే ఆ మోడల్‌కు జనరేషన్ అందుబాటులో ఉందని కాదు.",
+      availableIn: "ఇక్కడ అందుబాటులో ఉంది",
+      rateOnly: "ధర మాత్రమే",
+      generatePlusRate: "జనరేట్ + ధర",
+      imageSuccess: "చిత్రం విజయవంతంగా రూపొందించబడింది.",
+      videoSuccess: "వీడియో విజయవంతంగా రూపొందించబడింది.",
+      categoryImage: "చిత్రం",
+      categoryVideo: "వీడియో",
+      categoryAudio: "ఆడియో",
+      categoryMusic: "సంగీతం",
+      categoryAI: "AI",
+      usageImage: "Image Studioలో ఈ మోడల్ ఎంచుకుని prompt ఇవ్వండి; అవసరమైతే అందరికీ అందుబాటులో ఉండే HTTPS రిఫరెన్స్ చిత్రాన్ని ఇచ్చి ఎంపికలను సెట్ చేయండి.",
+      usageVideo: "Video Studioలో మోడల్, prompt ఎంచుకుని అవసరమైన HTTPS చిత్రం/ఆడియో/వీడియో URL ఇవ్వండి; వ్యవధి, రిజల్యూషన్ సెట్ చేసి రూపొందించండి.",
+      usageMusic: "Music Studioలో టూల్ ఎంచుకుని అవసరమైన వివరాలు లేదా మూల మీడియా URL ఇచ్చి ఛార్జీ చూసి రూపొందించండి.",
+      usageAudio: "Music Studioలో ఆడియో టూల్ ఎంచుకుని అవసరమైన ఆడియో/వీడియో URL లేదా prompt ఇచ్చి రూపొందించండి.",
+      usageAI: "AI Chatలో ఈ మోడల్ ఎంచుకుని prompt పంపండి. గత చాట్, system సూచనలు input tokensలో లెక్కవుతాయి.",
+      rateOnlyExplanation: "ధర సమాచారం కోసం మాత్రమే; ఇక్కడ జనరేషన్ అందుబాటులో లేదు.",
+      neonPaidTier: "Gemini 4 Neonకు చెల్లింపు Google API tier అవసరం.",
+      inputRate: "ఇన్‌పుట్",
+      outputRate: "అవుట్‌పుట్",
+      tokens: "టోకెన్లు",
+      defaultModelRate: "ఇన్‌ಪುట్ ₹0.10 / 1K టోకెన్లు • అవుట్‌పుట్ ₹0.60 / 1K టోకెన్లు",
+      rateDisclaimer: "ప్రొవైడర్ ధరలు మారవచ్చు; కస్టమర్‌కు ఛార్జీ చేసే ముందు తనిఖీ చేయండి.",
+    },
   };
 
-  const t = translations[language] || translations.English;
+  const studio = studioTranslations[language] || studioTranslations.English;
 
   const ui = {
     aurora: {
@@ -955,6 +1560,7 @@ export default function Home() {
   // Save language
   useEffect(() => {
     localStorage.setItem("kpspoint_language", language);
+    window.dispatchEvent(new Event("kpspoint-language-change"));
   }, [language]);
 
   useEffect(() => {
@@ -968,7 +1574,6 @@ export default function Home() {
   // Supabase session
   useEffect(() => {
     let mounted = true;
-
     supabase.auth.getSession().then(({ data: { session } }) => {
       if (!mounted) return;
       setUser(session?.user ?? null);
@@ -999,13 +1604,11 @@ export default function Home() {
     }
 
     let cancelled = false;
-
     async function loadCredits() {
       try {
         const {
           data: { session },
         } = await supabase.auth.getSession();
-
         if (!session?.access_token) return;
 
         const res = await fetch(`${API_URL}/credits`, {
@@ -1016,28 +1619,22 @@ export default function Home() {
           },
           body: JSON.stringify({ email: user.email }),
         });
-
         const data = await res.json().catch(() => ({}));
-
         if (!res.ok) {
           throw new Error(data.detail || "Unable to load account.");
         }
-
         if (cancelled) return;
 
         if (typeof data.credits === "number") {
           setCredits(data.credits);
         }
-
         setRecharge(data.recharge || null);
         setIsAdmin(data.is_admin === true);
       } catch (err) {
         console.error("Account loading error:", err);
       }
     }
-
     loadCredits();
-
     return () => {
       cancelled = true;
     };
@@ -1067,14 +1664,11 @@ export default function Home() {
       setConversations([]);
       return;
     }
-
     setHistoryLoading(true);
-
     try {
       const {
         data: { session },
       } = await supabase.auth.getSession();
-
       if (!session?.access_token) return;
 
       const response = await fetch(
@@ -1085,13 +1679,10 @@ export default function Home() {
           },
         }
       );
-
       const data = await response.json().catch(() => ({}));
-
       if (!response.ok) {
         throw new Error(data.detail || "Unable to load chat history.");
       }
-
       setConversations(
         Array.isArray(data.conversations) ? data.conversations : []
       );
@@ -1104,21 +1695,17 @@ export default function Home() {
 
   const openConversation = async (conversationId: string) => {
     if (!user?.email || openingConversation) return;
-
     setOpeningConversation(true);
     setError("");
     setStatusMessage("");
-
     try {
       const {
         data: { session },
       } = await supabase.auth.getSession();
-
       if (!session?.access_token) {
         openLoginModal();
         return;
       }
-
       const response = await fetch(
         `${API_URL}/conversations/${encodeURIComponent(
           conversationId
@@ -1129,9 +1716,7 @@ export default function Home() {
           },
         }
       );
-
       const data = await response.json().catch(() => ({}));
-
       if (!response.ok) {
         throw new Error(data.detail || "Unable to open this conversation.");
       }
@@ -1167,21 +1752,30 @@ export default function Home() {
 
   const sendLoginOtp = async () => {
     const cleanEmail = loginEmail.trim().toLowerCase();
-
     if (!cleanEmail) {
       setLoginError("Please enter your email address.");
       return;
     }
 
+    // --- FAKE EMAIL BLOCKER ---
+    const fakeDomains = [
+      "tempmail.com", "10minutemail.com", "yopmail.com",
+      "guerrillamail.com", "mailinator.com", "throwawaymail.com",
+      "temp-mail.org", "fakeinbox.com", "tempmail.net", "dispostable.com"
+    ];
+    const emailDomain = cleanEmail.split('@')[1];
+    if (fakeDomains.includes(emailDomain)) {
+      setLoginError("Temporary or fake emails are not allowed.");
+      return;
+    }
+
     setLoginLoading(true);
     setLoginError("");
-
     try {
       const { error: otpError } = await supabase.auth.signInWithOtp({
         email: cleanEmail,
         options: { shouldCreateUser: true },
       });
-
       if (otpError) throw otpError;
 
       setLoginEmail(cleanEmail);
@@ -1195,23 +1789,33 @@ export default function Home() {
 
   const verifyLoginOtp = async () => {
     const token = loginOtp.trim();
-
     if (!token) {
       setLoginError("Please enter the OTP from your email.");
       return;
     }
-
     setLoginLoading(true);
     setLoginError("");
-
     try {
-      const { error: verifyError } = await supabase.auth.verifyOtp({
+      const { data, error: verifyError } = await supabase.auth.verifyOtp({
         email: loginEmail.trim().toLowerCase(),
         token,
         type: "email",
       });
-
       if (verifyError) throw verifyError;
+
+           // --- DEVICE BINDING LOGIC / PREPARATION ---
+      if (data.session && data.user) {
+        const deviceCheck = await fetch(`${API_URL}/verify-device`, {
+           method: "POST",
+           headers: { "Content-Type": "application/json", Authorization: `Bearer ${data.session.access_token}` },
+           body: JSON.stringify({ email: data.user.email, device_id: deviceId })
+        });
+        if (!deviceCheck.ok) {
+           const errData = await deviceCheck.json();
+           await supabase.auth.signOut();
+           throw new Error(errData.detail || "This account is already logged in on another device.");
+        }
+      }
 
       setShowLoginModal(false);
       setOtpSent(false);
@@ -1226,7 +1830,6 @@ export default function Home() {
 
   const copyUpiId = async () => {
     if (!recharge?.upi_id) return;
-
     try {
       await navigator.clipboard.writeText(recharge.upi_id);
       setCopiedUpi(true);
@@ -1242,31 +1845,25 @@ export default function Home() {
       return;
     }
     const cleanUtr = utr.trim().toUpperCase();
-
     if (!user?.email) {
       openLoginModal();
       return;
     }
-
     if (!cleanUtr || cleanUtr.length < 6) {
       setError("Please enter a valid UPI UTR / Transaction ID.");
       return;
     }
-
     if (!recharge) {
       setError("UPI payment details are not available. Please refresh.");
       return;
     }
-
     setSubmittingUtr(true);
     setError("");
     setStatusMessage("");
-
     try {
       const {
         data: { session },
       } = await supabase.auth.getSession();
-
       if (!session?.access_token) {
         openLoginModal();
         throw new Error("Your login session has expired.");
@@ -1284,17 +1881,13 @@ export default function Home() {
           amount_inr: rechargeAmount,
         }),
       });
-
       const data = await response.json().catch(() => ({}));
-
       if (!response.ok) {
         throw new Error(
           data.detail || "Unable to submit UTR. Please try again."
         );
       }
-
       setUtr("");
-
       setStatusMessage(
         `UTR ${data.utr || cleanUtr} submitted successfully. Your payment is pending Admin verification. Credits will be added after approval.`
       );
@@ -1316,31 +1909,84 @@ export default function Home() {
     setSidebarOpen(false);
   };
 
-  const handleFileSelect = (file?: File) => {
-    if (!file) return;
+  // --- MEDIA UPLOAD HANDLER WITH 20MB LIMIT ---
+  const handleMediaUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    if (!file || !uploadTarget) return;
 
     if (!user?.email) {
       openLoginModal();
       return;
     }
 
+    // CHECK FILE SIZE (MAX 20 MB)
+    const MAX_FILE_SIZE = 20 * 1024 * 1024; // 20 MB
+    if (file.size > MAX_FILE_SIZE) {
+      setError("File is too large. Please upload a file smaller than 20MB.");
+      setUploadTarget(null);
+      if (mediaUploadRef.current) mediaUploadRef.current.value = "";
+      return;
+    }
+
+    setUploadingMedia(true);
+    setError("");
+    setStatusMessage("Uploading file...");
+
+    try {
+      const fileExt = file.name.split('.').pop();
+      const fileName = `${crypto.randomUUID()}.${fileExt}`;
+      const filePath = `${user.email}/${fileName}`; // Folder by user email
+
+      // Note: the 'media_uploads' bucket needs to be created inside your Supabase dashboard and set as PUBLIC
+      const { error: uploadError } = await supabase.storage
+        .from('media_uploads')
+        .upload(filePath, file);
+
+      if (uploadError) throw uploadError;
+
+      const { data: publicUrlData } = supabase.storage
+        .from('media_uploads')
+        .getPublicUrl(filePath);
+
+      const publicUrl = publicUrlData.publicUrl;
+
+      // Map to correct input box depending on what button was clicked
+      if (uploadTarget === "imageRef") setImageReferenceUrl(publicUrl);
+      else if (uploadTarget === "videoRef") setVideoReferenceUrl(publicUrl);
+      else if (uploadTarget === "videoImageRef") setVideoImageUrl(publicUrl);
+      else if (uploadTarget === "videoEndImageRef") setVideoEndImageUrl(publicUrl);
+      else if (uploadTarget === "videoAudioRef") setVideoAudioUrl(publicUrl);
+
+      setStatusMessage("File uploaded successfully!");
+    } catch (err: any) {
+      setError(err.message || "Failed to upload file. Check if 'media_uploads' bucket is public.");
+    } finally {
+      setUploadingMedia(false);
+      setUploadTarget(null);
+      if (mediaUploadRef.current) mediaUploadRef.current.value = "";
+    }
+  };
+
+  const handleFileSelect = (file?: File) => {
+    if (!file) return;
+    if (!user?.email) {
+      openLoginModal();
+      return;
+    }
     const allowedTypes = [
       "image/jpeg",
       "image/png",
       "image/webp",
       "application/pdf",
     ];
-
     if (!allowedTypes.includes(file.type)) {
       setError("Please attach a JPG, PNG, WebP image or PDF file.");
       return;
     }
-
     if (file.size > 20 * 1024 * 1024) {
       setError("File size must be less than 20 MB.");
       return;
     }
-
     setError("");
     setAttachedFile(file);
   };
@@ -1350,41 +1996,33 @@ export default function Home() {
       openLoginModal();
       return;
     }
-
     const w = window as any;
     const SpeechRecognition =
       w.SpeechRecognition || w.webkitSpeechRecognition;
-
     if (!SpeechRecognition) {
       setError("Voice input is not supported. Please use Chrome.");
       return;
     }
-
     const recognition = new SpeechRecognition();
     recognition.lang = speechLangMap[language] || "en-US";
     recognition.interimResults = false;
     recognition.continuous = false;
-
     recognition.onstart = () => {
       setIsListening(true);
       setError("");
     };
-
     recognition.onresult = (event: any) => {
       const transcript = event.results?.[0]?.[0]?.transcript || "";
-
       if (transcript) {
         setPrompt((prev) =>
           prev ? `${prev} ${transcript}` : transcript
         );
       }
     };
-
     recognition.onerror = () => {
       setError("Voice input failed. Please try again.");
       setIsListening(false);
     };
-
     recognition.onend = () => setIsListening(false);
     recognition.start();
   };
@@ -1392,14 +2030,12 @@ export default function Home() {
   const detectSpeechLanguage = (content: string) => {
     if (/[\u0D00-\u0D7F]/.test(content)) return "ml-IN";
     if (/[\u0900-\u097F]/.test(content)) return "hi-IN";
-
     if (/[\u0600-\u06FF]/.test(content)) {
       if (/[\u0679\u0688\u0691\u06BA\u06BE\u06C1\u06D2]/.test(content)) {
         return "ur-PK";
       }
       return "ar-SA";
     }
-
     return "en-US";
   };
 
@@ -1432,9 +2068,7 @@ export default function Home() {
       setError("Audio playback is not supported in this browser.");
       return;
     }
-
     const speechSynthesis = window.speechSynthesis;
-
     if (
       speechPlayback?.messageKey === messageKey &&
       speechUtteranceRef.current
@@ -1444,21 +2078,18 @@ export default function Home() {
         setSpeechPlayback({ messageKey, paused: false });
         return;
       }
-
       if (speechSynthesis.speaking) {
         speechSynthesis.pause();
         setSpeechPlayback({ messageKey, paused: true });
         return;
       }
     }
-
     speechUtteranceRef.current = null;
     speechSynthesis.cancel();
 
     try {
       const utterance = new SpeechSynthesisUtterance(content);
       utterance.lang = detectSpeechLanguage(content);
-
       utterance.onstart = () => {
         if (speechUtteranceRef.current === utterance) {
           setSpeechPlayback({ messageKey, paused: false });
@@ -1488,7 +2119,6 @@ export default function Home() {
           setError("Audio playback failed. Please try again.");
         }
       };
-
       speechUtteranceRef.current = utterance;
       setError("");
       setSpeechPlayback({ messageKey, paused: false });
@@ -1514,19 +2144,15 @@ export default function Home() {
 
   const handleSendChat = async () => {
     if ((!prompt.trim() && !attachedFile) || chatLoading) return;
-
     if (!user?.email) {
       openLoginModal();
       return;
     }
-
     const currentPrompt = prompt.trim();
     const currentFile = attachedFile;
-
     setError("");
     setStatusMessage("");
     setChatLoading(true);
-
     setChatMessages((prev) => [
       ...prev,
       {
@@ -1536,7 +2162,6 @@ export default function Home() {
           (currentFile ? `Attached file: ${currentFile.name}` : ""),
       },
     ]);
-
     setPrompt("");
     setAttachedFile(null);
 
@@ -1544,35 +2169,29 @@ export default function Home() {
       const {
         data: { session },
       } = await supabase.auth.getSession();
-
       if (!session?.access_token || !session.user.email) {
         setUser(null);
         openLoginModal();
         throw new Error("Your session has expired. Please login again.");
       }
-
       const formData = new FormData();
-
       formData.append(
         "prompt",
         currentPrompt ||
           "Please analyze the attached file and explain its contents."
       );
-
       formData.append("email", session.user.email);
       formData.append("language", language);
+      formData.append("language_change", String(languageChangePending));
       if (geminiChatSelection !== "default") {
         formData.append("model", geminiChatSelection);
       }
-
       if (currentConversationId) {
         formData.append("conversation_id", currentConversationId);
       }
-
       if (currentFile) {
         formData.append("file", currentFile);
       }
-
       const response = await fetch(`${API_URL}/chat`, {
         method: "POST",
         headers: {
@@ -1580,25 +2199,20 @@ export default function Home() {
         },
         body: formData,
       });
-
       const data = await response.json().catch(() => ({}));
-
       if (!response.ok) {
         const detail =
           typeof data.detail === "string"
             ? data.detail
             : data.message;
-
         throw new Error(detail || "AI request failed.");
       }
-
       const reply =
         data.reply ||
         data.response ||
         data.answer ||
         data.message ||
         "AI response received.";
-
       setChatMessages((prev) => [
         ...prev,
         {
@@ -1606,19 +2220,16 @@ export default function Home() {
           content: String(reply),
         },
       ]);
-
+      setLanguageChangePending(false);
       if (data.conversation_id) {
         setCurrentConversationId(data.conversation_id);
       }
-
       if (typeof data.remaining_credits === "number") {
         setCredits(data.remaining_credits);
       }
-
       await loadConversations();
     } catch (err: any) {
       setError(err?.message || "Something went wrong.");
-
       setChatMessages((prev) => [
         ...prev,
         {
@@ -1657,12 +2268,10 @@ export default function Home() {
     ) {
       return;
     }
-
     if (!user?.email) {
       openLoginModal();
       return;
     }
-
     setGeneratingImage(true);
     setError("");
     setStatusMessage("");
@@ -1672,12 +2281,10 @@ export default function Home() {
       const {
         data: { session },
       } = await supabase.auth.getSession();
-
       if (!session?.access_token) {
         openLoginModal();
         throw new Error("Session expired. Please login again.");
       }
-
       const res = await fetch(`${API_URL}/generate-image-kie`, {
         method: "POST",
         headers: {
@@ -1697,10 +2304,8 @@ export default function Home() {
           long_image_length: longImageLength,
         }),
       });
-
       const data = await res.json().catch(() => ({}));
-
-      if (!res.ok || data.success === false || !data.image_url) {
+      if (!res.ok || data.success === false) {
         throw new Error(data.detail || "Image generation failed.");
       }
 
@@ -1709,8 +2314,8 @@ export default function Home() {
             (url: unknown): url is string => typeof url === "string"
           )
         : data.image_url
-          ? [data.image_url]
-          : [];
+        ? [data.image_url]
+        : [];
       if (imageUrls.length === 0) {
         throw new Error("Image URL was not returned by the API.");
       }
@@ -1719,12 +2324,17 @@ export default function Home() {
       if (typeof data.remaining_credits === "number") {
         setCredits(data.remaining_credits);
       }
-
       setStatusMessage(
         typeof data.charged_credits === "number" &&
-          typeof data.remaining_credits === "number"
-          ? `Image generated • ${requestedImageCount} output${requestedImageCount === 1 ? "" : "s"} • ${data.charged_credits.toFixed(2)} credits used • ${data.remaining_credits.toFixed(2)} credits left.`
-          : "Image generated successfully."
+        typeof data.remaining_credits === "number"
+          ? `${studio.imageSuccess} • ${requestedImageCount} output${
+              requestedImageCount === 1 ? "" : "s"
+            } • ${data.charged_credits.toFixed(
+              2
+            )} credits used • ${data.remaining_credits.toFixed(
+              2
+            )} credits left.`
+          : studio.imageSuccess
       );
     } catch (err: any) {
       setError(err?.message || "Unable to generate image.");
@@ -1755,12 +2365,10 @@ export default function Home() {
     ) {
       return;
     }
-
     if (!user?.email) {
       openLoginModal();
       return;
     }
-
     setGeneratingVideo(true);
     setError("");
     setStatusMessage("");
@@ -1770,12 +2378,10 @@ export default function Home() {
       const {
         data: { session },
       } = await supabase.auth.getSession();
-
       if (!session?.access_token) {
         openLoginModal();
         throw new Error("Session expired. Please login again.");
       }
-
       const response = await fetch(`${API_URL}/generate-video-studio`, {
         method: "POST",
         headers: {
@@ -1806,32 +2412,30 @@ export default function Home() {
             : null,
         }),
       });
-
       const data = await response.json().catch(() => ({}));
-
       if (!response.ok) {
         throw new Error(
           data.detail || data.error || "Video generation failed."
         );
       }
-
       const videoUrl = data.video_url || data.url;
-
       if (!videoUrl) {
         throw new Error("Video URL was not returned by the API.");
       }
-
       setGeneratedVideo(videoUrl);
 
       if (typeof data.remaining_credits === "number") {
         setCredits(data.remaining_credits);
       }
-
       setStatusMessage(
         typeof data.charged_credits === "number" &&
-          typeof data.remaining_credits === "number"
-          ? `Video generated • ${data.charged_credits.toFixed(2)} credits used • ${data.remaining_credits.toFixed(2)} credits left.`
-          : "Video generated successfully!"
+        typeof data.remaining_credits === "number"
+          ? `${studio.videoSuccess} • ${data.charged_credits.toFixed(
+              2
+            )} credits used • ${data.remaining_credits.toFixed(
+              2
+            )} credits left.`
+          : studio.videoSuccess
       );
     } catch (err: any) {
       setError(err?.message || "Video generation failed.");
@@ -1842,7 +2446,6 @@ export default function Home() {
 
   const handleGenerateMusic = async () => {
     if (generatingMusic) return;
-
     const isKieMusic = musicModel.startsWith("ai-music-api/");
     const toolFields = musicToolFields[musicModel] || [];
     const isCustomMode = musicToolValues.custom_mode === true;
@@ -1872,12 +2475,10 @@ export default function Home() {
       );
       return;
     }
-
     if (!user?.email) {
       openLoginModal();
       return;
     }
-
     setGeneratingMusic(true);
     setError("");
     setStatusMessage("");
@@ -1888,12 +2489,10 @@ export default function Home() {
       const {
         data: { session },
       } = await supabase.auth.getSession();
-
       if (!session?.access_token) {
         openLoginModal();
         throw new Error("Session expired. Please login again.");
       }
-
       const response = await fetch(
         `${API_URL}/${isKieMusic ? "music-tool" : "generate-audio"}`,
         {
@@ -1956,9 +2555,7 @@ export default function Home() {
           ),
         }
       );
-
       const data = await response.json().catch(() => ({}));
-
       if (!response.ok) {
         throw new Error(data.detail || "Music generation failed.");
       }
@@ -1994,10 +2591,13 @@ export default function Home() {
       if (typeof data.remaining_credits === "number") {
         setCredits(data.remaining_credits);
       }
-
       setStatusMessage(
         typeof data.charged_credits === "number"
-          ? `Completed • ${data.charged_credits.toFixed(2)} credits used • ${Number(data.remaining_credits || 0).toFixed(2)} credits left.`
+          ? `Completed • ${data.charged_credits.toFixed(
+              2
+            )} credits used • ${Number(data.remaining_credits || 0).toFixed(
+              2
+            )} credits left.`
           : "Music task completed successfully!"
       );
     } catch (err: any) {
@@ -2035,54 +2635,57 @@ export default function Home() {
     "ltx/2-5-pro-image-to-video": { "720p": 13.68, "1080p": 19.38 },
     "wavespeedai/wan-2.1-i2v-480p": { "480p": 12.825 },
   };
+
   const videoRate =
     videoRateByModel[videoModel]?.[videoResolution] ??
     videoRateByModel[videoModel]?.[videoResolution.toLowerCase()] ??
     0;
   const estimatedVideoCharge = (Number(videoDuration) * videoRate).toFixed(2);
+
   const estimatedAudioCharge =
     musicModel === "ai-music-api/generate"
       ? musicToolValues.max_mode === true ? "17.10" : "8.55"
       : musicModel === "ai-music-api/remove-fx"
-        ? "8.55"
+      ? "8.55"
       : musicModel === "ai-music-api/extend" ||
-            musicModel === "ai-music-api/add-vocals" ||
-            musicModel === "ai-music-api/upload-and-extend-audio" ||
-            musicModel === "ai-music-api/upload-and-cover-audio" ||
-            musicModel === "ai-music-api/add-instrumental"
-            ? musicToolValues.max_mode === true ? "17.10" : "8.55"
-          : musicModel === "ai-music-api/replace-section"
-            ? musicToolValues.max_mode === true ? "7.13" : "3.56"
-          : musicModel === "ai-music-api/separate-vocals"
-            ? musicToolValues.type === "split_stem"
-              ? "35.63"
-              : musicToolValues.type === "split_stem_advanced" ? "14.25" : "7.13"
-          : musicModel === "ai-music-api/speech"
-            ? "8.55"
-          : musicModel === "ai-music-api/sounds"
-            ? "1.78"
-          : musicModel === "ai-music-api/generate-persona" ||
-            musicModel === "ai-music-api/check-voice" ||
-            musicModel === "ai-music-api/cover-generate" ||
-            musicModel === "ai-music-api/generate-midi-from-audio"
-            ? "0.00"
-          : musicModel === "ai-music-api/timeStamped-lyrics"
-            ? "0.36"
-          : musicModel === "ai-music-api/generate-lyrics" ||
-            musicModel === "ai-music-api/boost-music-style" ||
-            musicModel === "ai-music-api/convert-to-wav-format"
-            ? "1.00"
-          : musicModel === "ai-music-api/create-music-video"
-            ? "1.43"
+        musicModel === "ai-music-api/add-vocals" ||
+        musicModel === "ai-music-api/upload-and-extend-audio" ||
+        musicModel === "ai-music-api/upload-and-cover-audio" ||
+        musicModel === "ai-music-api/add-instrumental"
+      ? musicToolValues.max_mode === true ? "17.10" : "8.55"
+      : musicModel === "ai-music-api/replace-section"
+      ? musicToolValues.max_mode === true ? "7.13" : "3.56"
+      : musicModel === "ai-music-api/separate-vocals"
+      ? musicToolValues.type === "split_stem"
+        ? "35.63"
+        : musicToolValues.type === "split_stem_advanced" ? "14.25" : "7.13"
+      : musicModel === "ai-music-api/speech"
+      ? "8.55"
+      : musicModel === "ai-music-api/sounds"
+      ? "1.78"
+      : musicModel === "ai-music-api/generate-persona" ||
+        musicModel === "ai-music-api/check-voice" ||
+        musicModel === "ai-music-api/cover-generate" ||
+        musicModel === "ai-music-api/generate-midi-from-audio"
+      ? "0.00"
+      : musicModel === "ai-music-api/timeStamped-lyrics"
+      ? "0.36"
+      : musicModel === "ai-music-api/generate-lyrics" ||
+        musicModel === "ai-music-api/boost-music-style" ||
+        musicModel === "ai-music-api/convert-to-wav-format"
+      ? "1.00"
+      : musicModel === "ai-music-api/create-music-video"
+      ? "1.43"
       : musicModel === "bytedance/seed-audio-1-5-text-to-audio"
-            ? (Number(audioDurationSeconds) * 0.33).toFixed(2)
-        : musicModel === "bytedance/seed-audio-1-5-video-to-audio"
-            ? (Number(audioDurationSeconds) * 1.93).toFixed(2)
-          : musicModel === "bytedance/seed-audio-1-5-video-dubbing"
-            ? (Number(audioDurationSeconds) * 1.29).toFixed(2)
-            : (
-                (Number(audioDurationSeconds) * Number(audioTrackCount) * 6.42) / 60
-              ).toFixed(2);
+      ? (Number(audioDurationSeconds) * 0.33).toFixed(2)
+      : musicModel === "bytedance/seed-audio-1-5-video-to-audio"
+      ? (Number(audioDurationSeconds) * 1.93).toFixed(2)
+      : musicModel === "bytedance/seed-audio-1-5-video-dubbing"
+      ? (Number(audioDurationSeconds) * 1.29).toFixed(2)
+      : (
+          (Number(audioDurationSeconds) * Number(audioTrackCount) * 6.42) /
+          60
+        ).toFixed(2);
 
   if (checkingSession) {
     return (
@@ -2097,6 +2700,15 @@ export default function Home() {
       dir={language === "Arabic" || language === "Urdu" ? "rtl" : "ltr"}
       className={`h-[100dvh] w-screen overflow-hidden font-sans antialiased ${ui.shell}`}
     >
+      {/* HIDDEN MEDIA UPLOAD INPUT (Used across Image and Video Studios) */}
+      <input
+        ref={mediaUploadRef}
+        type="file"
+        accept="image/*,video/*,audio/*"
+        className="hidden"
+        onChange={handleMediaUpload}
+      />
+
       <div className="flex h-full w-full overflow-hidden">
         {sidebarOpen && (
           <button
@@ -2112,16 +2724,15 @@ export default function Home() {
             ui.sidebar
           } ${sidebarOpen ? "translate-x-0" : "-translate-x-full"}`}
         >
-          <div className="flex h-28 flex-shrink-0 items-center justify-between border-b border-white/10 px-5">
+          <div className="flex h-32 flex-shrink-0 items-center justify-between border-b border-white/10 px-5">
             <Image
               src="/kpspoint-logo.png"
               alt="KPS POINT"
-              width={230}
-              height={104}
+              width={255}
+              height={116}
               priority
-              className="h-auto max-h-24 w-auto object-contain"
+              className="h-auto max-h-28 w-auto object-contain"
             />
-
             <button
               onClick={() => setSidebarOpen(false)}
               className={`rounded-lg p-2 lg:hidden ${ui.muted}`}
@@ -2130,7 +2741,6 @@ export default function Home() {
               <X size={20} />
             </button>
           </div>
-
           <div className="flex-shrink-0 px-4 pt-5">
             <button
               onClick={() => {
@@ -2142,12 +2752,10 @@ export default function Home() {
               <LayoutDashboard size={18} />
               {t.dashboard}
             </button>
-
             <nav className="mt-2 space-y-1">
               {tools.map((tool) => {
                 const Icon = tool.icon;
                 const selected = activeTool === tool.name;
-
                 return (
                   <button
                     key={tool.name}
@@ -2169,7 +2777,6 @@ export default function Home() {
                 );
               })}
             </nav>
-
             {/* ACCOUNT MENU */}
             <div className="mt-3">
               <button
@@ -2185,7 +2792,6 @@ export default function Home() {
                   <Wallet size={18} />
                   Account
                 </span>
-
                 <ChevronDown
                   size={16}
                   className={`transition-transform ${
@@ -2193,7 +2799,6 @@ export default function Home() {
                   }`}
                 />
               </button>
-
               {accountOpen && (
                 <div className="ml-4 mt-1 space-y-1 border-l border-white/10 pl-3">
                   <button
@@ -2217,7 +2822,6 @@ export default function Home() {
                     <CreditCard size={16} />
                     UPI Details
                   </button>
-
                   <button
                     type="button"
                     onClick={() => {
@@ -2243,7 +2847,6 @@ export default function Home() {
               )}
             </div>
           </div>
-
           {/* CHAT HISTORY */}
           <div className="flex-1 overflow-y-auto px-4 pt-5">
             <div className="mb-3 flex items-center justify-between">
@@ -2252,7 +2855,6 @@ export default function Home() {
               >
                 {t.history}
               </p>
-
               <button
                 type="button"
                 onClick={startNewChat}
@@ -2262,7 +2864,6 @@ export default function Home() {
                 {t.newChat}
               </button>
             </div>
-
             {!user?.email ? (
               <p className={`px-2 text-xs ${ui.muted}`}>
                 Login to view your chat history.
@@ -2279,7 +2880,6 @@ export default function Home() {
                 {conversations.map((conversation) => {
                   const selected =
                     currentConversationId === conversation.id;
-
                   return (
                     <button
                       key={conversation.id}
@@ -2296,11 +2896,9 @@ export default function Home() {
                         size={15}
                         className="flex-shrink-0"
                       />
-
                       <span className="min-w-0 flex-1 truncate">
                         {conversation.title || "New Chat"}
                       </span>
-
                       {selected && (
                         <span className="h-1.5 w-1.5 flex-shrink-0 rounded-full bg-cyan-400" />
                       )}
@@ -2310,7 +2908,6 @@ export default function Home() {
               </div>
             )}
           </div>
-
           <div className="flex-shrink-0 border-t border-white/10 p-4">
             {user ? (
               <div className="flex items-center justify-between">
@@ -2320,7 +2917,6 @@ export default function Home() {
                 >
                   {user.email}
                 </span>
-
                 <button
                   onClick={() => supabase.auth.signOut()}
                   className="rounded p-1.5 text-slate-400 transition hover:text-red-400"
@@ -2353,7 +2949,6 @@ export default function Home() {
               >
                 <Menu size={20} />
               </button>
-
               <div className="min-w-0">
                 <h1 className="truncate text-lg font-bold tracking-tight sm:text-2xl">
                   {getToolLabel(activeTool, t)}
@@ -2363,7 +2958,6 @@ export default function Home() {
                 </p>
               </div>
             </div>
-
             <div className="ml-2 flex flex-shrink-0 items-center gap-1 sm:gap-3">
               {user && credits !== null && (
                 <div
@@ -2373,7 +2967,6 @@ export default function Home() {
                   <span>{credits}</span>
                 </div>
               )}
-
               <label className="flex items-center gap-1">
                 <Palette size={16} aria-hidden="true" className={ui.accentText} />
                 <select
@@ -2392,30 +2985,36 @@ export default function Home() {
                   <option value="rose-gold">Rose Gold</option>
                 </select>
               </label>
-
               <select
                 value={language}
-                onChange={(e) => setLanguage(e.target.value)}
+                onChange={(e) => {
+                  const nextLanguage = e.target.value;
+                  if (nextLanguage !== language) {
+                    setLanguageChangePending(true);
+                  }
+                  setLanguage(nextLanguage);
+                }}
                 aria-label="Language"
                 className={`max-w-[82px] rounded-lg border px-1.5 py-2 text-xs outline-none sm:max-w-none sm:px-2.5 ${ui.surface}`}
               >
                 <option value="English">English</option>
                 <option value="Malayalam">മലയാളം</option>
+                <option value="Tamil">தமிழ்</option>
                 <option value="Hindi">हिन्दी</option>
                 <option value="Arabic">العربية</option>
                 <option value="Urdu">اردو</option>
+                <option value="Kannada">ಕನ್ನಡ</option>
+                <option value="Telugu">తెలుగు</option>
               </select>
             </div>
           </header>
-
-          <div className="relative flex flex-1 flex-col justify-between overflow-y-auto p-4 sm:p-6">
+          <div className="site-readable relative flex flex-1 flex-col justify-between overflow-y-auto p-4 sm:p-6">
             {theme !== "light" && (
               <div className="pointer-events-none absolute inset-0 overflow-hidden">
                 <div className={`absolute -left-24 top-10 h-72 w-72 rounded-full blur-[120px] ${ui.glow}`} />
                 <div className={`absolute -right-24 bottom-16 h-72 w-72 rounded-full blur-[120px] ${ui.glowAlt}`} />
               </div>
             )}
-
             <div className="relative mx-auto w-full max-w-3xl">
               {/* AI CHAT */}
               {activeTool === "AI Chat" && (
@@ -2423,23 +3022,20 @@ export default function Home() {
                   {chatMessages.length === 0 && (
                     <div className="py-10 text-center sm:py-14">
                       <div
-                        className={`mx-auto mb-5 flex h-24 w-24 items-center justify-center rounded-3xl border shadow-lg ${ui.card}`}
+                        className={`mx-auto mb-5 flex h-28 w-28 items-center justify-center rounded-3xl border shadow-lg ${ui.card}`}
                       >
                         <Image
                           src="/kpspoint-logo.png"
                           alt="KPS POINT"
-                          width={72}
-                          height={72}
-                          className="h-[5.5rem] w-[5.5rem] object-contain"
+                          width={88}
+                          height={88}
+                          className="h-24 w-24 object-contain"
                         />
                       </div>
-
                       <h2 className="mb-2 text-3xl font-bold tracking-tight sm:text-4xl">
                         {t.welcome}
                       </h2>
-
                       <p className={`text-base ${ui.muted}`}>{t.ask}</p>
-
                       {!user && (
                         <button
                           onClick={openLoginModal}
@@ -2450,7 +3046,6 @@ export default function Home() {
                       )}
                     </div>
                   )}
-
                   {chatMessages.map((msg, index) => {
                     const messageKey = `${currentConversationId || "new"}-${index}`;
                     const isSpeechActive =
@@ -2483,7 +3078,6 @@ export default function Home() {
                                 <Sparkles size={14} />
                                 KPS POINT AI
                               </span>
-
                               <span className="flex items-center gap-1">
                                 <button
                                   type="button"
@@ -2502,7 +3096,6 @@ export default function Home() {
                                     <Volume2 size={14} />
                                   )}
                                 </button>
-
                                 {isSpeechActive && (
                                   <button
                                     type="button"
@@ -2514,7 +3107,6 @@ export default function Home() {
                                     <Square size={12} />
                                   </button>
                                 )}
-
                                 <button
                                   type="button"
                                   onClick={() =>
@@ -2532,7 +3124,6 @@ export default function Home() {
                               </span>
                             </div>
                           )}
-
                           <p className="whitespace-pre-wrap break-words">
                             {msg.content}
                           </p>
@@ -2540,7 +3131,6 @@ export default function Home() {
                       </div>
                     );
                   })}
-
                   {chatLoading && (
                     <div className="flex justify-start">
                       <div
@@ -2554,23 +3144,22 @@ export default function Home() {
                       </div>
                     </div>
                   )}
-
                   <div ref={chatEndRef} />
                 </div>
               )}
 
+              {/* MODELS & RATES */}
               {activeTool === "Models & Rates" && (
                 <section className="mx-auto w-full max-w-6xl space-y-6">
                   <div className={`rounded-2xl border p-6 shadow-2xl shadow-cyan-950/20 sm:p-8 ${ui.card}`}>
                     <p className={`mb-2 text-xs font-semibold uppercase tracking-[0.2em] ${ui.accentText}`}>
-                      Customer pricing
+                      {studio.customerPricing}
                     </p>
                     <h2 className="text-2xl font-bold tracking-tight sm:text-3xl">
-                      AI Models & Rates
+                      {studio.catalogTitle}
                     </h2>
                     <p className={`mt-2 text-base ${ui.muted}`}>
-                      1 credit = ₹1. Prices below are copied from the supplied rate notes.
-                      Rate display does not mean generation is enabled for that model.
+                      {studio.catalogNote}
                     </p>
                   </div>
                   <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
@@ -2581,14 +3170,33 @@ export default function Home() {
                         (model) => model.id === item.modelId
                       ) || (
                         item.category === "AI" &&
-                        geminiChatOptions.some((model) => model.id === item.modelId)
+                        (item.modelId === "gemini-3.5-flash-lite" ||
+                          geminiChatOptions.some((model) => model.id === item.modelId))
+                      ) || musicToolOptions.some(
+                        (option) =>
+                          option.id === item.modelId && option.available
                       );
                       const availableIn =
                         item.category === "Image"
-                          ? "Image Studio"
+                          ? t.image
                           : item.category === "Video"
-                            ? "Video Studio"
-                            : "AI Chat";
+                          ? t.video
+                          : item.category === "Music" || item.category === "Audio"
+                          ? t.music
+                          : t.chat;
+                      const categoryLabel = studio[`category${item.category}`];
+                      const rateText =
+                        item.modelId === "gemini-3.5-flash-lite"
+                          ? studio.defaultModelRate
+                          : item.modelId === "gemini-3.8-flash"
+                          ? `${studio.inputRate} ₹0.50 / 1K ${studio.tokens} • ${studio.outputRate} ₹1.50 / 1K ${studio.tokens}`
+                          : item.modelId === "gemini-4-neon"
+                          ? `${studio.inputRate} ₹5 / 1K ${studio.tokens} • ${studio.outputRate} ₹5 / 1K ${studio.tokens}`
+                          : item.rate;
+                      const usageGuide = generationEnabled
+                        ? studio[`usage${item.category}`]
+                        : studio.rateOnlyExplanation;
+
                       return (
                         <article
                           key={item.modelId}
@@ -2596,7 +3204,7 @@ export default function Home() {
                         >
                           <div className="mb-3 flex items-center justify-between gap-2">
                             <span className="rounded-full border border-cyan-400/20 bg-cyan-500/10 px-2.5 py-1 text-xs font-semibold text-cyan-300">
-                              {item.category}
+                              {categoryLabel}
                             </span>
                             <span
                               className={`text-xs ${
@@ -2605,30 +3213,36 @@ export default function Home() {
                                   : "text-amber-400"
                               }`}
                             >
-                              {generationEnabled ? "Generate + rate" : "Rate only"}
+                              {generationEnabled
+                                ? studio.generatePlusRate
+                                : studio.rateOnly}
                             </span>
                           </div>
-                          <h3 className="text-lg font-semibold leading-snug">
+                          <h3 className="text-xl font-semibold leading-snug">
                             {item.name}
                           </h3>
                           <code className={`mt-1 block break-all text-xs ${ui.muted}`}>
                             {item.modelId}
                           </code>
-                          <p className="mt-4 text-base font-medium leading-relaxed">
-                            {item.rate}
+                          <p className="mt-4 text-lg font-medium leading-relaxed">
+                            {rateText}
+                            {item.modelId === "gemini-4-neon" && (
+                              <span className={`mt-1 block text-sm ${ui.muted}`}>
+                                {studio.neonPaidTier}
+                              </span>
+                            )}
                           </p>
-                          <p className={`mt-3 text-xs ${ui.muted}`}>
+                          <p className={`mt-3 text-sm ${ui.muted}`}>
                             {generationEnabled
-                              ? `Available in ${availableIn}.`
-                              : "Generator is not connected in this page yet."}
+                              ? `${studio.availableIn} ${availableIn}. ${usageGuide}`
+                              : usageGuide}
                           </p>
                         </article>
                       );
                     })}
                   </div>
                   <p className={`text-sm ${ui.muted}`}>
-                    Some supplied notes contain different prices for similarly named models or modes.
-                    Confirm provider pricing before enabling generation or billing.
+                    {studio.rateDisclaimer}
                   </p>
                 </section>
               )}
@@ -2644,17 +3258,16 @@ export default function Home() {
                     </div>
                     <div className="min-w-0">
                       <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-cyan-300">
-                        Creative Studio
+                        {studio.studioLabel}
                       </p>
                       <h2 className="mt-1 text-xl font-bold sm:text-2xl">
                         {t.image}
                       </h2>
                       <p className={`mt-1 text-xs sm:text-sm ${ui.muted}`}>
-                        Choose a model, set the output, and review your image before saving.
+                        {studio.imageIntro}
                       </p>
                     </div>
                   </div>
-
                   <select
                     value={imageModel}
                     onChange={(e) => {
@@ -2680,31 +3293,52 @@ export default function Home() {
                       </option>
                     ))}
                   </select>
-
                   {imagePromptRequired && (
                     <textarea
                       rows={3}
                       value={imagePrompt}
                       onChange={(e) => setImagePrompt(e.target.value)}
-                      placeholder="Describe the image you want to generate..."
+                      placeholder={studio.imagePrompt}
                       className={`w-full rounded-xl border p-3.5 text-sm outline-none ${ui.surface}`}
                     />
                   )}
-
                   <div className="grid gap-3 sm:grid-cols-2">
                     {imageModel !== "black-forest-labs/flux-1.1-pro" && (
                       <label className="space-y-1.5 text-sm">
                         <span className={ui.muted}>
-                          Reference image URL{" "}
-                          {imageReferenceRequired ? "(required)" : "(optional)"}
+                          {studio.referenceImage}{" "}
+                          {imageReferenceRequired
+                            ? `(${studio.required})`
+                            : `(${studio.optional})`}
                         </span>
-                        <input
-                          type="url"
-                          value={imageReferenceUrl}
-                          onChange={(e) => setImageReferenceUrl(e.target.value)}
-                          placeholder="https://..."
-                          className={`w-full rounded-xl border px-3 py-2.5 text-sm outline-none ${ui.surface}`}
-                        />
+                        
+                        {/* --- UPLOAD BUTTON IMPLEMENTED HERE --- */}
+                        <div className="flex gap-2">
+                          <input
+                            type="url"
+                            value={imageReferenceUrl}
+                            onChange={(e) => setImageReferenceUrl(e.target.value)}
+                            placeholder="https://... or click Upload"
+                            className={`flex-1 rounded-xl border px-3 py-2.5 text-sm outline-none ${ui.surface}`}
+                          />
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setUploadTarget("imageRef");
+                              mediaUploadRef.current?.click();
+                            }}
+                            disabled={uploadingMedia}
+                            className={`flex items-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold text-white transition ${ui.accentBtn}`}
+                            title="Upload Image (Max 20MB)"
+                          >
+                            {uploadingMedia && uploadTarget === "imageRef" ? (
+                              <Loader2 size={16} className="animate-spin" />
+                            ) : (
+                              <Upload size={16} />
+                            )}
+                            Upload
+                          </button>
+                        </div>
                       </label>
                     )}
 
@@ -2726,10 +3360,10 @@ export default function Home() {
                             rel="noopener noreferrer"
                             className={`mt-1 block truncate text-xs underline ${ui.accentText}`}
                           >
-                            Open image
+                            {studio.openImage}
                           </a>
                           <p className={`mt-1 text-[11px] ${ui.muted}`}>
-                            Use a public HTTPS image URL the provider can access.
+                            {studio.providerAccess}
                           </p>
                         </div>
                       </div>
@@ -2752,7 +3386,7 @@ export default function Home() {
                       </select>
                     ) : (
                       <p className={`self-center text-sm ${ui.muted}`}>
-                        Provider-default image resolution
+                        {studio.providerDefault}
                       </p>
                     )}
 
@@ -2780,10 +3414,9 @@ export default function Home() {
                         <option value="3:4">3:4</option>
                       </select>
                     )}
-
                     {imageModel === "kling-4-0/image" && (
                       <label className="space-y-1.5 text-sm">
-                        <span className={ui.muted}>Number of images (1–10)</span>
+                        <span className={ui.muted}>{studio.imageCount}</span>
                         <input
                           type="number"
                           min={1}
@@ -2798,10 +3431,9 @@ export default function Home() {
                         />
                       </label>
                     )}
-
                     {imageModel === "nano-banana-3-layer-decomposition" && (
                       <label className="space-y-1.5 text-sm">
-                        <span className={ui.muted}>Number of layers (2–10)</span>
+                        <span className={ui.muted}>{studio.imageLayers}</span>
                         <input
                           type="number"
                           min={2}
@@ -2816,10 +3448,9 @@ export default function Home() {
                         />
                       </label>
                     )}
-
                     {imageModel === "kling-4-0/long-image" && (
                       <label className="space-y-1.5 text-sm">
-                        <span className={ui.muted}>Product page length</span>
+                        <span className={ui.muted}>{studio.productPageLength}</span>
                         <select
                           value={longImageLength}
                           onChange={(e) =>
@@ -2829,9 +3460,9 @@ export default function Home() {
                           }
                           className={`w-full rounded-xl border px-3 py-2.5 text-sm outline-none ${ui.surface}`}
                         >
-                          <option value="short">Short</option>
-                          <option value="medium">Medium</option>
-                          <option value="long">Long</option>
+                          <option value="short">{studio.short}</option>
+                          <option value="medium">{studio.medium}</option>
+                          <option value="long">{studio.long}</option>
                         </select>
                       </label>
                     )}
@@ -2840,26 +3471,26 @@ export default function Home() {
                   <div className={`flex flex-wrap items-center justify-between gap-3 rounded-xl border p-4 ${ui.surface}`}>
                     <div className="grid w-full grid-cols-1 gap-3 sm:grid-cols-3">
                       <div>
-                        <p className={`text-xs ${ui.muted}`}>Estimated charge</p>
-                      <p className="text-sm font-semibold">
-                          ₹{estimatedImageCharge.toFixed(2)}
-                      </p>
-                      <p className={`mt-1 text-xs ${ui.muted}`}>
-                        {imageModel === "kling-4-0/image"
-                          ? `${requestedImageCount} image(s); reference-image fee included if supplied.`
-                          : imageModel === "kling-4-0/long-image"
-                            ? "Product-page price plus reference-image fee."
-                            : "Charge depends on the selected model and resolution."}
-                      </p>
-                      </div>
-                      <div>
-                        <p className={`text-xs ${ui.muted}`}>Available credits</p>
+                        <p className={`text-xs ${ui.muted}`}>{studio.estimatedCharge}</p>
                         <p className="text-sm font-semibold">
-                          {credits === null ? "Login to view" : credits.toFixed(2)}
+                          ₹{estimatedImageCharge.toFixed(2)}
+                        </p>
+                        <p className={`mt-1 text-xs ${ui.muted}`}>
+                          {imageModel === "kling-4-0/image"
+                            ? `${requestedImageCount} image(s); reference-image fee included if supplied.`
+                            : imageModel === "kling-4-0/long-image"
+                            ? "Product-page price plus reference-image fee."
+                            : studio.imageChargeNote}
                         </p>
                       </div>
                       <div>
-                        <p className={`text-xs ${ui.muted}`}>Estimated balance after</p>
+                        <p className={`text-xs ${ui.muted}`}>{studio.availableCredits}</p>
+                        <p className="text-sm font-semibold">
+                          {credits === null ? studio.loginToView : credits.toFixed(2)}
+                        </p>
+                      </div>
+                      <div>
+                        <p className={`text-xs ${ui.muted}`}>{studio.estimatedBalance}</p>
                         <p className={`text-sm font-semibold ${
                           credits !== null && credits < estimatedImageCharge
                             ? "text-amber-400"
@@ -2889,11 +3520,10 @@ export default function Home() {
                         : t.generateImage}
                     </button>
                   </div>
-
                   <p className={`text-xs ${ui.muted}`}>
                     Reference images must be available at a public HTTPS URL. FLUX 1.1 Pro uses
                     prompt upsampling; Nano Banana 3 Segment and Kling webpage mode remain rate-only
-                    because their generation schemas were not provided.
+                    because their generation schemas were not provided. Max upload size is 20MB.
                   </p>
 
                   {generatedImages.length > 0 && (
@@ -2919,7 +3549,7 @@ export default function Home() {
                               className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold ${ui.accentTint} ${ui.accentText}`}
                             >
                               <Download size={14} />
-                              Open / Save
+                              {studio.openImage}
                             </a>
                           </div>
                         </div>
@@ -2937,7 +3567,6 @@ export default function Home() {
                       <div className={`rounded-xl p-3 ${ui.accentTint} ${ui.accentText}`}>
                         <Wallet size={24} />
                       </div>
-
                       <div>
                         <h2 className="text-xl font-bold">
                           Account / UPI Details
@@ -2947,7 +3576,6 @@ export default function Home() {
                         </p>
                       </div>
                     </div>
-
                     {!user ? (
                       <button
                         onClick={openLoginModal}
@@ -2967,7 +3595,6 @@ export default function Home() {
                             <p className={`mb-4 text-center text-sm font-semibold ${ui.muted}`}>
                               Enter Recharge Amount
                             </p>
-
                             <input
                               type="number"
                               min="100"
@@ -2979,11 +3606,9 @@ export default function Home() {
                               className="w-full rounded-xl border bg-transparent px-4 py-3 text-lg font-bold outline-none"
                               placeholder="Minimum ₹100"
                             />
-
                             <p className={`mt-2 text-center text-sm ${ui.muted}`}>
                               Minimum ₹100 · ₹1 = 1 Credit
                             </p>
-
                             <div className="mt-4 text-center">
                               <p className="text-3xl font-bold">
                                 {validRechargeAmount
@@ -2992,7 +3617,6 @@ export default function Home() {
                                     )}`
                                   : "—"}
                               </p>
-
                               <p className={`mt-1 text-sm ${ui.muted}`}>
                                 {validRechargeAmount
                                   ? `${rechargeAmount.toLocaleString(
@@ -3003,7 +3627,6 @@ export default function Home() {
                             </div>
                           </div>
                         </div>
-
                         <div className="grid grid-cols-2 gap-3">
                           <div className={`rounded-xl border p-4 ${ui.surface}`}>
                             <p className={`text-xs ${ui.muted}`}>
@@ -3013,7 +3636,6 @@ export default function Home() {
                               ₹{validRechargeAmount ? rechargeAmount : 0}
                             </p>
                           </div>
-
                           <div className={`rounded-xl border p-4 ${ui.surface}`}>
                             <p className={`text-xs ${ui.muted}`}>
                               Credits You Get
@@ -3023,19 +3645,16 @@ export default function Home() {
                             </p>
                           </div>
                         </div>
-
                         <div className="mt-5">
                           <label className={`mb-2 block text-xs ${ui.muted}`}>
                             Admin UPI ID
                           </label>
-
                           <div
                             className={`flex items-center gap-2 rounded-xl border p-3 ${ui.surface}`}
                           >
                             <span className="min-w-0 flex-1 break-all text-sm font-semibold">
                               {recharge.upi_id}
                             </span>
-
                             <button
                               type="button"
                               onClick={copyUpiId}
@@ -3050,7 +3669,6 @@ export default function Home() {
                             </button>
                           </div>
                         </div>
-
                         <div className="mt-5 grid gap-3 sm:grid-cols-2">
                           <button
                             type="button"
@@ -3061,7 +3679,6 @@ export default function Home() {
                             <QrCode size={18} />
                             View QR Code
                           </button>
-
                           <a
                             href={
                               validRechargeAmount ? rechargeUpiLink : undefined
@@ -3078,17 +3695,14 @@ export default function Home() {
                             }`}
                           >
                             Pay using UPI App
-                           
                             <ExternalLink size={16} />
                           </a>
                         </div>
-                          
                         {/* UTR SUBMIT SECTION */}
                         <div className="mt-6 border-t border-white/10 pt-5 text-left">
                           <label className={`mb-2 block text-xs ${ui.muted}`}>
                             Enter UPI UTR / Transaction ID after payment
                           </label>
-
                           <div className="flex flex-col gap-3 sm:flex-row">
                             <input
                               type="text"
@@ -3097,7 +3711,6 @@ export default function Home() {
                               placeholder="12-digit UTR / Ref No."
                               className={`flex-1 rounded-xl border px-4 py-3 text-sm outline-none ${ui.input}`}
                             />
-
                             <button
                               type="button"
                               onClick={submitUpiUtr}
@@ -3111,7 +3724,6 @@ export default function Home() {
                               {submittingUtr && (
                                 <Loader2 size={16} className="animate-spin" />
                               )}
-
                               {submittingUtr
                                 ? "Submitting..."
                                 : "Submit UTR"}
@@ -3124,7 +3736,6 @@ export default function Home() {
                 </div>
               )}
 
-             
               {/* QR CODE */}
               {activeTool === "QR Code" && (
                 <div
@@ -3134,7 +3745,6 @@ export default function Home() {
                     <QrCode size={23} className={ui.accentText} />
                     <h2 className="text-xl font-bold">UPI QR Code</h2>
                   </div>
-
                   {dynamicQrUrl ? (
                     <div className="mx-auto w-fit rounded-2xl bg-white p-4">
                       <img
@@ -3151,7 +3761,7 @@ export default function Home() {
                 </div>
               )}
 
-              {/* VIDEO STUDIO (Dynamic Model Mapping from Backend) */}
+              {/* VIDEO STUDIO */}
               {activeTool === "Video Studio" && (
                 <div className={`space-y-5 rounded-2xl border p-5 ${ui.card}`}>
                   <div className="flex items-center gap-4 rounded-xl border border-cyan-400/15 bg-gradient-to-r from-cyan-500/10 via-transparent to-transparent p-4 sm:p-5">
@@ -3160,50 +3770,88 @@ export default function Home() {
                     </div>
                     <div className="min-w-0">
                       <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-cyan-300">
-                        Creative Studio
+                        {studio.studioLabel}
                       </p>
                       <h2 className="mt-1 text-xl font-bold sm:text-2xl">
                         {t.video}
                       </h2>
                       <p className={`mt-1 text-xs sm:text-sm ${ui.muted}`}>
-                        Set your video options and review the estimated credits before generating.
+                        {studio.videoIntro}
                       </p>
                     </div>
                   </div>
-
                   <textarea
                     value={videoPrompt}
                     onChange={(e) => setVideoPrompt(e.target.value)}
-                    placeholder="Describe your video..."
+                    placeholder={studio.videoPrompt}
                     rows={5}
                     maxLength={32000}
                     className={`w-full rounded-xl border p-4 ${ui.input}`}
                   />
-
                   {videoModel === "seedance-2-6-flash" && (
-                    <input
-                      type="url"
-                      value={videoReferenceUrl}
-                      onChange={(e) => setVideoReferenceUrl(e.target.value)}
-                      placeholder="Optional public HTTPS reference video URL"
-                      className={`w-full rounded-xl border p-3 text-sm ${ui.input}`}
-                    />
+                    <div className="flex gap-2">
+                      <input
+                        type="url"
+                        value={videoReferenceUrl}
+                        onChange={(e) => setVideoReferenceUrl(e.target.value)}
+                        placeholder="Optional public HTTPS reference video URL"
+                        className={`flex-1 rounded-xl border p-3 text-sm ${ui.input}`}
+                      />
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setUploadTarget("videoRef");
+                          mediaUploadRef.current?.click();
+                        }}
+                        disabled={uploadingMedia}
+                        className={`flex items-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold text-white ${ui.accentBtn}`}
+                        title="Upload Video (Max 20MB)"
+                      >
+                        {uploadingMedia && uploadTarget === "videoRef" ? (
+                          <Loader2 size={16} className="animate-spin" />
+                        ) : (
+                          <Upload size={16} />
+                        )}
+                      </button>
+                    </div>
                   )}
 
                   {videoImageInputRequired && (
                     <div className="space-y-2">
                       <label className="block text-sm font-medium">
                         {videoModel === "kling/v4.5-preview/image-to-video"
-                          ? "Start image URL (required)"
-                          : "Reference image URL (required)"}
+                          ? `Start image URL (${studio.required})`
+                          : `${studio.referenceImage} (${studio.required})`}
                       </label>
-                      <input
-                        type="url"
-                        value={videoImageUrl}
-                        onChange={(e) => setVideoImageUrl(e.target.value)}
-                        placeholder="Public HTTPS image URL"
-                        className={`w-full rounded-xl border p-3 text-sm ${ui.input}`}
-                      />
+                      
+                      {/* --- UPLOAD BUTTON IMPLEMENTED HERE --- */}
+                      <div className="flex gap-2">
+                        <input
+                          type="url"
+                          value={videoImageUrl}
+                          onChange={(e) => setVideoImageUrl(e.target.value)}
+                          placeholder="Public HTTPS image URL or click Upload"
+                          className={`flex-1 rounded-xl border p-3 text-sm ${ui.input}`}
+                        />
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setUploadTarget("videoImageRef");
+                            mediaUploadRef.current?.click();
+                          }}
+                          disabled={uploadingMedia}
+                          className={`flex items-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold text-white ${ui.accentBtn}`}
+                          title="Upload Image (Max 20MB)"
+                        >
+                          {uploadingMedia && uploadTarget === "videoImageRef" ? (
+                            <Loader2 size={16} className="animate-spin" />
+                          ) : (
+                            <Upload size={16} />
+                          )}
+                          Upload
+                        </button>
+                      </div>
+
                       {videoImageUrl.trim() && (
                         <div className={`flex items-center gap-3 rounded-xl border p-3 ${ui.surface}`}>
                           <img
@@ -3234,23 +3882,59 @@ export default function Home() {
                   )}
 
                   {videoModel === "kling/v4.5-preview/image-to-video" && (
-                    <input
-                      type="url"
-                      value={videoEndImageUrl}
-                      onChange={(e) => setVideoEndImageUrl(e.target.value)}
-                      placeholder="Optional public HTTPS end-image URL"
-                      className={`w-full rounded-xl border p-3 text-sm ${ui.input}`}
-                    />
+                    <div className="flex gap-2">
+                      <input
+                        type="url"
+                        value={videoEndImageUrl}
+                        onChange={(e) => setVideoEndImageUrl(e.target.value)}
+                        placeholder="Optional public HTTPS end-image URL"
+                        className={`flex-1 rounded-xl border p-3 text-sm ${ui.input}`}
+                      />
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setUploadTarget("videoEndImageRef");
+                          mediaUploadRef.current?.click();
+                        }}
+                        disabled={uploadingMedia}
+                        className={`flex items-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold text-white ${ui.accentBtn}`}
+                        title="Upload End Image (Max 20MB)"
+                      >
+                        {uploadingMedia && uploadTarget === "videoEndImageRef" ? (
+                          <Loader2 size={16} className="animate-spin" />
+                        ) : (
+                          <Upload size={16} />
+                        )}
+                      </button>
+                    </div>
                   )}
 
                   {videoAudioInputRequired && (
-                    <input
-                      type="url"
-                      value={videoAudioUrl}
-                      onChange={(e) => setVideoAudioUrl(e.target.value)}
-                      placeholder="Required public HTTPS audio URL"
-                      className={`w-full rounded-xl border p-3 text-sm ${ui.input}`}
-                    />
+                    <div className="flex gap-2">
+                      <input
+                        type="url"
+                        value={videoAudioUrl}
+                        onChange={(e) => setVideoAudioUrl(e.target.value)}
+                        placeholder="Required public HTTPS audio URL"
+                        className={`flex-1 rounded-xl border p-3 text-sm ${ui.input}`}
+                      />
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setUploadTarget("videoAudioRef");
+                          mediaUploadRef.current?.click();
+                        }}
+                        disabled={uploadingMedia}
+                        className={`flex items-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold text-white ${ui.accentBtn}`}
+                        title="Upload Audio (Max 20MB)"
+                      >
+                        {uploadingMedia && uploadTarget === "videoAudioRef" ? (
+                          <Loader2 size={16} className="animate-spin" />
+                        ) : (
+                          <Upload size={16} />
+                        )}
+                      </button>
+                    </div>
                   )}
 
                   <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
@@ -3267,7 +3951,7 @@ export default function Home() {
                             nextModel === "wavespeedai/wan-2.1-i2v-480p"
                               ? "5"
                               : nextModel === "pixverse-v7" ||
-                                  nextModel.startsWith("ltx/")
+                                nextModel.startsWith("ltx/")
                               ? "10"
                               : "5"
                           );
@@ -3296,14 +3980,13 @@ export default function Home() {
                         ))}
                       </select>
                     </div>
-
                     <div>
                       <label className="mb-2 block text-sm font-medium">
                         {videoAudioInputRequired
                           ? "Source audio duration (seconds; for billing)"
                           : videoModel === "wavespeedai/wan-2.1-i2v-480p"
-                            ? "Duration (fixed at 5 seconds by provider)"
-                            : "Duration (seconds)"}
+                          ? "Duration (fixed at 5 seconds by provider)"
+                          : studio.durationSeconds}
                       </label>
                       <input
                         type="number"
@@ -3311,33 +3994,33 @@ export default function Home() {
                           videoModel === "wavespeedai/wan-2.1-i2v-480p"
                             ? 5
                             : videoModel === "pixverse-v7" ||
-                                videoModel === "kling-4-5-preview" ||
-                                videoModel === "kling-4.5-preview/image-to-video" ||
-                                videoModel === "kling/v4.5-preview/image-to-video"
-                              ? 3
-                              : videoModel === "h3-max" ||
-                                  videoModel === "ltx/2-5-fast-audio-to-video"
-                                ? 1
-                                : videoModel.startsWith("ltx/")
-                                  ? 1
-                                  : 4
+                              videoModel === "kling-4-5-preview" ||
+                              videoModel === "kling-4.5-preview/image-to-video" ||
+                              videoModel === "kling/v4.5-preview/image-to-video"
+                            ? 3
+                            : videoModel === "h3-max" ||
+                              videoModel === "ltx/2-5-fast-audio-to-video"
+                            ? 1
+                            : videoModel.startsWith("ltx/")
+                            ? 1
+                            : 4
                         }
                         max={
                           videoModel === "wavespeedai/wan-2.1-i2v-480p"
                             ? 5
                             : videoModel === "pixverse-v7"
-                              ? 60
-                              : videoModel === "kling-4-5-preview" ||
-                                  videoModel === "kling-4.5-preview/image-to-video" ||
-                                  videoModel === "kling/v4.5-preview/image-to-video"
-                                ? 45
-                                : videoModel === "h3-max"
-                                  ? 15
-                                  : videoModel === "ltx/2-5-fast-audio-to-video"
-                                    ? 50
-                                    : videoModel.startsWith("ltx/")
-                                      ? 10
-                                      : 30
+                            ? 60
+                            : videoModel === "kling-4-5-preview" ||
+                              videoModel === "kling-4.5-preview/image-to-video" ||
+                              videoModel === "kling/v4.5-preview/image-to-video"
+                            ? 45
+                            : videoModel === "h3-max"
+                            ? 15
+                            : videoModel === "ltx/2-5-fast-audio-to-video"
+                            ? 50
+                            : videoModel.startsWith("ltx/")
+                            ? 10
+                            : 30
                         }
                         step={1}
                         value={videoDuration}
@@ -3352,10 +4035,9 @@ export default function Home() {
                       )}
                     </div>
                   </div>
-
                   <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
                     <div>
-                      <label className="mb-2 block text-sm font-medium">Resolution</label>
+                      <label className="mb-2 block text-sm font-medium">{studio.resolution}</label>
                       <select
                         value={videoResolution}
                         onChange={(e) => setVideoResolution(e.target.value)}
@@ -3413,7 +4095,7 @@ export default function Home() {
                     </div>
                     {videoModel === "wavespeedai/wan-2.1-i2v-480p" ? (
                       <div>
-                        <label className="mb-2 block text-sm font-medium">Aspect Ratio</label>
+                        <label className="mb-2 block text-sm font-medium">{studio.aspectRatio}</label>
                         <select
                           value={videoAspectRatio}
                           onChange={(e) => setVideoAspectRatio(e.target.value)}
@@ -3424,14 +4106,14 @@ export default function Home() {
                         </select>
                       </div>
                     ) : ![
-                      "kling-4.5-preview/image-to-video",
-                      "kling/v4.5-preview/image-to-video",
-                      "ltx/2-5-fast-image-to-video",
-                      "ltx/2-5-fast-audio-to-video",
-                      "ltx/2-5-pro-image-to-video",
-                    ].includes(videoModel) && (
+                        "kling-4.5-preview/image-to-video",
+                        "kling/v4.5-preview/image-to-video",
+                        "ltx/2-5-fast-image-to-video",
+                        "ltx/2-5-fast-audio-to-video",
+                        "ltx/2-5-pro-image-to-video",
+                      ].includes(videoModel) && (
                       <div>
-                        <label className="mb-2 block text-sm font-medium">Aspect Ratio</label>
+                        <label className="mb-2 block text-sm font-medium">{studio.aspectRatio}</label>
                         <select
                           value={videoAspectRatio}
                           onChange={(e) => setVideoAspectRatio(e.target.value)}
@@ -3452,7 +4134,7 @@ export default function Home() {
                       videoModel !== "kling/v4.5-preview/image-to-video" &&
                       !videoModel.startsWith("meta/muse-video-2") && (
                       <div>
-                        <label className="mb-2 block text-sm font-medium">Audio</label>
+                        <label className="mb-2 block text-sm font-medium">{studio.audio}</label>
                         <button
                           type="button"
                           onClick={() => setVideoGenerateAudio((value) => !value)}
@@ -3462,14 +4144,15 @@ export default function Home() {
                               : ui.surface
                           }`}
                         >
-                          {videoGenerateAudio ? "Generate audio: On" : "Generate audio: Off"}
+                          {videoGenerateAudio
+                            ? studio.generateAudioOn
+                            : studio.generateAudioOff}
                         </button>
                       </div>
                     )}
                   </div>
-
                   <div className={`rounded-xl border p-4 ${ui.surface}`}>
-                    <h3 className="mb-3 text-sm font-bold">Video model rates</h3>
+                    <h3 className="mb-3 text-sm font-bold">{studio.videoRates}</h3>
                     <div className="grid grid-cols-1 gap-2 text-xs sm:grid-cols-2">
                       {[
                         ["Seedance 2.6 Flash", "No reference: 720p ₹63.18/sec • 1080p ₹159.13/sec • 4K ₹253.65/sec. With reference video: ₹38.48/₹95.48/₹157.23 per sec."],
@@ -3494,20 +4177,20 @@ export default function Home() {
                     </div>
                     <div className="mt-4 grid grid-cols-1 gap-3 border-t border-white/10 pt-4 sm:grid-cols-3">
                       <div>
-                        <p className={`text-xs ${ui.muted}`}>Estimated charge</p>
+                        <p className={`text-xs ${ui.muted}`}>{studio.estimatedCharge}</p>
                         <p className="mt-1 text-base font-bold">₹{estimatedVideoCharge}</p>
                         <p className={`mt-1 text-[11px] ${ui.muted}`}>
-                          The final charge is returned by the API after successful generation.
+                          {studio.finalChargeNote}
                         </p>
                       </div>
                       <div>
-                        <p className={`text-xs ${ui.muted}`}>Available credits</p>
+                        <p className={`text-xs ${ui.muted}`}>{studio.availableCredits}</p>
                         <p className="mt-1 text-base font-bold">
-                          {credits === null ? "Login to view" : credits.toFixed(2)}
+                          {credits === null ? studio.loginToView : credits.toFixed(2)}
                         </p>
                       </div>
                       <div>
-                        <p className={`text-xs ${ui.muted}`}>Estimated balance after</p>
+                        <p className={`text-xs ${ui.muted}`}>{studio.estimatedBalance}</p>
                         <p className={`mt-1 text-base font-bold ${
                           credits !== null && credits < Number(estimatedVideoCharge)
                             ? "text-amber-400"
@@ -3520,7 +4203,6 @@ export default function Home() {
                       </div>
                     </div>
                   </div>
-
                   <button
                     onClick={handleGenerateVideo}
                     disabled={
@@ -3532,17 +4214,16 @@ export default function Home() {
                     className="w-full rounded-xl bg-cyan-600 p-4 font-bold text-white disabled:opacity-50"
                   >
                     {generatingVideo
-                      ? "Generating Video..."
-                      : "Generate Video"}
+                      ? studio.generatingVideo
+                      : studio.generateVideo}
                   </button>
-
                   {generatedVideo && (
                     <div className={`space-y-3 rounded-xl border p-4 ${ui.surface}`}>
                       <div className="flex flex-wrap items-center justify-between gap-3">
                         <div>
-                          <h3 className="font-bold">Generated Video</h3>
+                          <h3 className="font-bold">{studio.generatedVideo}</h3>
                           <p className={`mt-1 text-xs ${ui.muted}`}>
-                            Preview your video or open it to save a copy.
+                            {studio.previewVideo}
                           </p>
                         </div>
                         <a
@@ -3552,7 +4233,7 @@ export default function Home() {
                           className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold ${ui.accentTint} ${ui.accentText}`}
                         >
                           <Download size={14} />
-                          Open / Save
+                          {studio.openVideo}
                         </a>
                       </div>
                       <video
@@ -3567,7 +4248,7 @@ export default function Home() {
                 </div>
               )}
 
-              {/* MUSIC STUDIO (Full UI Implementation) */}
+              {/* MUSIC STUDIO */}
               {activeTool === "Music Studio" && (
                 <div
                   className={`space-y-5 rounded-2xl border p-5 sm:p-6 ${ui.card}`}
@@ -3581,7 +4262,6 @@ export default function Home() {
                       </p>
                     </div>
                   </div>
-
                   <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                     <div>
                       <label className="mb-2 block text-sm font-medium">
@@ -3600,7 +4280,6 @@ export default function Home() {
                       </select>
                     </div>
                   </div>
-
                   {musicModel.startsWith("bytedance/") &&
                     musicModel !== "bytedance/seed-audio-1-5-audio-separation" &&
                     musicModel !== "bytedance/seed-audio-1-5-video-dubbing" && (
@@ -3612,7 +4291,6 @@ export default function Home() {
                         className={`w-full rounded-xl border p-4 ${ui.input}`}
                       />
                     )}
-
                   {musicModel.startsWith("ai-music-api/") && (
                     <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                       {(musicToolFields[musicModel] || []).map((field) => {
@@ -3706,19 +4384,20 @@ export default function Home() {
                   {(musicModel === "bytedance/seed-audio-1-5-video-to-audio" ||
                     musicModel === "bytedance/seed-audio-1-5-video-dubbing" ||
                     musicModel === "bytedance/seed-audio-1-5-audio-separation") && (
-                    <input
-                      type="url"
-                      value={audioSourceUrl}
-                      onChange={(e) => setAudioSourceUrl(e.target.value)}
-                      placeholder={
-                        musicModel === "bytedance/seed-audio-1-5-audio-separation"
-                          ? "Public HTTPS audio file URL"
-                          : "Public HTTPS video file URL"
-                      }
-                      className={`w-full rounded-xl border p-3 text-sm ${ui.input}`}
-                    />
+                    <div className="flex gap-2">
+                      <input
+                        type="url"
+                        value={audioSourceUrl}
+                        onChange={(e) => setAudioSourceUrl(e.target.value)}
+                        placeholder={
+                          musicModel === "bytedance/seed-audio-1-5-audio-separation"
+                            ? "Public HTTPS audio file URL"
+                            : "Public HTTPS video file URL"
+                        }
+                        className={`flex-1 rounded-xl border p-3 text-sm ${ui.input}`}
+                      />
+                    </div>
                   )}
-
                   {musicModel.startsWith("bytedance/") && (
                     <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                       <div>
@@ -3875,7 +4554,6 @@ export default function Home() {
                   {statusMessage}
                 </div>
               )}
-
               {error && (
                 <div className="mt-4 rounded-xl border border-red-500/25 bg-red-500/10 px-4 py-3 text-sm text-red-300">
                   {error}
@@ -3902,12 +4580,10 @@ export default function Home() {
                           className="flex-shrink-0 text-cyan-400"
                         />
                       )}
-
                       <span className="truncate text-xs">
                         {attachedFile.name}
                       </span>
                     </div>
-
                     <button
                       onClick={() => setAttachedFile(null)}
                       className="ml-2 rounded-lg p-1.5 text-slate-400 hover:bg-red-500/10 hover:text-red-400"
@@ -3917,7 +4593,6 @@ export default function Home() {
                     </button>
                   </div>
                 )}
-
                 <input
                   ref={fileInputRef}
                   type="file"
@@ -3928,7 +4603,6 @@ export default function Home() {
                     e.currentTarget.value = "";
                   }}
                 />
-
                 <input
                   ref={cameraInputRef}
                   type="file"
@@ -3940,7 +4614,6 @@ export default function Home() {
                     e.currentTarget.value = "";
                   }}
                 />
-
                 <div className="mb-2 flex flex-wrap items-center gap-2">
                   <span className={`text-xs font-medium ${ui.muted}`}>
                     Chat model
@@ -3964,11 +4637,10 @@ export default function Home() {
                     {geminiChatSelection === "gemini-3.8-flash"
                       ? "Token billing • max 2,048 output"
                       : geminiChatSelection === "gemini-4-neon"
-                        ? "Token billing • max 2,048 output"
-                        : "Existing configured default"}
+                      ? "Token billing • max 2,048 output"
+                      : "Existing configured default"}
                   </span>
                 </div>
-
                 <div
                   className={`flex items-center gap-1.5 rounded-2xl border p-2 shadow-xl backdrop-blur-xl sm:gap-2 ${ui.dock}`}
                 >
@@ -3983,7 +4655,6 @@ export default function Home() {
                   >
                     <Paperclip size={19} />
                   </button>
-
                   <button
                     type="button"
                     onClick={() =>
@@ -3995,7 +4666,6 @@ export default function Home() {
                   >
                     <Camera size={19} />
                   </button>
-
                   <input
                     ref={chatInputRef}
                     type="text"
@@ -4011,7 +4681,6 @@ export default function Home() {
                     disabled={chatLoading}
                     className="min-w-0 flex-1 bg-transparent px-2 py-2 text-sm outline-none placeholder:text-slate-500"
                   />
-
                   <button
                     type="button"
                     onClick={startVoiceInput}
@@ -4025,7 +4694,6 @@ export default function Home() {
                   >
                     <Mic size={19} />
                   </button>
-
                   <button
                     type="button"
                     onClick={handleSendChat}
@@ -4042,7 +4710,6 @@ export default function Home() {
                 </div>
               </div>
             )}
-
             <footer
               className={`mt-4 flex flex-shrink-0 flex-col items-center justify-center gap-1 border-t px-4 py-3 text-center text-xs sm:flex-row sm:gap-2 ${ui.muted}`}
             >
@@ -4071,7 +4738,7 @@ export default function Home() {
         </div>
       </div>
 
-      {/* LOGIN MODAL */}
+      {/* LOGIN MODAL WITH FAKE EMAIL CHECK */}
       {showLoginModal && (
         <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm">
           <div className="w-full max-w-md rounded-2xl border border-white/10 bg-[#121824] p-6 text-white shadow-2xl">
