@@ -81,18 +81,53 @@ const tools = [
 
 const showcaseItems = [
   // വീഡിയോകൾ ഇവിടെ...
-  { type: "video", url: "https://ekaelupvqcinktkcvogx.supabase.co/storage/v1/object/public/media_uploads/WhatsApp%20Video%202026-12-29%20at%204.21.19%20PM.mp4" },
-  { type: "video", url: "https://ekaelupvqcinktkcvogx.supabase.co/storage/v1/object/public/media_uploads/WhatsApp%20Video%202026-12-29%20at%204.21.20%20PM.mp4" },
-  { type: "video", url:"https://ekaelupvqcinktkcvogx.supabase.co/storage/v1/object/public/media_uploads/WhatsApp%20Video%202026-12-29%20at%204.21.33%20PM.mp4" },
-  { type: "video", url:"https://ekaelupvqcinktkcvogx.supabase.co/storage/v1/object/public/media_uploads/WhatsApp%20Video%202026-12-29%20at%204.21.34%20PM.mp4" }, 
-  
-  // ചിത്രങ്ങൾ ഇവിടെ ചേർക്കുക:https://...image1.jpg", title: "Premium Portra
-  { type: "image", url: "https://ekaelupvqcinktkcvogx.supabase.co/storage/v1/object/public/media_uploads/WhatsApp%20Image%202026-12-29%20at%204.21.34%20PM.jpeg " },
-  { type: "image", url: "https://ekaelupvqcinktkcvogx.supabase.co/storage/v1/object/public/media_uploads/WhatsApp%20Image%202026-12-29%20at%204.21.34%20PMd.jpeg" },
-  { type: "image", url: "https://ekaelupvqcinktkcvogx.supabase.co/storage/v1/object/public/media_uploads/WhatsApp%20Image%202026-12-29%20at%204.21.35%20PM.jpeg" },
-  { type: "image", url: "https://ekaelupvqcinktkcvogx.supabase.co/storage/v1/object/public/media_uploads/WhatsApp%20Image%202026-12-29%20at%204.21.35%20PM.jpeg" },
-  { type: "image", url: "https://ekaelupvqcinktkcvogx.supabase.co/storage/v1/object/public/media_uploads/WhatsApp%20Image%202026-12-29%20at%204.21.37%20PM.jpeg" },  
-  // ഇതുപോലെ എത്ര ചിത്രം വേണമെങ്കിലും ചേർക്കാം
+   // ഇങ്ങനെ മാറ്റുക (ഇതിലൂടെ 'title' എന്നത് കംപൈലറിന് മനസ്സിലാകും)
+const showcaseItems: { type: string; url: string; title: string }[] = [
+  {
+    type: "video",
+    url: "https://ekaelupvqcinktkcvogx.supabase.co/storage/v1/object/public/media_uploads/WhatsApp%20Video%202026-12-29%20at%204.21.19%20PM.mp4",
+    title: "Cinematic AI Video 1"
+  },
+  {
+    type: "video",
+    url: "https://ekaelupvqcinktkcvogx.supabase.co/storage/v1/object/public/media_uploads/WhatsApp%20Video%202026-12-29%20at%204.21.20%20PM.mp4",
+    title: "Cinematic AI Video 2"
+  },
+  {
+    type: "video",
+    url: "https://ekaelupvqcinktkcvogx.supabase.co/storage/v1/object/public/media_uploads/WhatsApp%20Video%202026-12-29%20at%204.21.33%20PM.mp4",
+    title: "Cinematic AI Video 3"
+  },
+  {
+    type: "video",
+    url: "https://ekaelupvqcinktkcvogx.supabase.co/storage/v1/object/public/media_uploads/WhatsApp%20Video%202026-12-29%20at%204.21.34%20PM.mp4",
+    title: "Cinematic AI Video 4"
+  },
+  {
+    type: "image",
+    url: "https://ekaelupvqcinktkcvogx.supabase.co/storage/v1/object/public/media_uploads/WhatsApp%20Image%202026-12-29%20at%204.21.34%20PM.jpeg",
+    title: "Ultra-HD Visuals 1"
+  },
+  {
+    type: "image",
+    url: "https://ekaelupvqcinktkcvogx.supabase.co/storage/v1/object/public/media_uploads/WhatsApp%20Image%202026-12-29%20at%204.21.34%20PMd.jpeg",
+    title: "Ultra-HD Visuals 2"
+  },
+  {
+    type: "image",
+    url: "https://ekaelupvqcinktkcvogx.supabase.co/storage/v1/object/public/media_uploads/WhatsApp%20Image%202026-12-29%20at%204.21.35%20PM.jpeg",
+    title: "Ultra-HD Visuals 3"
+  },
+  {
+    type: "image",
+    url: "https://ekaelupvqcinktkcvogx.supabase.co/storage/v1/object/public/media_uploads/WhatsApp%20Image%202026-12-29%20at%204.21.35%20PM.jpeg",
+    title: "Ultra-HD Visuals 4"
+  },
+  {
+    type: "image",
+    url: "https://ekaelupvqcinktkcvogx.supabase.co/storage/v1/object/public/media_uploads/WhatsApp%20Image%202026-12-29%20at%204.21.37%20PM.jpeg",
+    title: "Ultra-HD Visuals 5"
+  }
 ];
 
 
