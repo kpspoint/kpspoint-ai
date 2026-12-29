@@ -76,6 +76,22 @@ const tools = [
   { name: "Models & Rates", icon: Wallet },
 ];
 
+
+// ... const tools = [...] ഇതിന്റെ തൊട്ടുതാഴെ ഇത് ചേർക്കുക
+
+const showcaseItems = [
+  {
+    type: "video",
+    url: "https://your-video-url.mp4", // ഇവിടെ നിങ്ങളുടെ വീഡിയോ ലിങ്ക് നൽകുക
+    title: "Cinematic AI Video"
+  },
+  {
+    type: "image",
+    url: "https://your-image-url.jpg", // ഇവിടെ നിങ്ങളുടെ ഇമേജ് ലിങ്ക് നൽകുക
+    title: "Ultra-HD Visuals"
+  }
+];
+
 type ModelRate = {
   category: "Image" | "Video" | "Audio" | "Music" | "AI";
   name: string;
@@ -3252,6 +3268,34 @@ export default function Home() {
                   </p>
                 </section>
               )}
+
+              {activeTool === "Models & Rates" && (
+  <section className="mx-auto w-full max-w-5xl py-10 px-4">
+    <h2 className="text-center text-3xl font-extrabold text-white mb-10 tracking-tight">
+      Explore Our <span className="text-transparent bg-clip-text bg-gradient-to-r from-cyan-400 to-indigo-500">Premium AI Models</span>
+    </h2>
+    
+    <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
+      {showcaseItems.map((item, index) => (
+        <div key={index} className="group relative overflow-hidden rounded-3xl border border-white/10 bg-[#0f172a]/50 p-1 hover:border-cyan-500/50 transition duration-500">
+          <div className="absolute inset-0 bg-gradient-to-br from-cyan-500/20 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-500" />
+          
+          {item.type === "video" ? (
+            <video src={item.url} autoPlay muted loop playsInline className="w-full h-64 object-cover rounded-2xl" />
+          ) : (
+            <img src={item.url} alt={item.title} className="w-full h-64 object-cover rounded-2xl" />
+          )}
+          
+          <div className="p-5">
+            <h3 className="text-xl font-bold text-white mb-2">{item.title}</h3>
+            <p className="text-sm text-slate-400">Experience the power of our latest generation models.</p>
+          </div>
+        </div>
+      ))}
+    </div>
+  </section>
+)}
+
 
               {/* IMAGE STUDIO */}
               {activeTool === "Image Studio" && (
