@@ -76,12 +76,6 @@ const tools = [
   { name: "Models & Rates", icon: Wallet },
 ];
 
-
-// ... const tools = [...] ഇതിന്റെ തൊട്ടുതാഴെ ഇത് ചേർക്കുക
-
-const showcaseItems = [
-  // വീഡിയോകൾ ഇവിടെ...
-   // ഇങ്ങനെ മാറ്റുക (ഇതിലൂടെ 'title' എന്നത് കംപൈലറിന് മനസ്സിലാകും)
 const showcaseItems: { type: string; url: string; title: string }[] = [
   {
     type: "video",
@@ -129,7 +123,6 @@ const showcaseItems: { type: string; url: string; title: string }[] = [
     title: "Ultra-HD Visuals 5"
   }
 ];
-
 
 type ModelRate = {
   category: "Image" | "Video" | "Audio" | "Music" | "AI";
