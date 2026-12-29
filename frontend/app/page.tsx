@@ -35,7 +35,8 @@ import {
   Download,
   Upload,
 } from "lucide-react";
-import { supabase } from "@/lib/supabase";
+import { supabase } from "../lib/supabase"; 
+
 
 const API_URL = "https://api.kpspoint.com";
 
@@ -541,6 +542,11 @@ const supportedLanguages = [
 
 export default function Home() {
   const [user, setUser] = useState<any>(null);
+    const handleLogout = async () => {
+    await supabase.auth.signOut();
+    window.location.reload(); 
+  };
+
 
   // --- NEW DEVICE ID STATE ---
   const [deviceId, setDeviceId] = useState<string>("");
