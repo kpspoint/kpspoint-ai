@@ -2918,7 +2918,7 @@ export default function Home() {
                   {user.email}
                 </span>
                 <button
-                  onClick={handleLogout as any}
+                  onClick={handleLogout}
                   className="rounded p-1.5 text-slate-400 transition hover:text-red-400"
                   title={t.logout}
                 >
