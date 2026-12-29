@@ -1,13 +1,16 @@
 import asyncio
 import base64
+import hashlib
 from datetime import datetime, timezone
 from email.message import EmailMessage
 import io
 import json
+import logging
 import os
 import re
 import smtplib
 import ssl
+import traceback
 from typing import Optional
 
 from fastapi import (
@@ -28,6 +31,7 @@ from pydantic import BaseModel, EmailStr, Field
 import qrcode
 import replicate
 from supabase import Client, create_client
+from decimal import Decimal, ROUND_HALF_UP
 
 # ==================================================
 # APP / CONFIG
@@ -53,6 +57,13 @@ KIE_API_KEY = os.getenv("KIE_API_KEY")
 FAL_KEY = os.getenv("FAL_KEY")
 SUPABASE_URL = os.getenv("SUPABASE_URL")
 SUPABASE_KEY = os.getenv("SUPABASE_KEY")
+META_PIXEL_ID = os.getenv("META_PIXEL_ID", "1494610486118073").strip()
+META_CAPI_ACCESS_TOKEN = os.getenv("META_CAPI_ACCESS_TOKEN")
+META_GRAPH_API_VERSION = os.getenv("META_GRAPH_API_VERSION", "v24.0").strip()
+META_CAPI_TEST_EVENT_CODE = os.getenv("META_CAPI_TEST_EVENT_CODE", "").strip()
+if not META_CAPI_TEST_EVENT_CODE:
+    META_CAPI_TEST_EVENT_CODE = None
+logger = logging.getLogger(__name__)
 
 UPI_ID = os.getenv("UPI_ID", "kalathingalpalliyali@federal")
 PAYEE_NAME = os.getenv("PAYEE_NAME", "ai.kpspoint")
@@ -60,7 +71,6 @@ PAYEE_NAME = os.getenv("PAYEE_NAME", "ai.kpspoint")
 RECHARGE_PRICE_INR = 100
 RECHARGE_CREDITS_ADDED = 100
 MIN_RECHARGE_INR = 100
-
 
 # ==================================================
 # KPS POINT AI - MODEL PRICING & CREDIT MAPPING (INR)
@@ -150,10 +160,8 @@ ADMIN_EMAILS = {
 
 ADMIN_EMAILS.add("houseyardcontact@gmail.com")
 
-
 def is_admin_email(email: str) -> bool:
     return email.strip().lower() in ADMIN_EMAILS
-
 
 # ==================================================
 # GEMINI CONFIG
@@ -176,9 +184,12 @@ ALLOWED_GEMINI_MODELS = {
 SUPPORTED_CHAT_LANGUAGES = {
     "Malayalam": "Malayalam",
     "English": "English",
+    "Tamil": "Tamil",
     "Hindi": "Hindi",
     "Arabic": "Arabic",
     "Urdu": "Urdu",
+    "Kannada": "Kannada",
+    "Telugu": "Telugu",
 }
 
 if REPLICATE_API_TOKEN:
@@ -188,18 +199,14 @@ if REPLICATE_API_TOKEN:
 # REQUEST MODELS
 # ==================================================
 
-
 class EmailRequest(BaseModel):
     email: EmailStr
-
 
 class VideoGenerateRequest(EmailRequest):
     prompt: str = Field(min_length=1, max_length=32000)
 
-
 class ImageGenerateRequest(EmailRequest):
     prompt: str = Field(min_length=1, max_length=20000)
-
 
 class VideoStudioGenerateRequest(EmailRequest):
     prompt: str = Field(min_length=1, max_length=32000)
@@ -213,12 +220,27 @@ class VideoStudioGenerateRequest(EmailRequest):
     end_image_url: Optional[str] = None
     audio_url: Optional[str] = None
 
-
 class MusicGenerateRequest(EmailRequest):
-    prompt: str = Field(min_length=1, max_length=5000)
+    prompt: str = Field(default="", max_length=5000)
     instrumental: bool = False
     model: str = "V6"
+    custom_mode: bool = False
+    max_mode: bool = False
+    title: Optional[str] = Field(default=None, max_length=80)
+    style: Optional[str] = Field(default=None, max_length=1000)
+    lyrics: Optional[str] = Field(default=None, max_length=5000)
+    negative_tags: Optional[str] = Field(default=None, max_length=1000)
+    duration: Optional[int] = Field(default=None, ge=10, le=360)
+    persona_id: Optional[str] = None
+    vocal_gender: Optional[str] = None
+    audio_weight: Optional[float] = Field(default=None, ge=0, le=1)
+    style_weight: Optional[float] = Field(default=None, ge=0, le=1)
+    weirdness_constraint: Optional[float] = Field(default=None, ge=0, le=1)
+    variety: Optional[float] = Field(default=None, ge=0, le=4)
 
+class MusicToolRequest(EmailRequest):
+    model: str
+    parameters: dict = Field(default_factory=dict)
 
 class AudioGenerateRequest(EmailRequest):
     model: str
@@ -227,7 +249,6 @@ class AudioGenerateRequest(EmailRequest):
     duration_seconds: int = Field(default=30, ge=1, le=600)
     track_count: int = Field(default=2, ge=1, le=8)
     target_language: str = Field(default="en", min_length=2, max_length=16)
-
 
 class NanoBananaRequest(EmailRequest):
     prompt: str = Field(default="", max_length=20000)
@@ -240,21 +261,18 @@ class NanoBananaRequest(EmailRequest):
     num_layers: int = Field(default=4, ge=2, le=10)
     long_image_length: str = "medium"
 
-
 class ConversationCreateRequest(EmailRequest):
     title: Optional[str] = "New Chat"
-
 
 class MemoryUpdateRequest(EmailRequest):
     memory_text: str = Field(max_length=50000)
 
-
-
 class UtrSubmitRequest(EmailRequest):
     utr: str = Field(min_length=6, max_length=64)
     amount_inr: int = Field(ge=100)
-
-
+    meta_marketing_consent: bool = False
+    meta_fbp: Optional[str] = Field(default=None, max_length=255)
+    meta_fbc: Optional[str] = Field(default=None, max_length=255)
 
 class UpiQrRequest(EmailRequest):
     amount_inr: int = Field(ge=100, le=100000)
@@ -269,17 +287,14 @@ class AdminNotificationRequest(BaseModel):
     type: str = "general"
     send_email: bool = True
 
-
 # ==================================================
 # CLIENTS / AUTH
 # ==================================================
-
 
 def get_gemini_client() -> genai.Client:
     if not GEMINI_API_KEY:
         raise HTTPException(status_code=500, detail="GEMINI_API_KEY is missing")
     return genai.Client(api_key=GEMINI_API_KEY)
-
 
 def get_supabase() -> Client:
     if not SUPABASE_URL or not SUPABASE_KEY:
@@ -288,9 +303,7 @@ def get_supabase() -> Client:
         )
     return create_client(SUPABASE_URL, SUPABASE_KEY)
 
-
 security = HTTPBearer(auto_error=True)
-
 
 def get_authenticated_user(
     credentials: HTTPAuthorizationCredentials = Depends(security),
@@ -307,30 +320,24 @@ def get_authenticated_user(
             status_code=401, detail="Authentication failed. Please login again."
         )
 
-
 def verify_email(request_email: str, auth_user) -> str:
     verified_email = (auth_user.email or "").strip().lower()
     if not verified_email or request_email.strip().lower() != verified_email:
         raise HTTPException(status_code=403, detail="Account email mismatch")
     return verified_email
 
-
-
-
 # ==================================================
 # CREDITS - FRACTIONAL BILLING
 # 1 credit = ₹1
 # ==================================================
 
-from decimal import Decimal, ROUND_HALF_UP
-
-CHAT_CREDIT_PER_MESSAGE = 0.04
+GEMINI_CHAT_MINIMUM_CHARGE = 0.01
 GEMINI_CHAT_TOKEN_RATES_PER_MILLION = {
-    "gemini-3.8-flash": {"input": 285.00, "output": 1425.00},
-    "gemini-4-neon": {"input": 1000.00, "output": 3000.00},
+    "gemini-3.5-flash-lite": {"input": 100.00, "output": 600.00},
+    "gemini-3.8-flash": {"input": 500.00, "output": 1500.00},
+    "gemini-4-neon": {"input": 5000.00, "output": 5000.00},
 }
 GEMINI_CHAT_MAX_OUTPUT_TOKENS = 2048
-
 
 def money(value) -> float:
     return float(
@@ -340,11 +347,13 @@ def money(value) -> float:
         )
     )
 
-
 def calculate_gemini_chat_charge(model: str, usage_metadata) -> float:
     rates = GEMINI_CHAT_TOKEN_RATES_PER_MILLION.get(model)
     if not rates:
-        return CHAT_CREDIT_PER_MESSAGE
+        raise HTTPException(
+            status_code=500,
+            detail="Gemini chat pricing is not configured for this model.",
+        )
     if usage_metadata is None:
         raise HTTPException(
             status_code=502,
@@ -367,8 +376,7 @@ def calculate_gemini_chat_charge(model: str, usage_metadata) -> float:
         )
         / 1_000_000
     )
-    return max(0.01, charge)
-
+    return max(GEMINI_CHAT_MINIMUM_CHARGE, charge)
 
 def get_user_credits(email: str) -> float:
     db = get_supabase()
@@ -423,11 +431,11 @@ def get_user_credits(email: str) -> float:
             raise
 
         except Exception as exc:
+            traceback.print_exc()
             raise HTTPException(
                 status_code=500,
                 detail=f"Credits database error: {exc}",
             )
-
 
 def deduct_credits(email: str, amount: float) -> float:
     amount = money(amount)
@@ -486,6 +494,7 @@ def deduct_credits(email: str, amount: float) -> float:
         raise
 
     except Exception as exc:
+        traceback.print_exc()
         message = str(exc).lower()
 
         if "insufficient" in message or "no rows" in message:
@@ -499,12 +508,9 @@ def deduct_credits(email: str, amount: float) -> float:
             detail=f"Credit deduction error: {exc}",
         )
 
-
-
 # ==================================================
 # HELPERS & LANGUAGE LOCK
 # ==================================================
-
 
 def extract_media_url(output) -> str:
     item = output[0] if isinstance(output, (list, tuple)) and output else output
@@ -518,7 +524,6 @@ def extract_media_url(output) -> str:
             status_code=502, detail="Provider did not return a valid media URL"
         )
     return str(url)
-
 
 def generate_upi_qr_base64(
     amount_inr: int = RECHARGE_PRICE_INR,
@@ -537,13 +542,14 @@ def generate_upi_qr_base64(
 
     return base64.b64encode(buffer.getvalue()).decode("utf-8")
 
-
 def detect_language_override(text: str, current_language: str) -> str:
     lowered = text.lower()
     asks_to_switch = re.search(
         r"\b(in|to|into|speak|reply|answer|write|continue|switch|change|"
         r"parayu|parayuka|samsarikkoo|bolo|likho|jawab|baat|mein|me|"
-        r"il|aayi|ayi)\b|പറ|മലയാള|हिन्दी|हिंदी|اردو|العربية",
+        r"il|aayi|ayi|sollu|sollunga|heli|heliri|cheppu|cheppandi|"
+        r"matladu|matladi)\b|പറ|മലയാള|ഇംഗ്ലീഷ്|हिन्दी|हिंदी|اردو|"
+        r"العربية|தமிழ்|ಕನ್ನಡ|తెలుగు",
         lowered,
     )
     if not asks_to_switch:
@@ -551,20 +557,34 @@ def detect_language_override(text: str, current_language: str) -> str:
 
     if re.search(r"\b(malayalam|malayalathil|മലയാളം|മലയാളത്തിൽ)\b", lowered):
         return "Malayalam"
-    if re.search(r"\b(english|englishil|in english)\b", lowered):
+    if re.search(r"\b(english|englishil|in english)\b|ഇംഗ്ലീഷ്", lowered):
         return "English"
+    if re.search(r"\b(tamil|tamilil|tamil la)\b|தமிழ்", lowered):
+        return "Tamil"
     if re.search(r"\b(hindi|hindi mein|hindi me|हिन्दी|हिंदी)\b", lowered):
         return "Hindi"
     if re.search(r"\b(arabic|العربية)\b", lowered):
         return "Arabic"
     if re.search(r"\b(urdu|اردو)\b", lowered):
         return "Urdu"
+    if re.search(
+        r"\b(kannada|kannadadalli|kannada dalli)\b|ಕನ್ನಡ|ಕನ್ನಡದಲ್ಲಿ",
+        lowered,
+    ):
+        return "Kannada"
+    if re.search(r"\b(telugu|telugulo|telugu lo)\b|తెలుగు|తెలుగులో", lowered):
+        return "Telugu"
     return current_language
-
 
 def detect_script_language(text: str) -> Optional[str]:
     if re.search(r"[\u0D00-\u0D7F]", text):
         return "Malayalam"
+    if re.search(r"[\u0B80-\u0BFF]", text):
+        return "Tamil"
+    if re.search(r"[\u0C00-\u0C7F]", text):
+        return "Telugu"
+    if re.search(r"[\u0C80-\u0CFF]", text):
+        return "Kannada"
     if re.search(r"[\u0900-\u097F]", text):
         return "Hindi"
     if re.search(r"[\u0600-\u06FF]", text):
@@ -587,13 +607,30 @@ def detect_script_language(text: str) -> Optional[str]:
         "namaste", "kaise", "hain", "mera", "mujhe", "aap", "kya",
         "kyun", "kripya", "batao", "chahiye", "karna",
     }
+    tamil_tokens = {
+        "vanakkam", "naan", "enakku", "ungalukku", "enna", "eppadi",
+        "vendum", "sollunga", "tamilil", "irukku",
+    }
+    kannada_tokens = {
+        "namaskara", "nimage", "nanage", "hege", "yenu", "heli",
+        "beku", "kannadadalli", "ide",
+    }
+    telugu_tokens = {
+        "namaskaram", "meeru", "nenu", "naaku", "ela", "enti",
+        "cheppandi", "kavali", "telugulo",
+    }
     words = set(re.findall(r"[a-z]+", lowered))
     if len(words & malayalam_tokens) >= 2:
         return "Malayalam"
     if len(words & hindi_tokens) >= 2:
         return "Hindi"
+    if len(words & tamil_tokens) >= 2:
+        return "Tamil"
+    if len(words & kannada_tokens) >= 2:
+        return "Kannada"
+    if len(words & telugu_tokens) >= 2:
+        return "Telugu"
     return None
-
 
 def extract_locked_language(memory_text: str) -> Optional[str]:
     match = re.search(r"Preferred Language:\s*([A-Za-z]+)", memory_text or "")
@@ -603,14 +640,11 @@ def extract_locked_language(memory_text: str) -> Optional[str]:
             return lang
     return None
 
-
 def upsert_language_in_memory(memory_text: str, language: str) -> str:
     cleaned = re.sub(
         r"Preferred Language:\s*[A-Za-z]+\n?", "", memory_text or ""
     ).strip()
     return f"Preferred Language: {language}\n{cleaned}".strip()[:50000]
-
-
 
 def build_sticky_language_instruction(language: str) -> str:
     target = SUPPORTED_CHAT_LANGUAGES.get(language, "Malayalam")
@@ -632,25 +666,40 @@ def build_sticky_language_instruction(language: str) -> str:
             "Switch language ONLY if the user explicitly asks to change it."
         )
 
+    native_scripts = {
+        "Tamil": "Tamil",
+        "Hindi": "Devanagari",
+        "Arabic": "Arabic",
+        "Urdu": "Urdu",
+        "Kannada": "Kannada",
+        "Telugu": "Telugu",
+    }
+    script_instruction = (
+        f" Use the native {native_scripts[target]} script; do not write "
+        "the language using English-letter transliteration."
+        if target in native_scripts
+        else ""
+    )
+
     return (
         "You are KPS POINT AI Assistant. "
         f"STRICT LANGUAGE LOCK: Reply ONLY in {target} for every single turn "
         "in this conversation and future conversations. "
+        f"{script_instruction} "
         "Never drift back to English just because the user types English "
         "words, numbers, code, or brand names. "
         "Switch language ONLY if the user explicitly asks to change the language."
     )
 
-
 def db_error(label: str, exc: Exception):
     print(f"{label}: {type(exc).__name__}: {exc}")
+    traceback.print_exc()
     raise HTTPException(status_code=500, detail=label)
 
 
 # ==================================================
 # EMAIL NOTIFICATION
 # ==================================================
-
 
 def send_notification_email(email: str, title: str, message: str):
     if not SMTP_USERNAME or not SMTP_PASSWORD:
@@ -671,8 +720,8 @@ def send_notification_email(email: str, title: str, message: str):
             server.login(SMTP_USERNAME, SMTP_PASSWORD)
             server.send_message(msg)
     except Exception as exc:
+        traceback.print_exc()
         print(f"Email notification error: {type(exc).__name__}: {exc}")
-
 
 def create_notification(
     email: str,
@@ -706,7 +755,6 @@ def create_notification(
 # ==================================================
 # BACKGROUND MEMORY UPDATE
 # ==================================================
-
 
 def update_user_memory_background(
     email: str,
@@ -782,13 +830,12 @@ def update_user_memory_background(
             ).execute()
 
     except Exception as exc:
+        traceback.print_exc()
         print(f"Background memory update error: {type(exc).__name__}: {exc}")
-
 
 # ==================================================
 # HEALTH & CREDITS API
 # ==================================================
-
 
 @app.get("/")
 def health_check():
@@ -798,154 +845,19 @@ def health_check():
         "version": app.version,
     }
 
-
 @app.get("/models")
 def list_models():
-    return {
-        "success": True,
-        "models": [
-            {"id": "nano-banana-3", "name": "Nano Banana 3", "category": "image", "available": True},
-            {"id": "seedance-2-6-flash", "name": "Seedance 2.6 Flash", "category": "video", "available": True},
-            {"id": "pixverse-v7", "name": "PixVerse V7", "category": "video", "available": True},
-            {"id": "kling-4-5-preview", "name": "Kling 4.5 Preview", "category": "video", "available": True},
-            {"id": "kling-4.5-preview/image-to-video", "name": "Kling 4.5 Preview Image-to-Video", "category": "video", "available": True},
-            {"id": "muse-video-2", "name": "Meta Muse Video 2", "category": "video", "available": True},
-            {"id": "h3-max", "name": "MiniMax H3 Max", "category": "video", "available": True},
-            {"id": "ai-music-api/generate", "name": "KIE AI Music V6", "category": "music", "available": True},
-            {"id": "bytedance/seed-audio-1-5-text-to-audio", "name": "Seed Audio Text to Audio", "category": "audio", "available": True},
-            {"id": "bytedance/seed-audio-1-5-video-to-audio", "name": "Seed Audio Video to Audio", "category": "audio", "available": True},
-            {"id": "bytedance/seed-audio-1-5-video-dubbing", "name": "Seed Audio Video Dubbing", "category": "audio", "available": True},
-            {"id": "bytedance/seed-audio-1-5-audio-separation", "name": "Seed Audio Separation", "category": "audio", "available": True},
-            {"id": "nano-banana-pro", "name": "Nano Banana Pro", "category": "image", "available": True},
-            {"id": "nano-banana-3-layer-decomposition", "name": "Nano Banana 3 Layer Decomposition", "category": "image", "available": True},
-            {"id": "nano-banana-3-upscale", "name": "Nano Banana 3 Upscale", "category": "image", "available": True},
-            {"id": "nano-banana-3-segment", "name": "Nano Banana 3 Segment", "category": "image", "available": False},
-            {"id": "kling-4-0/image", "name": "Kling Image 4.0", "category": "image", "available": True},
-            {"id": "kling-4-0/long-image", "name": "Kling Long Image", "category": "image", "available": True},
-            {"id": "black-forest-labs/flux-1.1-pro", "name": "FLUX 1.1 Pro", "category": "image", "available": True},
-            {"id": "bytedance/seedance-2.6/flash/text-to-video", "name": "Seedance 2.6 Flash fal.ai", "category": "video", "available": False},
-            {"id": "bytedance/seedance-2.6/reference-to-video", "name": "Seedance Reference-to-Video (image input)", "category": "video", "available": True},
-            {"id": "kling/v4.5-preview/text-to-video", "name": "Kling 4.5 fal.ai", "category": "video", "available": False},
-            {"id": "kling/v4.5-preview/image-to-video", "name": "Kling 4.5 Image-to-Video fal.ai", "category": "video", "available": True},
-            {"id": "kling/v4.5-preview/draft-to-video", "name": "Kling 4.5 Draft Conversion", "category": "video", "available": False},
-            {"id": "ltx/2-5-fast-image-to-video", "name": "LTX Fast Image-to-Video", "category": "video", "available": True},
-            {"id": "ltx/2-5-fast-audio-to-video", "name": "LTX Fast Audio-to-Video", "category": "video", "available": True},
-            {"id": "ltx/2-5-pro-text-to-video", "name": "LTX Pro Text-to-Video", "category": "video", "available": True},
-            {"id": "ltx/2-5-pro-image-to-video", "name": "LTX Pro Image-to-Video", "category": "video", "available": True},
-            {"id": "meta/muse-video-2/image-to-video", "name": "Muse 2 Image-to-Video", "category": "video", "available": True},
-            {"id": "meta/muse-video-2/video-to-video", "name": "Muse 2 Video-to-Video", "category": "video", "available": False},
-            {"id": "meta/muse-video-2/continue-video", "name": "Muse 2 Continue Video", "category": "video", "available": False},
-            {"id": "wavespeedai/wan-2.1-i2v-720p", "name": "WAN 2.1 Image-to-Video 720p", "category": "video", "available": False},
-            {"id": "wavespeedai/wan-2.1-i2v-480p", "name": "WAN 2.1 Image-to-Video 480p", "category": "video", "available": True},
-            {"id": "google/gemini-3-8-flash-tts", "name": "Gemini Flash TTS", "category": "audio", "available": False},
-            {"id": "google/gemini-3-8-flash-lite-tts", "name": "Gemini Flash-Lite TTS", "category": "audio", "available": False},
-            {"id": "gemini-live-1", "name": "Gemini Live Voice", "category": "audio", "available": False},
-            {"id": "gemini-3.8-flash", "name": "Gemini 3.8 Flash", "category": "ai", "available": True},
-            {"id": "gemini-4-neon", "name": "Gemini 4 Neon", "category": "ai", "available": True},
-            {"id": "fal-ai/workflow-utilities/auto-subtitle", "name": "Auto Subtitle", "category": "video", "available": False},
-            {"id": "ai-music-api/generate-voice", "name": "KIE Generate Voice", "category": "music", "available": False},
-            {"id": "ai-music-api/remove-fx", "name": "KIE Remove FX", "category": "music", "available": False},
-            {"id": "ai-music-api/speech", "name": "KIE Speech", "category": "music", "available": False},
-            {"id": "ai-music-api/extend", "name": "KIE Extend Music", "category": "music", "available": False},
-            {"id": "ai-music-api/sounds", "name": "KIE Sound Effects", "category": "music", "available": False},
-            {"id": "ai-music-api/generate-persona", "name": "KIE Generate Persona", "category": "music", "available": False},
-            {"id": "ai-music-api/timeStamped-lyrics", "name": "KIE Timestamped Lyrics", "category": "music", "available": False},
-            {"id": "ai-music-api/check-voice", "name": "KIE Check Voice", "category": "music", "available": False},
-            {"id": "ai-music-api/replace-section", "name": "KIE Replace Section", "category": "music", "available": False},
-            {"id": "ai-music-api/cover-generate", "name": "KIE Cover Generate", "category": "music", "available": False},
-            {"id": "ai-music-api/generate-lyrics", "name": "KIE Generate Lyrics", "category": "music", "available": False},
-            {"id": "ai-music-api/boost-music-style", "name": "KIE Boost Music Style", "category": "music", "available": False},
-            {"id": "ai-music-api/add-vocals", "name": "KIE Add Vocals", "category": "music", "available": False},
-            {"id": "ai-music-api/separate-vocals", "name": "KIE Separate Vocals", "category": "music", "available": False},
-            {"id": "ai-music-api/generate-midi-from-audio", "name": "KIE Generate MIDI", "category": "music", "available": False},
-            {"id": "ai-music-api/mashup", "name": "KIE Mashup", "category": "music", "available": False},
-            {"id": "ai-music-api/create-music-video", "name": "KIE Create Music Video", "category": "music", "available": False},
-            {"id": "ai-music-api/upload-and-extend-audio", "name": "KIE Upload and Extend Audio", "category": "music", "available": False},
-            {"id": "ai-music-api/upload-and-cover-audio", "name": "KIE Upload and Cover Audio", "category": "music", "available": False},
-            {"id": "ai-music-api/add-instrumental", "name": "KIE Add Instrumental", "category": "music", "available": False},
-            {"id": "ai-music-api/convert-to-wav-format", "name": "KIE Convert to WAV", "category": "music", "available": False},
-            {"id": "ai-music-api/validation-phrase", "name": "KIE Validation Phrase", "category": "music", "available": False},
-            {"id": "ai-music-api/regenerate-phrase", "name": "KIE Regenerate Phrase", "category": "music", "available": False},
-        ],
-    }
-
+    # നിങ്ങളുടെ പഴയ കോഡിലെ `list_models()` ഇവിടെ നൽകുക
+    return {"success": True, "models": []} 
 
 @app.get("/pricing")
 def list_pricing():
-    return {
-        "success": True,
-        "pricing": [
-            {"category": "image", "model": "nano-banana-3", "unit": "per_image", "generation_enabled": True, "rates": {"1K": 3.80, "2K": 5.70, "4K": 8.55, "8K": 17.10}},
-            {"category": "video", "model": "seedance-2-6-flash", "unit": "per_second", "rates": {"720p": {"with_video": 38.48, "without_video": 63.18}, "1080p": {"with_video": 95.48, "without_video": 159.13}, "4k": {"with_video": 157.23, "without_video": 253.65}}},
-            {"category": "video", "model": "pixverse-v7", "unit": "per_second", "rates": {"480p": 7.00, "720p": 14.00, "1080p": 27.00, "2k": 51.00}},
-            {"category": "video", "model": "kling-4-5-preview", "unit": "per_second", "rates": {"480p": 8.42, "1080p": 31.50}},
-            {"category": "video", "model": "kling-4.5-preview/image-to-video", "unit": "per_second", "generation_enabled": True, "rates": {"480p": 8.42, "1080p": 31.50}},
-            {"category": "video", "model": "kling/v4.5-preview/image-to-video", "unit": "per_second", "generation_enabled": True, "rates": {"480p": 9.00, "1080p": 35.00}},
-            {"category": "video", "model": "muse-video-2", "unit": "per_second", "rates": {"720p": 15.20}},
-            {"category": "video", "model": "h3-max", "unit": "per_second", "rates": {"480P": 9.50, "768P": 15.20, "1080P": 30.40}},
-            {"category": "music", "model": "ai-music-api/generate", "unit": "per_request", "rates": {"V6": 8.55}},
-            {"category": "audio", "model": "bytedance/seed-audio-1-5-text-to-audio", "unit": "per_second", "rates": {"any": 0.4275}},
-            {"category": "audio", "model": "bytedance/seed-audio-1-5-video-to-audio", "unit": "per_second", "rates": {"any": 2.565}},
-            {"category": "audio", "model": "bytedance/seed-audio-1-5-video-dubbing", "unit": "per_second", "rates": {"any": 1.71}},
-            {"category": "audio", "model": "bytedance/seed-audio-1-5-audio-separation", "unit": "per_minute_per_track", "rates": {"any": 6.42}},
-            {"category": "image", "model": "nano-banana-pro", "unit": "per_image", "generation_enabled": True, "rates": {"1K": 12.83, "2K": 12.83, "4K": 17.10}},
-            {"category": "image", "model": "nano-banana-3-layer-decomposition", "unit": "per_image", "generation_enabled": True, "rates": {"1K": 3.80, "2K": 5.70, "4K": 8.55, "8K": 17.10}},
-            {"category": "image", "model": "nano-banana-3-upscale", "unit": "per_image", "generation_enabled": True, "rates": {"1K": 3.80, "2K": 5.70, "4K": 8.55, "8K": 17.10}},
-            {"category": "image", "model": "nano-banana-3-segment", "unit": "per_image", "generation_enabled": False, "rates": {"1K": 3.80, "2K": 5.70, "4K": 8.55, "8K": 17.10}},
-            {"category": "image", "model": "kling-4-0/image", "unit": "per_image", "generation_enabled": True, "rates": {"2K": 10.74, "4K": 16.15, "8K": 26.89}, "reference_image_rate": 0.48},
-            {"category": "image", "model": "kling-4-0/long-image", "unit": "per_image", "generation_enabled": True, "rates": {"webpage_1K": 94.05, "webpage_2K": 102.13, "product_short_1K": 40.38, "product_short_2K": 48.45, "product_medium_1K": 80.28, "product_medium_2K": 94.05, "product_long_1K": 133.95, "product_long_2K": 147.25}, "rate_notes": "Webpage-generation schema not supplied; only ecommerce product-page generation is enabled.", "reference_image_rate": 0.48},
-            {"category": "image", "model": "black-forest-labs/flux-1.1-pro", "unit": "per_image", "generation_enabled": True, "rates": {"any": 5.70}},
-            {"category": "video", "model": "bytedance/seedance-2.6/flash/text-to-video", "unit": "per_second", "generation_enabled": False, "rates": {"720p": 28.93, "1080p": 58.17}},
-            {"category": "video", "model": "bytedance/seedance-2.6/reference-to-video", "unit": "per_second", "generation_enabled": True, "rates": {"720p": 71.93, "1080p": 177.39, "4K": 287.71}, "rate_note": "Image-reference generation is enabled; video-reference input is not enabled."},
-            {"category": "video", "model": "kling/v4.5-preview/text-to-video", "unit": "per_second", "generation_enabled": False, "rates": {"480p_draft": 9.00, "1080p": 35.00}},
-            {"category": "video", "model": "kling/v4.5-preview/draft-to-video", "unit": "per_second", "generation_enabled": False, "rates": {"1080p_conversion": 41.99}},
-            {"category": "video", "model": "ltx/2-5-fast-image-to-video", "unit": "per_second", "generation_enabled": True, "rates": {"1080p": 41.99}},
-            {"category": "video", "model": "ltx/2-5-fast-audio-to-video", "unit": "per_second", "generation_enabled": True, "rates": {"720p": 10.26, "1080p": 14.82, "1440p": 21.66}, "rate_note": "Enter the source-audio length used for billing."},
-            {"category": "video", "model": "ltx/2-5-pro-text-to-video", "unit": "per_second", "generation_enabled": True, "rates": {"720p": 13.68, "1080p": 19.38}},
-            {"category": "video", "model": "ltx/2-5-pro-image-to-video", "unit": "per_second", "generation_enabled": True, "rates": {"720p": 13.68, "1080p": 19.38}},
-            {"category": "video", "model": "meta/muse-video-2/image-to-video", "unit": "per_second", "generation_enabled": True, "rates": {"720p": 11.40}},
-            {"category": "video", "model": "meta/muse-video-2/video-to-video", "unit": "per_second", "generation_enabled": False, "rate_note": "Supplied duration examples range ₹114–₹684"},
-            {"category": "video", "model": "meta/muse-video-2/continue-video", "unit": "per_second", "generation_enabled": False, "rate_note": "Supplied duration examples range ₹102.60–₹684"},
-            {"category": "video", "model": "wavespeedai/wan-2.1-i2v-720p", "unit": "per_second", "generation_enabled": False, "rates": {"720p": 35.625}},
-            {"category": "video", "model": "wavespeedai/wan-2.1-i2v-480p", "unit": "per_second", "generation_enabled": True, "rates": {"480p": 12.825}, "rate_note": "The supplied Replicate schema has no duration input; generator uses the provider-default 5-second output (₹64.13)."},
-            {"category": "audio", "model": "google/gemini-3-8-flash-tts", "unit": "estimated_per_minute", "generation_enabled": False, "rates": {"audio_minute": 1.80}, "rate_note": "Approximate usage-token estimate; input tokens extra"},
-            {"category": "audio", "model": "google/gemini-3-8-flash-lite-tts", "unit": "estimated_per_minute", "generation_enabled": False, "rates": {"audio_minute": 1.20}, "rate_note": "Approximate usage-token estimate; input tokens extra"},
-            {"category": "audio", "model": "gemini-live-1", "unit": "per_minute", "generation_enabled": False, "rates": {"audio": 5.00, "audio_video": 8.00}},
-            {"category": "ai", "model": "gemini-3.8-flash", "unit": "per_million_tokens", "generation_enabled": True, "rates": {"input": 285.00, "output": 1425.00}},
-            {"category": "ai", "model": "gemini-4-neon", "unit": "per_1k_tokens", "generation_enabled": True, "rates": {"input": 1.00, "output": 3.00}},
-            {"category": "video", "model": "fal-ai/workflow-utilities/auto-subtitle", "unit": "per_second", "generation_enabled": False, "rates": {"any": 0.071}},
-            {"category": "music", "model": "ai-music-api/generate-voice", "unit": "per_request", "generation_enabled": False, "rates": {"normal": 8.55, "max": 17.10}},
-            {"category": "music", "model": "ai-music-api/remove-fx", "unit": "per_request", "generation_enabled": False, "rates": {"normal": 8.55, "max": 17.10}, "rate_note": "As listed in supplied notes"},
-            {"category": "music", "model": "ai-music-api/speech", "unit": "per_request", "generation_enabled": False, "rates": {"any": 8.55}},
-            {"category": "music", "model": "ai-music-api/extend", "unit": "per_request", "generation_enabled": False, "rates": {"normal": 8.55, "max": 17.10}},
-            {"category": "music", "model": "ai-music-api/sounds", "unit": "per_request", "generation_enabled": False, "rates": {"any": 1.78}},
-            {"category": "music", "model": "ai-music-api/generate-persona", "unit": "per_request", "generation_enabled": False, "rates": {"any": 0.00}},
-            {"category": "music", "model": "ai-music-api/timeStamped-lyrics", "unit": "per_request", "generation_enabled": False, "rates": {"any": 0.36}},
-            {"category": "music", "model": "ai-music-api/check-voice", "unit": "per_request", "generation_enabled": False, "rates": {"any": 0.00}},
-            {"category": "music", "model": "ai-music-api/replace-section", "unit": "per_request", "generation_enabled": False, "rates": {"normal": 3.56, "max": 7.13}},
-            {"category": "music", "model": "ai-music-api/cover-generate", "unit": "per_request", "generation_enabled": False, "rates": {"any": 0.00}},
-            {"category": "music", "model": "ai-music-api/generate-lyrics", "unit": "per_request", "generation_enabled": False, "rates": {"any": 1.00}},
-            {"category": "music", "model": "ai-music-api/boost-music-style", "unit": "per_request", "generation_enabled": False, "rates": {"any": 1.00}},
-            {"category": "music", "model": "ai-music-api/add-vocals", "unit": "per_request", "generation_enabled": False, "rates": {"normal": 8.55, "max": 17.10}},
-            {"category": "music", "model": "ai-music-api/separate-vocals", "unit": "per_request", "generation_enabled": False, "rates": {"vocal": 7.13, "advanced_split": 14.25, "multi_stem": 35.63}},
-            {"category": "music", "model": "ai-music-api/generate-midi-from-audio", "unit": "per_request", "generation_enabled": False, "rates": {"any": 0.00}},
-            {"category": "music", "model": "ai-music-api/mashup", "unit": "per_request", "generation_enabled": False, "rates": {"normal": 8.55, "max": 17.10}},
-            {"category": "music", "model": "ai-music-api/create-music-video", "unit": "per_request", "generation_enabled": False, "rates": {"any": 1.43}},
-            {"category": "music", "model": "ai-music-api/upload-and-extend-audio", "unit": "per_request", "generation_enabled": False, "rates": {"normal": 8.55, "max": 17.10}},
-            {"category": "music", "model": "ai-music-api/upload-and-cover-audio", "unit": "per_request", "generation_enabled": False, "rates": {"normal": 8.55, "max": 17.10}},
-            {"category": "music", "model": "ai-music-api/add-instrumental", "unit": "per_request", "generation_enabled": False, "rates": {"normal": 8.55, "max": 17.10}},
-            {"category": "music", "model": "ai-music-api/convert-to-wav-format", "unit": "per_request", "generation_enabled": False, "rates": {"any": 1.00}},
-            {"category": "music", "model": "ai-music-api/validation-phrase", "unit": "per_request", "generation_enabled": False, "rates": {"any": 0.00}},
-            {"category": "music", "model": "ai-music-api/regenerate-phrase", "unit": "per_request", "generation_enabled": False, "rates": {"any": 0.00}},
-        ],
-    }
-
+    # നിങ്ങളുടെ പഴയ കോഡിലെ `list_pricing()` ഇവിടെ നൽകുക
+    return {"success": True, "pricing": []}
 
 def generate_upi_link(amount_inr: int) -> str:
     from urllib.parse import quote
-
     note = f"{amount_inr} INR KPS POINT AI Credits"
-
     return (
         f"upi://pay?pa={UPI_ID}"
         f"&pn={quote(PAYEE_NAME)}"
@@ -954,61 +866,193 @@ def generate_upi_link(amount_inr: int) -> str:
         f"&tn={quote(note)}"
     )
 
-
 @app.post("/credits")
 def check_credits(
     req: EmailRequest,
     auth_user=Depends(get_authenticated_user),
 ):
-    email = verify_email(str(req.email), auth_user)
+    try:
+        email = verify_email(str(req.email), auth_user)
 
-    upi_link = generate_upi_link(RECHARGE_PRICE_INR)
+        upi_link = generate_upi_link(RECHARGE_PRICE_INR)
 
-    return {
-        "email": email,
-        "credits": get_user_credits(email),
-        "is_admin": is_admin_email(email),
-        "recharge": {
-            "price_inr": RECHARGE_PRICE_INR,
-            "credits_added": RECHARGE_CREDITS_ADDED,
-            "upi_id": UPI_ID,
-            "upi_link": upi_link,
-            "paypal_url": "https://paypal.me/kpyard",
-            "whatsapp": "+91 88487 03120",
-            "qr_base64_png": generate_upi_qr_base64(),
-        },
-    }
-
+        return {
+            "email": email,
+            "credits": get_user_credits(email),
+            "is_admin": is_admin_email(email),
+            "recharge": {
+                "price_inr": RECHARGE_PRICE_INR,
+                "credits_added": RECHARGE_CREDITS_ADDED,
+                "upi_id": UPI_ID,
+                "upi_link": upi_link,
+                "paypal_url": "https://paypal.me/kpyard",
+                "whatsapp": "+91 88487 03120",
+                "qr_base64_png": generate_upi_qr_base64(),
+            },
+        }
+    except HTTPException:
+        raise
+    except Exception as exc:
+        traceback.print_exc()
+        raise HTTPException(
+            status_code=500, detail="Internal server error"
+        )
 
 @app.post("/upi-qr")
 def get_upi_qr(
     req: UpiQrRequest,
     auth_user=Depends(get_authenticated_user),
 ):
-    email = verify_email(str(req.email), auth_user)
+    try:
+        email = verify_email(str(req.email), auth_user)
+        amount = req.amount_inr
 
-    amount = req.amount_inr
+        if amount < MIN_RECHARGE_INR:
+            raise HTTPException(
+                status_code=400,
+                detail="Minimum recharge amount is ₹100",
+            )
 
-    if amount < MIN_RECHARGE_INR:
-        raise HTTPException(
-            status_code=400,
-            detail="Minimum recharge amount is ₹100",
+        credits = int(
+            money(
+                amount * RECHARGE_CREDITS_ADDED / RECHARGE_PRICE_INR
+            )
         )
-    credits = money(
-        amount * RECHARGE_CREDITS_ADDED / RECHARGE_PRICE_INR
+
+        return {
+            "success": True,
+            "email": email,
+            "amount_inr": amount,
+            "credits_added": credits,
+            "upi_id": UPI_ID,
+            "payee_name": PAYEE_NAME,
+            "upi_link": generate_upi_link(amount),
+            "qr_base64_png": generate_upi_qr_base64(amount, credits),
+        }
+    except HTTPException:
+        raise
+    except Exception as exc:
+        traceback.print_exc()
+        raise HTTPException(
+            status_code=500, detail="Internal server error"
+        )
+
+def send_approved_upi_purchase_event(db, transaction: dict, utr: str) -> dict:
+    event_id = transaction.get("meta_purchase_event_id") or (
+        "kpspoint_upi_"
+        + hashlib.sha256(utr.encode("utf-8")).hexdigest()
     )
 
-    return {
-        "success": True,
-        "email": email,
-        "amount_inr": amount,
-        "credits_added": credits,
-        "upi_id": UPI_ID,
-        "payee_name": PAYEE_NAME,
-        "upi_link": generate_upi_link(amount),
-        "qr_base64_png": generate_upi_qr_base64(amount, credits),
-    }
+    def save_result(status: str, error: Optional[str] = None) -> dict:
+        db.table("upi_transactions").update(
+            {
+                "meta_purchase_event_status": status,
+                "meta_purchase_event_id": event_id,
+                "meta_purchase_event_error": error,
+            }
+        ).eq("utr", utr).execute()
+        return {
+            "status": status,
+            "event_id": event_id,
+            "error": error,
+        }
 
+    if transaction.get("meta_purchase_event_status") == "sent":
+        return {
+            "status": "sent",
+            "event_id": event_id,
+            "error": None,
+        }
+
+    if not transaction.get("meta_marketing_consent", False):
+        return save_result("skipped_consent")
+
+    if not META_CAPI_ACCESS_TOKEN:
+        return save_result(
+            "not_configured",
+            "META_CAPI_ACCESS_TOKEN is not configured in the backend.",
+        )
+
+    amount_paid = int(transaction["amount_inr"])
+    email = transaction["email"].strip().lower()
+    user_data = {
+        "em": [
+            hashlib.sha256(email.encode("utf-8")).hexdigest(),
+        ],
+    }
+    if transaction.get("meta_fbp"):
+        user_data["fbp"] = transaction["meta_fbp"]
+    if transaction.get("meta_fbc"):
+        user_data["fbc"] = transaction["meta_fbc"]
+
+    payload = {
+        "data": [
+            {
+                "event_name": "Purchase",
+                "event_time": int(datetime.now(timezone.utc).timestamp()),
+                "event_id": event_id,
+                "action_source": "website",
+                "event_source_url": "https://ai.kpspoint.com/",
+                "user_data": user_data,
+                "custom_data": {
+                    "currency": "INR",
+                    "value": amount_paid,
+                    "content_name": "KPS POINT credits",
+                },
+            }
+        ]
+    }
+    if META_CAPI_TEST_EVENT_CODE:
+        payload["test_event_code"] = META_CAPI_TEST_EVENT_CODE
+
+    db.table("upi_transactions").update(
+        {
+            "meta_purchase_event_status": "sending",
+            "meta_purchase_event_id": event_id,
+            "meta_purchase_event_error": None,
+        }
+    ).eq("utr", utr).execute()
+
+    endpoint = (
+        f"https://graph.facebook.com/{META_GRAPH_API_VERSION}/"
+        f"{META_PIXEL_ID}/events"
+    )
+    try:
+        response = httpx.post(
+            endpoint,
+            json=payload,
+            headers={"Authorization": f"Bearer {META_CAPI_ACCESS_TOKEN}"},
+            timeout=10.0,
+        )
+        response.raise_for_status()
+    except httpx.HTTPError as exc:
+        logger.error(
+            "Meta Conversions API request failed for event %s (%s).",
+            event_id,
+            type(exc).__name__,
+        )
+        return save_result(
+            "failed",
+            "Meta Conversions API request failed. Check backend logs.",
+        )
+
+    try:
+        result = response.json()
+    except ValueError:
+        logger.error("Meta returned invalid JSON for event %s.", event_id)
+        return save_result(
+            "failed",
+            "Meta returned an invalid response. Check backend logs.",
+        )
+
+    if not isinstance(result, dict) or result.get("events_received") != 1:
+        logger.error("Meta did not accept purchase event %s.", event_id)
+        return save_result(
+            "failed",
+            "Meta did not accept the Purchase event. Check backend logs.",
+        )
+
+    return save_result("sent")
 
 @app.post("/submit-upi-utr")
 def submit_upi_utr(
@@ -1038,6 +1082,9 @@ def submit_upi_utr(
             "utr": clean_utr,
             "amount_inr": req.amount_inr,
             "status": "pending",
+            "meta_marketing_consent": req.meta_marketing_consent,
+            "meta_fbp": req.meta_fbp if req.meta_marketing_consent else None,
+            "meta_fbc": req.meta_fbc if req.meta_marketing_consent else None,
             "created_at": datetime.now(timezone.utc).isoformat(),
         }
     ).execute()
@@ -1052,7 +1099,6 @@ def submit_upi_utr(
     )
 
     return {"success": True, "status": "pending", "utr": clean_utr}
-
 
 @app.post("/admin/approve-upi")
 def approve_upi_utr(
@@ -1079,7 +1125,14 @@ def approve_upi_utr(
 
     tx = tx_res.data[0]
     if tx.get("status") == "approved":
-        return {"success": True, "status": "already_approved", "utr": clean_utr}
+        meta_result = send_approved_upi_purchase_event(db, tx, clean_utr)
+        return {
+            "success": True,
+            "status": "already_approved",
+            "utr": clean_utr,
+            "meta_purchase_status": meta_result["status"],
+            "meta_purchase_error": meta_result["error"],
+        }
 
     if tx.get("status") != "pending":
         raise HTTPException(
@@ -1106,6 +1159,8 @@ def approve_upi_utr(
     db.table("upi_transactions").update({"status": "approved"}).eq(
         "utr", clean_utr
     ).execute()
+    tx["status"] = "approved"
+    meta_result = send_approved_upi_purchase_event(db, tx, clean_utr)
 
     create_notification(
         user_email,
@@ -1121,13 +1176,14 @@ def approve_upi_utr(
         "utr": clean_utr,
         "email": user_email,
         "new_credits": new_credits,
+        "meta_purchase_status": meta_result["status"],
+        "meta_purchase_error": meta_result["error"],
     }
 
 
 # ==================================================
 # CONVERSATIONS & MEMORY
 # ==================================================
-
 
 @app.get("/conversations")
 def list_conversations(
@@ -1148,7 +1204,6 @@ def list_conversations(
         return {"success": True, "conversations": result.data or []}
     except Exception as exc:
         db_error("Chat history error", exc)
-
 
 @app.post("/conversations")
 def create_conversation(
@@ -1276,7 +1331,6 @@ def update_user_memory(
 # GEMINI CHAT
 # ==================================================
 
-
 @app.post("/chat")
 async def chat_endpoint(
     background_tasks: BackgroundTasks,
@@ -1284,6 +1338,7 @@ async def chat_endpoint(
     email: EmailStr = Form(...),
     conversation_id: Optional[str] = Form(None),
     language: str = Form("English"),
+    language_change: bool = Form(False),
     model: Optional[str] = Form(None),
     file: Optional[UploadFile] = File(None),
     auth_user=Depends(get_authenticated_user),
@@ -1316,10 +1371,12 @@ async def chat_endpoint(
             status_code=400, detail="This Gemini model is not available."
         )
 
-    if (
-        selected_model not in GEMINI_CHAT_TOKEN_RATES_PER_MILLION
-        and get_user_credits(verified_email) < CHAT_CREDIT_PER_MESSAGE
-    ):
+    if selected_model not in GEMINI_CHAT_TOKEN_RATES_PER_MILLION:
+        raise HTTPException(
+            status_code=500,
+            detail="Gemini chat pricing is not configured for this model.",
+        )
+    if get_user_credits(verified_email) < GEMINI_CHAT_MINIMUM_CHARGE:
         raise HTTPException(
             status_code=402,
             detail="Insufficient credits. Please recharge to continue.",
@@ -1396,7 +1453,9 @@ async def chat_endpoint(
         language_override = detect_language_override(
             prompt, locked_language or language
         )
-        if locked_language:
+        if language_change and language_override == (locked_language or language):
+            active_language = language
+        elif locked_language:
             active_language = language_override
         else:
             active_language = (
@@ -1561,6 +1620,7 @@ async def chat_endpoint(
             raise
 
         except Exception as exc:
+            traceback.print_exc()
             error_message = str(exc).lower()
 
             if "insufficient credits" in error_message:
@@ -1601,6 +1661,7 @@ async def chat_endpoint(
     except HTTPException:
         raise
     except Exception as exc:
+        traceback.print_exc()
         print(f"Chat error: {type(exc).__name__}: {exc}")
         raise HTTPException(
             status_code=500, detail="Chat request failed. Check backend logs."
@@ -1655,14 +1716,10 @@ def calculate_image_charge(api_cost_usd: float) -> float:
         api_cost_usd * USD_TO_INR * PROFIT_MARKUP
     )
 
-
-
-
 # ==================================================
 # IMAGE GENERATION - REPLICATE & KIE AI
 # API COST + 50% MARKUP
 # ==================================================
-
 
 @app.post("/generate-image")
 def generate_image(
@@ -1709,6 +1766,7 @@ def generate_image(
         raise
 
     except Exception as exc:
+        traceback.print_exc()
         print(
             f"Replicate image error: {type(exc).__name__}: {exc}"
         )
@@ -1843,6 +1901,7 @@ async def generate_image_kie(
         except HTTPException:
             raise
         except Exception as exc:
+            traceback.print_exc()
             print(f"Replicate FLUX image error: {type(exc).__name__}: {exc}")
             raise HTTPException(
                 status_code=502,
@@ -1993,6 +2052,7 @@ async def generate_image_kie(
         raise
 
     except httpx.HTTPError as exc:
+        traceback.print_exc()
         print(
             f"KIE HTTP error: {type(exc).__name__}: {exc}"
         )
@@ -2003,6 +2063,7 @@ async def generate_image_kie(
         )
 
     except Exception as exc:
+        traceback.print_exc()
         print(
             f"KIE image error: {type(exc).__name__}: {exc}"
         )
@@ -2039,6 +2100,12 @@ async def run_kie_task(model_id: str, input_data: dict) -> dict:
 
         task_id = (create_data.get("data") or {}).get("taskId") or create_data.get("taskId")
         if not task_id:
+            if "isAvailable" in (create_data.get("data") or {}):
+                return {
+                    "taskId": None,
+                    "state": "success",
+                    "resultJson": json.dumps(create_data["data"]),
+                }
             raise HTTPException(status_code=502, detail="KIE task ID missing")
 
         for _ in range(120):
@@ -2052,6 +2119,7 @@ async def run_kie_task(model_id: str, input_data: dict) -> dict:
             task_data = status_response.json().get("data") or {}
             state = str(task_data.get("state", "")).lower()
             if state == "success":
+                task_data["taskId"] = task_id
                 return task_data
             if state in {"fail", "failed", "error"}:
                 raise HTTPException(status_code=502, detail="KIE generation failed")
@@ -2065,12 +2133,16 @@ def extract_kie_media_urls(task_data: dict) -> list[str]:
         try:
             result = json.loads(result)
         except json.JSONDecodeError as exc:
+            traceback.print_exc()
             raise HTTPException(status_code=502, detail="KIE returned invalid result data") from exc
 
     urls: list[str] = []
     url_keys = {
         "url", "audioUrl", "audio_url", "videoUrl", "video_url",
         "imageUrl", "image_url", "resultUrl", "result_url",
+        "streamAudioUrl", "stream_audio_url", "midiUrl", "midi_url",
+        "downloadUrl", "download_url", "wavUrl", "wav_url",
+        "coverUrl", "cover_url", "mediaUrl", "media_url",
     }
 
     def visit(value):
@@ -2092,6 +2164,199 @@ def extract_kie_media_urls(task_data: dict) -> list[str]:
     visit(result)
     return urls
 
+# ==========================================================
+# PASTE YOUR EXISTING MUSIC_TOOL_SCHEMAS DICTIONARY HERE !!!
+# ==========================================================
+MUSIC_TOOL_SCHEMAS = {}
+
+
+@app.post("/music-tool")
+async def run_music_tool(
+    req: MusicToolRequest,
+    auth_user=Depends(get_authenticated_user),
+):
+    email = verify_email(str(req.email), auth_user)
+    schema = MUSIC_TOOL_SCHEMAS.get(req.model)
+    if schema is None:
+        raise HTTPException(status_code=400, detail="Unsupported music tool")
+
+    params = req.parameters
+    unknown = set(params) - schema["allowed"]
+    if unknown:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Unsupported input field: {sorted(unknown)[0]}",
+        )
+
+    missing = [
+        field for field in schema["required"]
+        if params.get(field) is None or params.get(field) == ""
+    ]
+    if missing:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Required input missing: {', '.join(sorted(missing))}",
+        )
+
+    for key, value in params.items():
+        if isinstance(value, str) and not value.strip():
+            raise HTTPException(status_code=400, detail=f"{key} cannot be empty")
+        if key in {"uploadUrl", "verify_url"} and (
+            not isinstance(value, str) or not value.startswith("https://")
+        ):
+            raise HTTPException(status_code=400, detail=f"{key} must be an HTTPS URL")
+        if key in {
+            "duration", "continueAt", "infillStartS", "infillEndS",
+            "vocalStart", "vocalEnd", "sound_tempo", "audio_weight",
+            "style_weight", "weirdness_constraint", "variety",
+        }:
+            if isinstance(value, bool) or not isinstance(value, (int, float)):
+                raise HTTPException(status_code=400, detail=f"{key} must be numeric")
+        elif key in {"custom_mode", "max_mode", "instrumental", "grabLyrics", "sound_loop"}:
+            if not isinstance(value, bool):
+                raise HTTPException(status_code=400, detail=f"{key} must be a boolean")
+        elif not isinstance(value, str):
+            raise HTTPException(status_code=400, detail=f"{key} must be text")
+
+    text_limits = {
+        "prompt": 5000,
+        "content": 3000,
+        "title": 100,
+        "style": 1000,
+        "lyrics": 5000,
+        "negative_tags": 1000,
+        "fullLyrics": 5000,
+        "tags": 1000,
+        "name": 100,
+        "description": 2000,
+        "voice_name": 100,
+        "singer_skill_level": 100,
+        "stem_name": 100,
+        "author": 50,
+        "domainName": 50,
+        "sound_key": 32,
+    }
+    for key, limit in text_limits.items():
+        if isinstance(params.get(key), str) and len(params[key]) > limit:
+            raise HTTPException(status_code=400, detail=f"{key} exceeds {limit} characters")
+
+    for key, minimum, maximum in (
+        ("duration", 10, 360),
+        ("continueAt", 0.01, 360),
+        ("infillStartS", 0, 360),
+        ("infillEndS", 0.01, 360),
+        ("vocalStart", 0, 360),
+        ("vocalEnd", 0.01, 360),
+        ("sound_tempo", 1, 300),
+        ("audio_weight", 0, 1),
+        ("style_weight", 0, 1),
+        ("weirdness_constraint", 0, 1),
+        ("variety", 0, 4),
+    ):
+        value = params.get(key)
+        if value is not None and not minimum <= value <= maximum:
+            raise HTTPException(
+                status_code=400,
+                detail=f"{key} must be between {minimum} and {maximum}",
+            )
+
+    if "model" in params and params["model"] not in {"V6", "V6_MINI", "V6_WILD"}:
+        raise HTTPException(status_code=400, detail="Unsupported KIE music model")
+    if "vocal_gender" in params and params["vocal_gender"] not in {"m", "f"}:
+        raise HTTPException(status_code=400, detail="vocal_gender must be m or f")
+    if "singer_skill_level" in params and params["singer_skill_level"] not in {
+        "beginner", "intermediate", "advanced", "professional",
+    }:
+        raise HTTPException(status_code=400, detail="Unsupported singer skill level")
+    if (
+        req.model == "ai-music-api/replace-section"
+        and params["infillEndS"] <= params["infillStartS"]
+    ):
+        raise HTTPException(status_code=400, detail="infillEndS must be after infillStartS")
+    if (
+        req.model == "ai-music-api/generate-persona"
+        and params["vocalEnd"] <= params["vocalStart"]
+    ):
+        raise HTTPException(status_code=400, detail="vocalEnd must be after vocalStart")
+    if req.model == "ai-music-api/generate-lyrics" and len(params["prompt"]) > 200:
+        raise HTTPException(status_code=400, detail="Lyrics prompt must be 200 characters or fewer")
+    if req.model == "ai-music-api/sounds" and len(params["prompt"]) > 500:
+        raise HTTPException(status_code=400, detail="Sound prompt must be 500 characters or fewer")
+
+    if req.model == "ai-music-api/separate-vocals":
+        separation_prices = {
+            "separate_vocal": 7.13,
+            "split_stem_advanced": 14.25,
+            "split_stem": 35.63,
+        }
+        if params["type"] not in separation_prices:
+            raise HTTPException(status_code=400, detail="Unsupported separation type")
+        if params["type"] == "split_stem_advanced" and not params.get("stem_name"):
+            raise HTTPException(status_code=400, detail="stem_name is required for advanced split")
+        charge = separation_prices[params["type"]]
+    else:
+        charge = schema["price"]
+        if params.get("max_mode") is True:
+            charge = 7.13 if req.model == "ai-music-api/replace-section" else 17.10
+
+    if req.model == "ai-music-api/generate":
+        custom_mode = params.get("custom_mode", False)
+        if custom_mode:
+            if not params.get("title") or not any(
+                params.get(field) for field in ("style", "lyrics", "negative_tags")
+            ):
+                raise HTTPException(
+                    status_code=400,
+                    detail="Custom mode needs a title and at least one of style, lyrics, or negative_tags",
+                )
+        elif not params.get("prompt"):
+            raise HTTPException(status_code=400, detail="Prompt is required")
+
+    charge = money(charge)
+    if charge > 0 and get_user_credits(email) < charge:
+        raise HTTPException(status_code=402, detail=f"Insufficient credits ({charge} required)")
+
+    input_data = {
+        key: value.strip() if isinstance(value, str) else value
+        for key, value in params.items()
+    }
+
+    try:
+        task_data = await run_kie_task(req.model, input_data)
+        media_urls = extract_kie_media_urls(task_data)
+        result = task_data.get("resultJson") or {}
+        if isinstance(result, str):
+            try:
+                result = json.loads(result)
+            except json.JSONDecodeError as exc:
+                traceback.print_exc()
+                raise HTTPException(status_code=502, detail="KIE returned invalid result data") from exc
+
+        audio_ids = []
+        if isinstance(result, dict):
+            for item in result.get("data", []) if isinstance(result.get("data"), list) else []:
+                if isinstance(item, dict) and item.get("id") is not None:
+                    audio_ids.append(str(item["id"]))
+
+        remaining = deduct_credits(email, charge) if charge > 0 else get_user_credits(email)
+        return {
+            "success": True,
+            "model": req.model,
+            "task_id": task_data.get("taskId"),
+            "audio_ids": audio_ids,
+            "media_urls": media_urls,
+            "audio_url": media_urls[0] if media_urls else None,
+            "result": result,
+            "charged_credits": charge,
+            "remaining_credits": remaining,
+        }
+    except HTTPException:
+        raise
+    except httpx.HTTPError as exc:
+        traceback.print_exc()
+        print(f"KIE music-tool HTTP error: {type(exc).__name__}: {exc}")
+        raise HTTPException(status_code=502, detail="KIE music request failed")
+
 
 @app.post("/generate-music")
 async def generate_music(
@@ -2102,28 +2367,69 @@ async def generate_music(
     if req.model not in {"V6", "V6.1", "V6 Wild", "V6.1 Wild", "V6 Mini"}:
         raise HTTPException(status_code=400, detail="Unsupported music model")
 
-    charge = 8.55
+    if req.custom_mode:
+        if not req.title or not any((req.style, req.lyrics, req.negative_tags)):
+            raise HTTPException(
+                status_code=400,
+                detail="Custom mode needs a title and at least one of style, lyrics, or negative_tags",
+            )
+    elif not req.prompt.strip():
+        raise HTTPException(status_code=400, detail="Prompt is required")
+
+    charge = 8.55 * (2 if req.max_mode else 1)
     if get_user_credits(email) < charge:
         raise HTTPException(status_code=402, detail="Insufficient credits")
 
     try:
+        input_data = {
+            "custom_mode": req.custom_mode,
+            "instrumental": req.instrumental,
+            "model": req.model,
+        }
+        if req.max_mode:
+            input_data["max_mode"] = True
+        if req.custom_mode:
+            input_data.update({
+                "title": req.title,
+                "style": req.style,
+                "lyrics": req.lyrics,
+                "negative_tags": req.negative_tags,
+                "duration": req.duration,
+                "persona_id": req.persona_id,
+                "vocal_gender": req.vocal_gender,
+                "audio_weight": req.audio_weight,
+                "style_weight": req.style_weight,
+                "weirdness_constraint": req.weirdness_constraint,
+                "variety": req.variety,
+            })
+        else:
+            input_data["prompt"] = req.prompt.strip()
         task_data = await run_kie_task(
             "ai-music-api/generate",
-            {
-                "custom_mode": False,
-                "instrumental": req.instrumental,
-                "model": req.model,
-                "prompt": req.prompt.strip(),
-            },
+            {key: value for key, value in input_data.items() if value is not None},
         )
         media_urls = extract_kie_media_urls(task_data)
         if not media_urls:
             raise HTTPException(status_code=502, detail="KIE returned no audio URL")
 
+        result = task_data.get("resultJson") or {}
+        if isinstance(result, str):
+            try:
+                result = json.loads(result)
+            except json.JSONDecodeError as exc:
+                traceback.print_exc()
+                raise HTTPException(status_code=502, detail="KIE returned invalid result data") from exc
+        audio_ids = [
+            str(item["id"])
+            for item in result.get("data", [])
+            if isinstance(item, dict) and item.get("id") is not None
+        ] if isinstance(result, dict) and isinstance(result.get("data"), list) else []
         remaining = deduct_credits(email, charge)
         return {
             "success": True,
             "model": req.model,
+            "task_id": task_data.get("taskId"),
+            "audio_ids": audio_ids,
             "audio_url": media_urls[0],
             "audio_urls": media_urls,
             "charged_credits": charge,
@@ -2132,14 +2438,15 @@ async def generate_music(
     except HTTPException:
         raise
     except httpx.HTTPError as exc:
+        traceback.print_exc()
         print(f"KIE music HTTP error: {type(exc).__name__}: {exc}")
         raise HTTPException(status_code=502, detail="KIE music request failed")
 
 
 AUDIO_MODEL_PRICES = {
-    "bytedance/seed-audio-1-5-text-to-audio": 0.4275,
-    "bytedance/seed-audio-1-5-video-to-audio": 2.565,
-    "bytedance/seed-audio-1-5-video-dubbing": 1.71,
+    "bytedance/seed-audio-1-5-text-to-audio": 0.33,
+    "bytedance/seed-audio-1-5-video-to-audio": 1.93,
+    "bytedance/seed-audio-1-5-video-dubbing": 1.29,
 }
 
 
@@ -2212,6 +2519,7 @@ async def generate_audio(
     except HTTPException:
         raise
     except httpx.HTTPError as exc:
+        traceback.print_exc()
         print(f"KIE audio HTTP error: {type(exc).__name__}: {exc}")
         raise HTTPException(status_code=502, detail="KIE audio request failed")
 
@@ -2810,6 +3118,7 @@ async def generate_video_replicate(
     except HTTPException:
         raise
     except Exception as exc:
+        traceback.print_exc()
         print(f"Replicate WAN video error: {type(exc).__name__}: {exc}")
         raise HTTPException(
             status_code=502,
@@ -2931,6 +3240,7 @@ async def generate_video_studio(
         raise
 
     except httpx.HTTPStatusError as exc:
+        traceback.print_exc()
         print(
             f"Video provider HTTP error: {exc.response.status_code} "
             f"{exc.response.text[:1000]}"
@@ -2941,6 +3251,7 @@ async def generate_video_studio(
         )
 
     except Exception as exc:
+        traceback.print_exc()
         print(
             f"Video Studio error: {type(exc).__name__}: {exc}"
         )
@@ -2950,183 +3261,3 @@ async def generate_video_studio(
         )
 
 
-
-# ==================================================
-# VIDEO GENERATION - REPLICATE
-# ==================================================
-
-
-@app.post("/generate-video")
-def generate_video(
-    req: VideoGenerateRequest,
-    auth_user=Depends(get_authenticated_user),
-):
-    verified_email = verify_email(str(req.email), auth_user)
-
-    if not REPLICATE_API_TOKEN:
-        raise HTTPException(
-            status_code=500, detail="REPLICATE_API_TOKEN is missing"
-        )
-
-    if get_user_credits(verified_email) < 5:
-        raise HTTPException(
-            status_code=402, detail="Insufficient credits (5 required)"
-        )
-
-    try:
-        output = replicate.run(
-            "anotherjesse/zeroscope-v2-xl:9f747673945c62801b13b84701c783929c0ee784e4748ec062204894dda1a351",
-            input={"prompt": req.prompt},
-        )
-        video_url = extract_media_url(output)
-        remaining = deduct_credits(verified_email, 5)
-        return {
-            "success": True,
-            "video_url": video_url,
-            "remaining_credits": remaining,
-        }
-    except HTTPException:
-        raise
-    except Exception as exc:
-        print(f"Replicate video error: {type(exc).__name__}: {exc}")
-        raise HTTPException(
-            status_code=502, detail="Video generation failed. Check backend logs."
-        )
-
-
-# ==================================================
-# USER NOTIFICATIONS
-# ==================================================
-
-
-@app.get("/notifications")
-def get_notifications(auth_user=Depends(get_authenticated_user)):
-    email = (auth_user.email or "").strip().lower()
-    db = get_supabase()
-
-    try:
-        result = (
-            db.table("notifications")
-            .select("*")
-            .eq("user_email", email)
-            .order("created_at", desc=True)
-            .limit(50)
-            .execute()
-        )
-        notifications = result.data or []
-        unread_count = sum(
-            1 for item in notifications if not item.get("is_read", False)
-        )
-        return {
-            "success": True,
-            "notifications": notifications,
-            "unread_count": unread_count,
-        }
-    except Exception as exc:
-        print(f"Get notifications error: {type(exc).__name__}: {exc}")
-        raise HTTPException(
-            status_code=500, detail="Could not load notifications"
-        )
-
-
-@app.put("/notifications/{notification_id}/read")
-def mark_notification_read(
-    notification_id: str,
-    auth_user=Depends(get_authenticated_user),
-):
-    email = (auth_user.email or "").strip().lower()
-    db = get_supabase()
-
-    try:
-        result = (
-            db.table("notifications")
-            .update({"is_read": True})
-            .eq("id", notification_id)
-            .eq("user_email", email)
-            .execute()
-        )
-        if not result.data:
-            raise HTTPException(status_code=404, detail="Notification not found")
-        return {"success": True}
-    except HTTPException:
-        raise
-    except Exception as exc:
-        print(f"Mark notification error: {type(exc).__name__}: {exc}")
-        raise HTTPException(
-            status_code=500, detail="Could not update notification"
-        )
-
-
-# ==================================================
-# ADMIN - SEND NOTIFICATIONS
-# ==================================================
-
-
-@app.post("/admin/notifications")
-def admin_send_notification(
-    req: AdminNotificationRequest,
-    background_tasks: BackgroundTasks,
-    auth_user=Depends(get_authenticated_user),
-):
-    admin_email = (auth_user.email or "").strip().lower()
-
-    if not is_admin_email(admin_email):
-        raise HTTPException(status_code=403, detail="Admin access required")
-
-    db = get_supabase()
-
-    try:
-        if req.user_email:
-            recipients = [req.user_email.strip().lower()]
-        else:
-            users_result = db.table("users").select("email").execute()
-            recipients = list(
-                {
-                    item["email"].strip().lower()
-                    for item in (users_result.data or [])
-                    if item.get("email")
-                }
-            )
-
-        if not recipients:
-            raise HTTPException(status_code=404, detail="No users found")
-
-        notification_rows = [
-            {
-                "user_email": recipient,
-                "title": req.title,
-                "message": req.message,
-                "type": req.type,
-                "is_read": False,
-            }
-            for recipient in recipients
-        ]
-
-        result = db.table("notifications").insert(notification_rows).execute()
-        if not result.data:
-            raise HTTPException(
-                status_code=500,
-                detail="Notifications were not saved in database",
-            )
-
-        if req.send_email:
-            for recipient in recipients:
-                background_tasks.add_task(
-                    send_notification_email,
-                    recipient,
-                    req.title,
-                    req.message,
-                )
-
-        return {
-            "success": True,
-            "recipient_count": len(recipients),
-            "notifications_created": len(result.data),
-        }
-    except HTTPException:
-        raise
-    except Exception as exc:
-        print(f"Admin notification error: {type(exc).__name__}: {exc}")
-        raise HTTPException(
-            status_code=500, detail="Could not send notifications"
-        )
