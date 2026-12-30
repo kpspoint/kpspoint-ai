@@ -642,21 +642,21 @@ export default function Home() {
   const [activeTool, setActiveTool] = useState("AI Chat");
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [theme, setTheme] = useState<ThemeMode>(() => {
-    if (typeof window !== "undefined") {
-      const saved = localStorage.getItem("kpspoint_theme");
-      if (
-        saved === "aurora" ||
-        saved === "dark" ||
-        saved === "light" ||
-        saved === "midnight-luxe" ||
-        saved === "emerald-noir" ||
-        saved === "rose-gold"
-      ) {
-        return saved;
-      }
+  if (typeof window !== "undefined") {
+    const saved = localStorage.getItem("kpspoint_theme");
+    if (
+      saved === "aurora" ||
+      saved === "dark" ||
+      saved === "light" ||
+      saved === "midnight-luxe" ||
+      saved === "emerald-noir" ||
+      saved === "rose-gold"
+    ) {
+      return saved as ThemeMode;
     }
-    return "aurora";
-  });
+  }
+  return "aurora";
+});
   const [language, setLanguage] = useState(() => {
     if (typeof window !== "undefined") {
       const saved = localStorage.getItem("kpspoint_language");
