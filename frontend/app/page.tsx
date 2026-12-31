@@ -1804,58 +1804,102 @@ export default function Home() {
     setShowLoginModal(true);
   };
 
-  const sendLoginOtp = async () => {
-    const cleanEmail = loginEmail.trim().toLowerCase();
-    if (!cleanEmail) {
-      setLoginError("Please enter your email address.");
-      return;
+const sendLoginOtp = async () => {
+  const cleanEmail = loginEmail.trim().toLowerCase();
+  if (!cleanEmail) {
+    setLoginError("Please enter your email address.");
+    return;
+  }
+
+  // --- FAKE EMAIL BLOCKER ---
+  const fakeDomains = [
+    "tempmail.com", "10minutemail.com", "yopmail.com",
+    "guerrillamail.com", "mailinator.com", "throwawaymail.com",
+    "temp-mail.org", "fakeinbox.com", "tempmail.net", "dispostable.com"
+  ];
+  const emailDomain = cleanEmail.split('@')[1];
+  if (fakeDomains.includes(emailDomain)) {
+    setLoginError("Temporary or fake emails are not allowed.");
+    return;
+  }
+
+  setLoginLoading(true);
+  setLoginError("");
+  
+  try {
+    const { error: otpError } = await supabase.auth.signInWithOtp({
+      email: cleanEmail,
+      options: { 
+        shouldCreateUser: true,
+        emailRedirectTo: typeof window !== "undefined" ? window.location.origin : undefined,
+      },
+    });
+
+    if (otpError) {
+      console.error("Supabase OTP Error:", otpError); // ഇത് ബ്രൗസർ കൺസോളിൽ കാണാം
+      throw otpError;
+    }
+    
+    setLoginEmail(cleanEmail);
+    setOtpSent(true);
+  } catch (err: any) {
+    setLoginError(err?.message || "Unable to send OTP. Please check console for details.");
+  } finally {
+    setLoginLoading(false);
+  }
+};
+
+const verifyLoginOtp = async () => {
+  const token = loginOtp.trim();
+  if (!token) {
+    setLoginError("Please enter the OTP from your email.");
+    return;
+  }
+
+  setLoginLoading(true);
+  setLoginError("");
+  
+  try {
+    const { data, error: verifyError } = await supabase.auth.verifyOtp({
+      email: loginEmail.trim().toLowerCase(),
+      token,
+      type: "email",
+    });
+
+    if (verifyError) {
+      console.error("Supabase Verify Error:", verifyError); // ഇത് ബ്രൗസർ കൺസോളിൽ കാണാം
+      throw verifyError;
     }
 
-    // --- FAKE EMAIL BLOCKER ---
-    const fakeDomains = [
-      "tempmail.com", "10minutemail.com", "yopmail.com",
-      "guerrillamail.com", "mailinator.com", "throwawaymail.com",
-      "temp-mail.org", "fakeinbox.com", "tempmail.net", "dispostable.com"
-    ];
-    const emailDomain = cleanEmail.split('@')[1];
-    if (fakeDomains.includes(emailDomain)) {
-      setLoginError("Temporary or fake emails are not allowed.");
-      return;
-    }
-
-    setLoginLoading(true);
-    setLoginError("");
-    try {
-      const { error: otpError } = await supabase.auth.signInWithOtp({
-        email: cleanEmail,
-        options: { shouldCreateUser: true },
+    // --- DEVICE BINDING LOGIC ---
+    if (data.session && data.user) {
+      const deviceCheck = await fetch(`${API_URL}/verify-device`, {
+        method: "POST",
+        headers: { 
+          "Content-Type": "application/json", 
+          Authorization: `Bearer ${data.session.access_token}` 
+        },
+        body: JSON.stringify({ email: data.user.email, device_id: deviceId })
       });
-      if (otpError) throw otpError;
-
-      setLoginEmail(cleanEmail);
-      setOtpSent(true);
-    } catch (err: any) {
-      setLoginError(err?.message || "Unable to send OTP.");
-    } finally {
-      setLoginLoading(false);
+      
+      if (!deviceCheck.ok) {
+        const errData = await deviceCheck.json();
+        await supabase.auth.signOut();
+        throw new Error(errData.detail || "This account is already logged in on another device.");
+      }
     }
-  };
 
-  const verifyLoginOtp = async () => {
-    const token = loginOtp.trim();
-    if (!token) {
-      setLoginError("Please enter the OTP from your email.");
-      return;
-    }
-    setLoginLoading(true);
-    setLoginError("");
-    try {
-      const { data, error: verifyError } = await supabase.auth.verifyOtp({
-        email: loginEmail.trim().toLowerCase(),
-        token,
-        type: "email",
-      });
-      if (verifyError) throw verifyError;
+    setShowLoginModal(false);
+    setOtpSent(false);
+    setLoginEmail("");
+    setLoginOtp("");
+    window.location.reload(); // ലോഗിൻ സക്സസ് ആയാൽ പേജ് റീലോഡ് ചെയ്യുക
+  } catch (err: any) {
+    setLoginError(err?.message || "OTP verification failed.");
+  } finally {
+    setLoginLoading(false);
+  }
+};
 
            // --- DEVICE BINDING LOGIC / PREPARATION ---
       if (data.session && data.user) {
