@@ -1843,7 +1843,7 @@ export default function Home() {
     }
   };
 
-  const verifyLoginOtp = async () => {
+   const verifyLoginOtp = async () => {
     const token = loginOtp.trim();
     if (!token) {
       setLoginError("Please enter the OTP from your email.");
@@ -1859,6 +1859,7 @@ export default function Home() {
         type: "email",
       });
       if (verifyError) throw verifyError;
+
 
       // --- DEVICE BINDING LOGIC ---
       if (data.session && data.user) {
