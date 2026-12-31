@@ -1849,6 +1849,7 @@ const sendLoginOtp = async () => {
   }
 };
 
+// ശ്രദ്ധിക്കുക: const verifyLoginOtp = async () => { എന്ന് തന്നെയായിരിക്കണം തുടങ്ങേണ്ടത്
 const verifyLoginOtp = async () => {
   const token = loginOtp.trim();
   if (!token) {
@@ -1858,7 +1859,7 @@ const verifyLoginOtp = async () => {
 
   setLoginLoading(true);
   setLoginError("");
-  
+
   try {
     const { data, error: verifyError } = await supabase.auth.verifyOtp({
       email: loginEmail.trim().toLowerCase(),
@@ -1866,10 +1867,7 @@ const verifyLoginOtp = async () => {
       type: "email",
     });
 
-    if (verifyError) {
-      console.error("Supabase Verify Error:", verifyError); // ഇത് ബ്രൗസർ കൺസോളിൽ കാണാം
-      throw verifyError;
-    }
+    if (verifyError) throw verifyError;
 
     // --- DEVICE BINDING LOGIC ---
     if (data.session && data.user) {
@@ -1881,7 +1879,7 @@ const verifyLoginOtp = async () => {
         },
         body: JSON.stringify({ email: data.user.email, device_id: deviceId })
       });
-      
+
       if (!deviceCheck.ok) {
         const errData = await deviceCheck.json();
         await supabase.auth.signOut();
@@ -1893,7 +1891,8 @@ const verifyLoginOtp = async () => {
     setOtpSent(false);
     setLoginEmail("");
     setLoginOtp("");
-    window.location.reload(); // ലോഗിൻ സക്സസ് ആയാൽ പേജ് റീലോഡ് ചെയ്യുക
+    window.location.reload(); 
+
   } catch (err: any) {
     setLoginError(err?.message || "OTP verification failed.");
   } finally {
