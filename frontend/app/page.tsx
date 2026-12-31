@@ -1843,23 +1843,56 @@ export default function Home() {
     }
   };
 
-   const verifyLoginOtp = async () => {
-    const token = loginOtp.trim();
-    if (!token) {
-      setLoginError("Please enter the OTP from your email.");
-      return;
+  const verifyLoginOtp = async () => {
+  const token = loginOtp.trim();
+  
+  // ലോഗിൻ സമയത്ത് ഇമെയിൽ സ്റ്റേറ്റ് നഷ്ടപ്പെടുന്നുണ്ടോ എന്ന് കൺസോളിൽ അറിയാം
+  console.log("OTP Verification attempted for:", loginEmail);
+
+  if (!token) {
+    setLoginError("Please enter the OTP from your email.");
+    return;
+  }
+  
+  if (!loginEmail) {
+    setLoginError("Email not found. Please restart the login process.");
+    return;
+  }
+
+  setLoginLoading(true);
+  setLoginError("");
+
+  try {
+    // സുപാബേസ് ഒടിപി വെരിഫിക്കേഷൻ
+    const { data, error: verifyError } = await supabase.auth.verifyOtp({
+      email: loginEmail.trim().toLowerCase(),
+      token: token,
+      type: "otp", // 'email' എന്നതിന് പകരം 'otp' എന്ന് തന്നെ നൽകുക
+    });
+
+    if (verifyError) {
+      console.error("Supabase Error:", verifyError);
+      throw verifyError;
     }
 
-    setLoginLoading(true);
-    setLoginError("");
-    try {
-      const { data, error: verifyError } = await supabase.auth.verifyOtp({
-        email: loginEmail.trim().toLowerCase(),
-        token,
-        type: "email",
-      });
-      if (verifyError) throw verifyError;
-
+    // Device Binding Logic ഇപ്പോൾ തൽക്കാലം ഒഴിവാക്കി
+    // ലോഗിൻ ശരിയായാൽ മാത്രം പിന്നീട് ഇത് ആഡ് ചെയ്യാം
+    
+    setShowLoginModal(false);
+    setOtpSent(false);
+    setLoginEmail("");
+    setLoginOtp("");
+    
+    // പേജ് റീലോഡ് ചെയ്യുന്നു
+    window.location.reload(); 
+    
+  } catch (err: any) {
+    console.error("Verification failed:", err);
+    setLoginError(err?.message || "OTP verification failed.");
+  } finally {
+    setLoginLoading(false);
+  }
+};
 
       // --- DEVICE BINDING LOGIC ---
       if (data.session && data.user) {
