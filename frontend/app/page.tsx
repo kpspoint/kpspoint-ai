@@ -1843,19 +1843,10 @@ export default function Home() {
     }
   };
 
-  const verifyLoginOtp = async () => {
+const verifyLoginOtp = async () => {
   const token = loginOtp.trim();
-  
-  // ലോഗിൻ സമയത്ത് ഇമെയിൽ സ്റ്റേറ്റ് നഷ്ടപ്പെടുന്നുണ്ടോ എന്ന് കൺസോളിൽ അറിയാം
-  console.log("OTP Verification attempted for:", loginEmail);
-
   if (!token) {
     setLoginError("Please enter the OTP from your email.");
-    return;
-  }
-  
-  if (!loginEmail) {
-    setLoginError("Email not found. Please restart the login process.");
     return;
   }
 
@@ -1863,31 +1854,37 @@ export default function Home() {
   setLoginError("");
 
   try {
-    // സുപാബേസ് ഒടിപി വെരിഫിക്കേഷൻ
     const { data, error: verifyError } = await supabase.auth.verifyOtp({
       email: loginEmail.trim().toLowerCase(),
       token: token,
-      type: "otp", // 'email' എന്നതിന് പകരം 'otp' എന്ന് തന്നെ നൽകുക
+      type: "otp",
     });
 
-    if (verifyError) {
-      console.error("Supabase Error:", verifyError);
-      throw verifyError;
-    }
+    if (verifyError) throw verifyError;
 
-    // Device Binding Logic ഇപ്പോൾ തൽക്കാലം ഒഴിവാക്കി
-    // ലോഗിൻ ശരിയായാൽ മാത്രം പിന്നീട് ഇത് ആഡ് ചെയ്യാം
-    
+    // Device Binding Logic (ഈ ഭാഗം ഇപ്പോൾ കമന്റ് ചെയ്തിരിക്കുന്നു)
+    /*
+    if (data.session && data.user) {
+      const deviceCheck = await fetch(`${API_URL}/verify-device`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${data.session.access_token}` },
+        body: JSON.stringify({ email: data.user.email, device_id: deviceId })
+      });
+      if (!deviceCheck.ok) {
+        const errData = await deviceCheck.json();
+        await supabase.auth.signOut();
+        throw new Error(errData.detail || "This account is already logged in on another device.");
+      }
+    }
+    */
+
     setShowLoginModal(false);
     setOtpSent(false);
     setLoginEmail("");
     setLoginOtp("");
-    
-    // പേജ് റീലോഡ് ചെയ്യുന്നു
-    window.location.reload(); 
-    
+    window.location.reload();
+
   } catch (err: any) {
-    console.error("Verification failed:", err);
     setLoginError(err?.message || "OTP verification failed.");
   } finally {
     setLoginLoading(false);
