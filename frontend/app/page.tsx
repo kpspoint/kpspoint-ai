@@ -1843,7 +1843,8 @@ export default function Home() {
     }
   };
 
-const verifyLoginOtp = async () => {
+
+  const verifyLoginOtp = async () => {
   const token = loginOtp.trim();
   if (!token) {
     setLoginError("Please enter the OTP from your email.");
