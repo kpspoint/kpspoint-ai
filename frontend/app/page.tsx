@@ -1849,57 +1849,6 @@ const sendLoginOtp = async () => {
   }
 };
 
-// ശ്രദ്ധിക്കുക: const verifyLoginOtp = async () => { എന്ന് തന്നെയായിരിക്കണം തുടങ്ങേണ്ടത്
-const verifyLoginOtp = async () => {
-  const token = loginOtp.trim();
-  if (!token) {
-    setLoginError("Please enter the OTP from your email.");
-    return;
-  }
-
-  setLoginLoading(true);
-  setLoginError("");
-
-  try {
-    const { data, error: verifyError } = await supabase.auth.verifyOtp({
-      email: loginEmail.trim().toLowerCase(),
-      token,
-      type: "email",
-    });
-
-    if (verifyError) throw verifyError;
-
-    // --- DEVICE BINDING LOGIC ---
-    if (data.session && data.user) {
-      const deviceCheck = await fetch(`${API_URL}/verify-device`, {
-        method: "POST",
-        headers: { 
-          "Content-Type": "application/json", 
-          Authorization: `Bearer ${data.session.access_token}` 
-        },
-        body: JSON.stringify({ email: data.user.email, device_id: deviceId })
-      });
-
-      if (!deviceCheck.ok) {
-        const errData = await deviceCheck.json();
-        await supabase.auth.signOut();
-        throw new Error(errData.detail || "This account is already logged in on another device.");
-      }
-    }
-
-    setShowLoginModal(false);
-    setOtpSent(false);
-    setLoginEmail("");
-    setLoginOtp("");
-    window.location.reload(); 
-
-  } catch (err: any) {
-    setLoginError(err?.message || "OTP verification failed.");
-  } finally {
-    setLoginLoading(false);
-  }
-};
-
            // --- DEVICE BINDING LOGIC / PREPARATION ---
       if (data.session && data.user) {
         const deviceCheck = await fetch(`${API_URL}/verify-device`, {
