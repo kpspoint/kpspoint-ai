@@ -1846,49 +1846,31 @@ export default function Home() {
 
 const verifyLoginOtp = async () => {
   const token = loginOtp.trim();
-  const email = loginEmail.trim().toLowerCase(); // ഇമെയിൽ ലോക്കൽ വേരിയബിളിലേക്ക് മാറ്റുന്നു
-
-  if (!token) {
-    setLoginError("Please enter the OTP.");
-    return;
-  }
-  
-  if (!email) {
-    setLoginError("Email missing. Please restart login.");
-    return;
-  }
+  const email = loginEmail.trim().toLowerCase();
 
   setLoginLoading(true);
   setLoginError("");
 
   try {
-  const { data, error: verifyError } = await supabase.auth.verifyOtp({
-  email: loginEmail.trim().toLowerCase(),
-  token: token,
-  type: "email", // 'otp' വർക്ക് ആകുന്നില്ലെങ്കിൽ ഇത് 'email' ആക്കി നോക്കൂ
-});
+    const { data, error: verifyError } = await supabase.auth.verifyOtp({
+      email: email,
+      token: token,
+      type: "otp", // OTP ടെംപ്ലേറ്റ് ഉപയോഗിക്കുമ്പോൾ ഇത് 'otp' എന്ന് തന്നെ വേണം
+    });
 
     if (verifyError) {
-      console.error("Supabase Error:", verifyError);
+      console.error("Verification Error:", verifyError);
       throw verifyError;
     }
 
-    // Device Binding Logic (ഇപ്പോൾ കമന്റ് ചെയ്ത് വെക്കുക, ലോഗിൻ ശരിയായാൽ മാത്രം ആഡ് ചെയ്യുക)
-    /* 
-    if (data.session && data.user) {
-        // ... (device check logic)
-    }
-    */
-
+    // ലോഗിൻ വിജയിച്ചു
     setShowLoginModal(false);
     setOtpSent(false);
-    setLoginEmail("");
-    setLoginOtp("");
-    window.location.reload(); // ലോഗിൻ കഴിഞ്ഞാൽ പേജ് റീലോഡ്
-    
+    window.location.reload();
+
   } catch (err: any) {
-    console.error("Error:", err);
-    setLoginError(err?.message || "OTP verification failed.");
+    // "Token invalid or expired" എന്ന് വരുന്നത് ഇവിടെ നിന്നാണ്
+    setLoginError(err?.message || "Invalid OTP or expired.");
   } finally {
     setLoginLoading(false);
   }
