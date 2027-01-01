@@ -1852,16 +1852,16 @@ const verifyLoginOtp = async () => {
   setLoginError("");
 
   try {
-    const { data, error: verifyError } = await supabase.auth.verifyOtp({
-      email: email,
-      token: token,
-      type: "otp", // OTP ടെംപ്ലേറ്റ് ഉപയോഗിക്കുമ്പോൾ ഇത് 'otp' എന്ന് തന്നെ വേണം
-    });
+const { data, error: verifyError } = await supabase.auth.verifyOtp({
+  email: email.trim().toLowerCase(),
+  token: token.trim(),
+  type: "email",
+});
 
-    if (verifyError) {
-      console.error("Verification Error:", verifyError);
-      throw verifyError;
-    }
+if (verifyError) {
+  console.error("Verification Error:", verifyError);
+  throw verifyError;
+}
 
     // ലോഗിൻ വിജയിച്ചു
     setShowLoginModal(false);
