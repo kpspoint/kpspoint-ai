@@ -1862,11 +1862,11 @@ const verifyLoginOtp = async () => {
   setLoginError("");
 
   try {
-    const { data, error: verifyError } = await supabase.auth.verifyOtp({
-      email: email,
-      token: token,
-      type: "otp", // ഇതാണ് ഏറ്റവും പ്രധാനം
-    });
+  const { data, error: verifyError } = await supabase.auth.verifyOtp({
+  email: loginEmail.trim().toLowerCase(),
+  token: token,
+  type: "email", // 'otp' വർക്ക് ആകുന്നില്ലെങ്കിൽ ഇത് 'email' ആക്കി നോക്കൂ
+});
 
     if (verifyError) {
       console.error("Supabase Error:", verifyError);
