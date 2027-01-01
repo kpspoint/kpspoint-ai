@@ -1846,9 +1846,15 @@ export default function Home() {
 
 const verifyLoginOtp = async () => {
   const token = loginOtp.trim();
+  const email = loginEmail.trim().toLowerCase(); // ഇമെയിൽ ലോക്കൽ വേരിയബിളിലേക്ക് മാറ്റുന്നു
 
   if (!token) {
-    setLoginError("Please enter the OTP from your email.");
+    setLoginError("Please enter the OTP.");
+    return;
+  }
+  
+  if (!email) {
+    setLoginError("Email missing. Please restart login.");
     return;
   }
 
@@ -1857,39 +1863,36 @@ const verifyLoginOtp = async () => {
 
   try {
     const { data, error: verifyError } = await supabase.auth.verifyOtp({
-      email: loginEmail.trim().toLowerCase(),
-      token,
-      type: "email",
+      email: email,
+      token: token,
+      type: "otp", // ഇതാണ് ഏറ്റവും പ്രധാനം
     });
 
-    if (verifyError) throw verifyError;
-   
-
-      // --- DEVICE BINDING LOGIC ---
-      if (data.session && data.user) {
-        const deviceCheck = await fetch(`${API_URL}/verify-device`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json", Authorization: `Bearer ${data.session.access_token}` },
-          body: JSON.stringify({ email: data.user.email, device_id: deviceId })
-        });
-        if (!deviceCheck.ok) {
-          const errData = await deviceCheck.json();
-          await supabase.auth.signOut();
-          throw new Error(errData.detail || "This account is already logged in on another device.");
-        }
-      }
-
-      setShowLoginModal(false);
-      setOtpSent(false);
-      setLoginEmail("");
-      setLoginOtp("");
-      window.location.reload();
-    } catch (err: any) {
-      setLoginError(err?.message || "OTP verification failed.");
-    } finally {
-      setLoginLoading(false);
+    if (verifyError) {
+      console.error("Supabase Error:", verifyError);
+      throw verifyError;
     }
-  };
+
+    // Device Binding Logic (ഇപ്പോൾ കമന്റ് ചെയ്ത് വെക്കുക, ലോഗിൻ ശരിയായാൽ മാത്രം ആഡ് ചെയ്യുക)
+    /* 
+    if (data.session && data.user) {
+        // ... (device check logic)
+    }
+    */
+
+    setShowLoginModal(false);
+    setOtpSent(false);
+    setLoginEmail("");
+    setLoginOtp("");
+    window.location.reload(); // ലോഗിൻ കഴിഞ്ഞാൽ പേജ് റീലോഡ്
+    
+  } catch (err: any) {
+    console.error("Error:", err);
+    setLoginError(err?.message || "OTP verification failed.");
+  } finally {
+    setLoginLoading(false);
+  }
+};
   const copyUpiId = async () => {
     if (!recharge?.upi_id) return;
     try {
