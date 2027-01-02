@@ -32,6 +32,7 @@ import qrcode
 import replicate
 from supabase import Client, create_client
 from decimal import Decimal, ROUND_HALF_UP
+from fastapi import Request
 
 # ==================================================
 # APP / CONFIG
@@ -1109,44 +1110,68 @@ def approve_upi_utr(
     admin_email = (auth_user.email or "").strip().lower()
     if not is_admin_email(admin_email):
         raise HTTPException(status_code=403, detail="Admin access required")
-
+    
     clean_utr = req.utr.strip().upper()
     db = get_supabase()
-
-    tx_res = (
-        db.table("upi_transactions")
-        .select("*")
-        .eq("utr", clean_utr)
-        .limit(1)
-        .execute()
-    )
+    
+    tx_res = db.table("upi_transactions").select("*").eq("utr", clean_utr).limit(1).execute()
     if not tx_res.data:
         raise HTTPException(status_code=404, detail="UTR not found")
-
+        
     tx = tx_res.data[0]
+    
+    # 1. 이미 അപ്രൂവ് ആയതാണോ എന്ന് പരിശോധിക്കുന്നു
     if tx.get("status") == "approved":
         meta_result = send_approved_upi_purchase_event(db, tx, clean_utr)
-        return {
-            "success": True,
-            "status": "already_approved",
-            "utr": clean_utr,
-            "meta_purchase_status": meta_result["status"],
-            "meta_purchase_error": meta_result["error"],
-        }
-
+        return {"success": True, "status": "already_approved", "utr": clean_utr}
+        
     if tx.get("status") != "pending":
-        raise HTTPException(
-            status_code=400,
-            detail="This payment is not pending approval",
-        )
+        raise HTTPException(status_code=400, detail="This payment is not pending approval")
 
     amount_paid = int(tx["amount_inr"])
-
     if amount_paid < MIN_RECHARGE_INR:
-        raise HTTPException(
-            status_code=400,
-            detail="Invalid recharge amount",
-        )
+        raise HTTPException(status_code=400, detail="Invalid recharge amount")
+
+    # 2. ക്രെഡിറ്റ് കണക്കാക്കുന്നു
+    credits_to_add = money(amount_paid * RECHARGE_CREDITS_ADDED / RECHARGE_PRICE_INR)
+    user_email = tx["email"].strip().lower()
+
+    # 3. പ്രധാന മാറ്റം: ഇമെയിലിന് പകരം user_id ഉപയോഗിക്കുന്നു
+    user_res = db.table("users").select("id, credits").eq("email", user_email).single().execute()
+    if not user_res.data:
+        raise HTTPException(status_code=404, detail="User not found")
+        
+    user_id = user_res.data["id"]
+    current_credits = float(user_res.data.get("credits", 0))
+    new_credits = money(current_credits + credits_to_add)
+
+    # 4. user_id വെച്ച് ക്രെഡിറ്റ് അപ്‌ഡേറ്റ് ചെയ്യുന്നു
+    db.table("users").update({"credits": new_credits}).eq("id", user_id).execute()
+
+    # 5. ട്രാൻസാക്ഷൻ സ്റ്റാറ്റസ് അപ്‌ഡേറ്റ് ചെയ്യുന്നു
+    db.table("upi_transactions").update({"status": "approved"}).eq("utr", clean_utr).execute()
+    
+    # 6. മെറ്റാ ഇവന്റ് അയക്കുന്നു
+    tx["status"] = "approved"
+    meta_result = send_approved_upi_purchase_event(db, tx, clean_utr)
+    
+    create_notification(
+        user_email,
+        "Credits Approved",
+        f"Your UTR {clean_utr} is approved. {credits_to_add} credits added.",
+        notification_type="payment",
+        send_email=True,
+        background_tasks=background_tasks,
+    )
+    
+    return {
+        "success": True,
+        "status": "approved",
+        "utr": clean_utr,
+        "credits_added": credits_to_add,
+        "new_credits": new_credits,
+    }
+     # --- ലോജിക് അവസാനിക്കുന്നു ---
 
     credits_to_add = money(
         amount_paid * RECHARGE_CREDITS_ADDED / RECHARGE_PRICE_INR
@@ -1330,9 +1355,9 @@ def update_user_memory(
 # ==================================================
 # GEMINI CHAT
 # ==================================================
-
 @app.post("/chat")
 async def chat_endpoint(
+    request: Request, # <--- request ആഡ് ചെയ്തു
     background_tasks: BackgroundTasks,
     prompt: str = Form(...),
     email: EmailStr = Form(...),
@@ -1344,16 +1369,27 @@ async def chat_endpoint(
     auth_user=Depends(get_authenticated_user),
 ):
     verified_email = verify_email(str(email), auth_user)
-    prompt = prompt.strip()
+    
+    # --- ക്രെഡിറ്റ് ചെക്ക് ലോജിക് തുടങ്ങുന്നു ---
+    try:
+        db = get_supabase()
+        # ഡിവൈസ് ഐഡിക്ക് പകരം ഐപി അഡ്രസ് ഉപയോഗിക്കുന്നു
+        device_id = request.client.host 
+        # ഇന്നലെ ഉണ്ടാക്കിയ RPC ഫംഗ്‌ഷൻ വിളിക്കുന്നു
+        db.rpc("check_and_grant_credits", {"p_user_id": auth_user.id, "p_fingerprint": device_id}).execute()
+    except Exception as e:
+        print(f"Credit check error: {e}")
+    # --- ക്രെഡിറ്റ് ചെക്ക് ലോജിക് അവസാനിക്കുന്നു ---
 
+    prompt = prompt.strip()
     if not prompt:
         raise HTTPException(status_code=400, detail="Please enter a message.")
-
     if len(prompt) > 100000:
         raise HTTPException(
             status_code=400,
             detail="Message is too long. Maximum 100000 characters.",
         )
+    # ... ബാക്കി കോഡ് പഴയത് പോലെ തുടരുക ...
 
     if language not in SUPPORTED_CHAT_LANGUAGES:
         raise HTTPException(status_code=400, detail="Unsupported language.")
