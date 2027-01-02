@@ -1371,16 +1371,25 @@ async def chat_endpoint(
     verified_email = verify_email(str(email), auth_user)
     
     # --- ക്രെഡിറ്റ് ചെക്ക് ലോജിക് തുടങ്ങുന്നു ---
-    try:
-        db = get_supabase()
-        # ഡിവൈസ് ഐഡിക്ക് പകരം ഐപി അഡ്രസ് ഉപയോഗിക്കുന്നു
-        device_id = request.client.host 
-        # ഇന്നലെ ഉണ്ടാക്കിയ RPC ഫംഗ്‌ഷൻ വിളിക്കുന്നു
-        db.rpc("check_and_grant_credits", {"p_user_id": auth_user.id, "p_fingerprint": device_id}).execute()
-    except Exception as e:
-        print(f"Credit check error: {e}")
-    # --- ക്രെഡിറ്റ് ചെക്ക് ലോജിക് അവസാനിക്കുന്നു ---
-
+   # --- ക്രെഡിറ്റ് ഡിവൈസ് ചെക്ക് ലോജിക് തുടങ്ങുന്നു ---
+try:
+    db = get_supabase()
+    # IP അഡ്രസ് വെച്ച് ഫിംഗർപ്രിന്റ് എടുക്കുന്നു
+    device_id = request.client.host 
+    
+    # RPC ഫംഗ്‌ഷൻ വിളിക്കുന്നു (ഇമെയിൽ കൂടി പാസ്സ് ചെയ്യുന്നു)
+    db.rpc(
+        "check_and_grant_credits", 
+        {
+            "p_user_id": auth_user.id, 
+            "p_email": verified_email,    # <--- ഇത് ചേർത്തു
+            "p_fingerprint": device_id
+        }
+    ).execute()
+except Exception as e:
+    print(f"Credit check error: {e}")
+# --- ക്രെഡിറ്റ് ചെക്ക് ലോജിക് അവസാനിക്കുന്നു ---
+   
     prompt = prompt.strip()
     if not prompt:
         raise HTTPException(status_code=400, detail="Please enter a message.")
