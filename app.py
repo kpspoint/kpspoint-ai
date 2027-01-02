@@ -1357,7 +1357,7 @@ def update_user_memory(
 # ==================================================
 @app.post("/chat")
 async def chat_endpoint(
-    request: Request, # <--- request ആഡ് ചെയ്തു
+    request: Request, # <--- 1. request ആഡ് ചെയ്തു
     background_tasks: BackgroundTasks,
     prompt: str = Form(...),
     email: EmailStr = Form(...),
@@ -1370,26 +1370,19 @@ async def chat_endpoint(
 ):
     verified_email = verify_email(str(email), auth_user)
     
-    # --- ക്രെഡിറ്റ് ചെക്ക് ലോജിക് തുടങ്ങുന്നു ---
-   # --- ക്രെഡിറ്റ് ഡിവൈസ് ചെക്ക് ലോജിക് തുടങ്ങുന്നു ---
-try:
-    db = get_supabase()
-    # IP അഡ്രസ് വെച്ച് ഫിംഗർപ്രിന്റ് എടുക്കുന്നു
-    device_id = request.client.host 
-    
-    # RPC ഫംഗ്‌ഷൻ വിളിക്കുന്നു (ഇമെയിൽ കൂടി പാസ്സ് ചെയ്യുന്നു)
-    db.rpc(
-        "check_and_grant_credits", 
-        {
+    # --- ക്രെഡിറ്റ് ഡിവൈസ് ചെക്ക് ലോജിക് തുടങ്ങുന്നു ---
+    try:
+        db = get_supabase()
+        device_id = request.client.host 
+        db.rpc("check_and_grant_credits", {
             "p_user_id": auth_user.id, 
-            "p_email": verified_email,    # <--- ഇത് ചേർത്തു
+            "p_email": verified_email, 
             "p_fingerprint": device_id
-        }
-    ).execute()
-except Exception as e:
-    print(f"Credit check error: {e}")
-# --- ക്രെഡിറ്റ് ചെക്ക് ലോജിക് അവസാനിക്കുന്നു ---
-   
+        }).execute()
+    except Exception as e:
+        print(f"Credit check error: {e}")
+    # --- ക്രെഡിറ്റ് ഡിവൈസ് ചെക്ക് ലോജിക് അവസാനിക്കുന്നു ---
+
     prompt = prompt.strip()
     if not prompt:
         raise HTTPException(status_code=400, detail="Please enter a message.")
@@ -1398,11 +1391,11 @@ except Exception as e:
             status_code=400,
             detail="Message is too long. Maximum 100000 characters.",
         )
-    # ... ബാക്കി കോഡ് പഴയത് പോലെ തുടരുക ...
-
     if language not in SUPPORTED_CHAT_LANGUAGES:
         raise HTTPException(status_code=400, detail="Unsupported language.")
-
+    
+    # ... ബാക്കി പഴയ കോഡ് എല്ലാം താഴെ കൃത്യമായി വരണം ...
+    # (prompt വാലിഡേഷൻ മുതൽ അവസാന വരി വരെ പഴയത് തന്നെ)
     default_model = (
         GEMINI_MODEL_NAME
         if GEMINI_MODEL_NAME in ALLOWED_GEMINI_MODELS
